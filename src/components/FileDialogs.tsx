@@ -3,7 +3,7 @@
  * 只负责展示与输入；磁盘操作由调用方的 controller 完成。
  */
 import { useEffect, useMemo, useState } from "react";
-import { formatBytes, formatDuration } from "@formatforge/design-tokens";
+import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import type { BatchRenameResult, MediaInfo } from "../lib/api";
 import { Icon } from "./Icon";
 

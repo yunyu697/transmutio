@@ -26,7 +26,7 @@ use jobs::{AppState, Job, JobSpec};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// 批次结束动作的真实执行器：打开目录用 opener 插件；关机默认禁用，
-/// 只有 `FORMATFORGE_ALLOW_SHUTDOWN=1` 时才下发（构造命令的测试不受影响）。
+/// 只有 `TRANSMUTIO_ALLOW_SHUTDOWN=1` 时才下发（构造命令的测试不受影响）。
 fn after_hook(app: AppHandle) -> impl Fn(&str, &str) + Send + Sync + 'static {
     move |action, dir| match action {
         "open-folder" => {

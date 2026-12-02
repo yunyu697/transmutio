@@ -1,6 +1,6 @@
 [package]
-name = "formatforge"
-default-run = "formatforge"
+name = "transmutio"
+default-run = "transmutio"
 version = "1.4.0"
 description = "Transmutio · 跨平台多媒体转换"
 authors = ["Transmutio"]
@@ -8,7 +8,7 @@ edition = "2021"
 rust-version = "1.77"
 
 [lib]
-name = "formatforge_lib"
+name = "transmutio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]

@@ -1,4 +1,4 @@
-# @formatforge/task-queue
+# @transmutio/task-queue
 
 任务队列的前端状态层，与执行后端解耦。
 

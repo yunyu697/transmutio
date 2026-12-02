@@ -1,7 +1,7 @@
 //! 批次结束后的动作：打开输出目录 / 关机。
 //!
 //! 这一层只负责**构造命令**与（可选地）执行；关机默认不执行，需要显式环境变量
-//! `FORMATFORGE_ALLOW_SHUTDOWN=1`，避免测试或误设置真的关掉开发机。
+//! `TRANSMUTIO_ALLOW_SHUTDOWN=1`，避免测试或误设置真的关掉开发机。
 //! 单元测试只做命令构造断言，绝不调用 `execute`。
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +49,7 @@ pub fn shutdown_command(delay_secs: u64) -> CommandSpec {
 
 /// 只有显式设置该环境变量时才允许真正下发关机命令。
 pub fn shutdown_enabled() -> bool {
-    std::env::var("FORMATFORGE_ALLOW_SHUTDOWN")
+    std::env::var("TRANSMUTIO_ALLOW_SHUTDOWN")
         .map(|v| v.trim() == "1")
         .unwrap_or(false)
 }
@@ -112,10 +112,10 @@ mod tests {
     #[test]
     fn shutdown_requires_explicit_opt_in() {
         // 默认环境下开关必须是关闭的。
-        std::env::remove_var("FORMATFORGE_ALLOW_SHUTDOWN");
+        std::env::remove_var("TRANSMUTIO_ALLOW_SHUTDOWN");
         assert!(!shutdown_enabled());
-        std::env::set_var("FORMATFORGE_ALLOW_SHUTDOWN", "1");
+        std::env::set_var("TRANSMUTIO_ALLOW_SHUTDOWN", "1");
         assert!(shutdown_enabled());
-        std::env::remove_var("FORMATFORGE_ALLOW_SHUTDOWN");
+        std::env::remove_var("TRANSMUTIO_ALLOW_SHUTDOWN");
     }
 }

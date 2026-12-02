@@ -76,7 +76,7 @@ check(
   `audio-aac 标题=${audioAacLine.includes('"音频转码"') ? "音频转码" : "不匹配"}，旧标题残留=${oldTitleHits.join(", ") || "无"}`,
 );
 
-// 存储前缀：只读写 transmutio:*，不再迁移旧版 formatforge:*。
+// 存储前缀：只读写 transmutio:*，不含任何前缀回退或迁移逻辑。
 const storageModule = readFileSync(join(root, "src/lib/storage.ts"), "utf8");
 check(
   "存储只使用 transmutio:* 前缀",
@@ -84,7 +84,7 @@ check(
     !storageModule.includes("LEGACY_PREFIX") &&
     !storageModule.includes("MIGRATION_KEY") &&
     !storageModule.includes("migrateStoragePrefixes"),
-  "src/lib/storage.ts 只定义 STORAGE_PREFIX = \"transmutio:\"，未包含旧前缀迁移逻辑",
+  "src/lib/storage.ts 只定义 STORAGE_PREFIX = \"transmutio:\"，未包含前缀迁移逻辑",
 );
 
 // 变速：范围常量集中在 speed.ts，两个面板使用同一套预设与「保持音高」开关；

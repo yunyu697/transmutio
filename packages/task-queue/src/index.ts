@@ -1,5 +1,5 @@
 /**
- * @formatforge/task-queue
+ * @transmutio/task-queue
  * 前端任务队列状态层：状态机 + 订阅 + 统计 + 与执行后端解耦（通过 TaskTransport）。
  * 后端可以是真的子进程（Tauri），也可以是 Web 端模拟实现。
  */

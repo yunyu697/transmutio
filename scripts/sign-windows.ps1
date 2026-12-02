@@ -1,9 +1,9 @@
-# FormatForge Windows 代码签名脚本（第一版占位 + 可执行流程）
+# Transmutio Windows 代码签名脚本（第一版占位 + 可执行流程）
 #
 # 用法（有证书）：
 #   $env:WINDOWS_CERT_THUMBPRINT = "ABCD..."; ./scripts/sign-windows.ps1
 # 或：
-#   ./scripts/sign-windows.ps1 -PfxPath C:\certs\formatforge.pfx -PfxPassword "***"
+#   ./scripts/sign-windows.ps1 -PfxPath C:\certs\transmutio.pfx -PfxPassword "***"
 #
 # 用法（无证书，只检查流程）：
 #   ./scripts/sign-windows.ps1            # 打印占位说明并退出 0
@@ -80,10 +80,10 @@ Get-ChildItem $sidecarDir -Filter *.exe -ErrorAction SilentlyContinue | ForEach-
 
 if (-not $SidecarsOnly) {
   # tauri build 会把 cargo 产物重命名为 mainBinaryName（Transmutio / Transmutio GPL）；
-  # 直接 cargo build 的调试产物仍是包名 formatforge.exe，两者都尝试。
+  # 直接 cargo build 的调试产物仍是包名 transmutio.exe，两者都尝试。
   $exe = Join-Path $root "src-tauri\target\release\Transmutio.exe"
   if (-not (Test-Path $exe)) { $exe = Join-Path $root "src-tauri\target\release\Transmutio GPL.exe" }
-  if (-not (Test-Path $exe)) { $exe = Join-Path $root "src-tauri\target\release\formatforge.exe" }
+  if (-not (Test-Path $exe)) { $exe = Join-Path $root "src-tauri\target\release\transmutio.exe" }
   Sign-File $exe
 
   if ($Bundle -or $IncludeBundle) {

@@ -49,14 +49,6 @@ impl Flavor {
         }
     }
 
-    /// 旧版（FormatForge）的 identifier：仅供数据迁移与旧版并存拦截使用。
-    pub const fn legacy_app_identifier(self) -> &'static str {
-        match self {
-            Self::Lgpl => "app.formatforge.desktop",
-            Self::Gpl => "app.formatforge.desktop.gpl",
-        }
-    }
-
     /// 更新通道隔离，避免 GPL 用户被 LGPL 更新覆盖（反之亦然）。
     pub const fn update_channel(self) -> &'static str {
         match self {
@@ -133,7 +125,6 @@ impl Flavor {
             "id": self.id(),
             "productName": self.product_name(),
             "appIdentifier": self.app_identifier(),
-            "legacyAppIdentifier": self.legacy_app_identifier(),
             "updateChannel": self.update_channel(),
             "defaultSourceUrl": self.default_source_url(),
             "licenseLabel": self.license_label(),
@@ -160,7 +151,6 @@ pub fn report_json() -> String {
         "requireGplBuild": Flavor::current().require_gpl_build(),
         "productName": Flavor::current().product_name(),
         "appIdentifier": Flavor::current().app_identifier(),
-        "legacyAppIdentifier": Flavor::current().legacy_app_identifier(),
         "updateChannel": Flavor::current().update_channel(),
         "debug": cfg!(debug_assertions),
     })
@@ -197,14 +187,6 @@ mod tests {
     fn variants_have_distinct_identity() {
         assert_eq!(Flavor::Lgpl.app_identifier(), "app.transmutio.desktop");
         assert_eq!(Flavor::Gpl.app_identifier(), "app.transmutio.desktop.gpl");
-        assert_eq!(
-            Flavor::Lgpl.legacy_app_identifier(),
-            "app.formatforge.desktop"
-        );
-        assert_eq!(
-            Flavor::Gpl.legacy_app_identifier(),
-            "app.formatforge.desktop.gpl"
-        );
         assert_eq!(Flavor::Lgpl.update_channel(), "transmutio-lgpl-stable");
         assert_eq!(Flavor::Gpl.update_channel(), "transmutio-gpl-stable");
         assert_ne!(Flavor::Lgpl.app_identifier(), Flavor::Gpl.app_identifier());
@@ -219,7 +201,7 @@ mod tests {
     /// 设置项/环境变量都翻转不了 LGPL 版：allowGpl 由编译期固定。
     #[test]
     fn runtime_config_cannot_turn_on_gpl_for_lgpl() {
-        std::env::set_var("FORMATFORGE_ALLOW_GPL", "1");
+        std::env::set_var("TRANSMUTIO_ALLOW_GPL", "1");
         let err = Flavor::Lgpl
             .accepts_build(true, false, false)
             .expect_err("LGPL 版在无显式开发开关时必须拒绝 GPL 构建");
@@ -233,19 +215,19 @@ mod tests {
             );
             assert!(Flavor::Lgpl.accepts_build(true, false, true).is_err());
         }
-        std::env::remove_var("FORMATFORGE_ALLOW_GPL");
+        std::env::remove_var("TRANSMUTIO_ALLOW_GPL");
     }
 
     /// GPL 变体的 allowGpl 同样由编译期固定，运行时无法关闭。
     #[test]
     fn runtime_config_cannot_turn_off_gpl_for_gpl() {
-        std::env::set_var("FORMATFORGE_ALLOW_GPL", "0");
-        std::env::set_var("FORMATFORGE_DISABLE_GPL", "1");
+        std::env::set_var("TRANSMUTIO_ALLOW_GPL", "0");
+        std::env::set_var("TRANSMUTIO_DISABLE_GPL", "1");
         assert!(Flavor::Gpl.allow_gpl(false), "GPL 变体 allowGpl 恒为 true");
         assert!(Flavor::Gpl.accepts_build(true, false, false).is_ok());
         assert!(!Flavor::Gpl.dev_override_available());
-        std::env::remove_var("FORMATFORGE_ALLOW_GPL");
-        std::env::remove_var("FORMATFORGE_DISABLE_GPL");
+        std::env::remove_var("TRANSMUTIO_ALLOW_GPL");
+        std::env::remove_var("TRANSMUTIO_DISABLE_GPL");
     }
 
     #[test]

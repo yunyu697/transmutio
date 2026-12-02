@@ -1,5 +1,5 @@
 {
-  "name": "formatforge",
+  "name": "transmutio",
   "private": true,
   "version": "1.4.0",
   "type": "module",
@@ -18,7 +18,6 @@
     "verify:flavor:lgpl": "cargo run --manifest-path src-tauri/Cargo.toml --features dev-tools --bin flavor-check -- samples/flavor-check-lgpl.json",
     "verify:flavor:gpl": "cargo run --manifest-path src-tauri/Cargo.toml --features dev-tools,gpl --bin flavor-check -- samples/flavor-check-gpl.json",
     "check:bundle": "node scripts/check-bundle-compliance.mjs",
-    "verify:legacy-guard": "node scripts/legacy-guard-check.mjs all",
     "icons": "node scripts/make-icons.mjs",
     "samples": "node scripts/make-samples.mjs",
     "verify": "node scripts/verify-mvp.mjs",
@@ -38,12 +37,12 @@
     "release:checksums": "node scripts/release-checksums.mjs"
   },
   "dependencies": {
-    "@formatforge/design-tokens": "*",
-    "@formatforge/i18n": "*",
-    "@formatforge/settings": "*",
-    "@formatforge/task-queue": "*",
-    "@formatforge/telemetry": "*",
-    "@formatforge/updater": "*",
+    "@transmutio/design-tokens": "*",
+    "@transmutio/i18n": "*",
+    "@transmutio/settings": "*",
+    "@transmutio/task-queue": "*",
+    "@transmutio/telemetry": "*",
+    "@transmutio/updater": "*",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",
     "@tauri-apps/plugin-opener": "^2.5.0",

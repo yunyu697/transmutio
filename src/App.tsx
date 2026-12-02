@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { createTaskQueue } from "@formatforge/task-queue";
+import { createTaskQueue } from "@transmutio/task-queue";
 import { api, type Capabilities, type FlavorInfo, type Job, type ToolsInfo } from "./lib/api";
 import { settingsStore, syncTheme, type Settings } from "./lib/settings";
 import { createTauriTransport } from "./lib/tauriTransport";

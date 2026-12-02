@@ -1399,7 +1399,7 @@ pub async fn preview_frame_data_url(
     };
     let edge = max_edge.clamp(64, 1920);
     let dir = std::env::temp_dir().join(format!(
-        "formatforge-preview-{}-{}",
+        "transmutio-preview-{}-{}",
         now_ms(),
         JOB_SEQ.fetch_add(1, Ordering::SeqCst)
     ));
@@ -3796,7 +3796,7 @@ mod tests {
     use serde_json::json;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("formatforge-test-{tag}-{}", now_ms()));
+        let dir = std::env::temp_dir().join(format!("transmutio-test-{tag}-{}", now_ms()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

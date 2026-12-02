@@ -2,6 +2,8 @@
 
 > 状态：**已执行（2026-11-05）**。正式名 `Transmutio`；本文件保留为方案与执行记录。
 >
+> 2026-12-02 补充：内部标识（仓库目录名、npm 包名 `@transmutio/*`、Cargo `package`/`lib` 名、`TRANSMUTIO_*` 环境变量）已按「全量统一、不考虑旧版本兼容」执行；本文第 6 节的保留白名单与第 5 节的旧版拦截方案随之作废，`installer-hooks.nsh`、`wix/legacy-block.wxs`、`verify:legacy-guard` 已删除。下文保留原方案，仅作历史记录。
+>
 > 执行结果摘要（详细证据见 `MVP-完成度与验证.md` §4.8/§4.9）：
 >
 > - 两变体产品名 / identifier / 窗口标题 / 更新通道 / 安装目录 / 快捷方式 / ARP / **安装包内可执行文件名**

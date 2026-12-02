@@ -185,7 +185,7 @@ async function mockTauri(page, cfg = {}) {
           case "probe_capabilities":
             return immediate(config.caps);
           case "default_output_dir":
-            return immediate("C:\\Users\\Tyler\\Videos\\FormatForge");
+            return immediate("C:\\Users\\Tyler\\Videos\\Transmutio");
           case "list_jobs":
             return immediate([]);
           case "set_job_concurrency":
@@ -468,151 +468,6 @@ async function main() {
       JSON.stringify(injectedRestored),
     );
 
-    // ---------- 场景 3：旧前缀（formatforge:*）不再读取、不迁移、也不删除 ----------
-    const legacyInjected = {
-      "formatforge:panel:video:video-mp4": JSON.stringify({
-        resolution: "720",
-        fps: "30",
-        rotation: "90",
-        template: "legacy_{date}",
-        conflict: "skip",
-      }),
-      "formatforge:settings": JSON.stringify({
-        lastSection: "video",
-        outputDir: "C:\\Users\\Tyler\\Videos\\FormatForge",
-      }),
-      "transmutio:storage-migration:v1": JSON.stringify({ migrated: 7, at: 1 }),
-      "transmutio:migration-notice-dismissed": "1",
-    };
-    const page3 = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-    page3.on("pageerror", (error) => pageErrors.push(String(error)));
-    await page3.addInitScript((prefs) => {
-      try {
-        if (!localStorage.getItem("transmutio:test-legacy-seeded")) {
-          for (const [key, value] of Object.entries(prefs)) localStorage.setItem(key, value);
-          localStorage.setItem("transmutio:test-legacy-seeded", "1");
-        }
-      } catch {
-        // about:blank 等无 storage 的文档会抛 SecurityError，忽略即可。
-      }
-      // 记录所有对旧前缀的访问，证明应用既没读、也没写、也没删。
-      try {
-        const proto = Storage.prototype;
-        const wrap = (name) => {
-          const original = proto[name];
-          proto[name] = function (key, ...rest) {
-            if (!window.__legacyLogPaused && String(key).startsWith("formatforge:")) {
-              (window.__legacyAccessLog ||= []).push([name, String(key)]);
-            }
-            return original.call(this, key, ...rest);
-          };
-        };
-        wrap("getItem");
-        wrap("setItem");
-        wrap("removeItem");
-        wrap("key");
-      } catch {
-        /* ignore */
-      }
-      // 统计一次性清理标记位的写入次数（sessionStorage 跨 reload 累计），
-      // 用来证明「再启动一次不产生新写入」。
-      try {
-        const proto = Storage.prototype;
-        const originalSet = proto.setItem;
-        proto.setItem = function (key, value) {
-          if (String(key) === "transmutio:cleanup:v2") {
-            const n = Number(sessionStorage.getItem("transmutio:test-cleanup-writes") || "0") + 1;
-            originalSet.call(sessionStorage, "transmutio:test-cleanup-writes", String(n));
-          }
-          return originalSet.call(this, key, value);
-        };
-      } catch {
-        /* ignore */
-      }
-    }, legacyInjected);
-    await mockTauri(page3);
-    await page3.goto(origin, { waitUntil: "domcontentloaded" });
-    await page3.waitForSelector(".method-grid", { timeout: 10000 });
-
-    const legacyPrefixKeys = Object.keys(legacyInjected).filter((k) => k.startsWith("formatforge:"));
-    const migrationKeys = [
-      ...Object.keys(legacyInjected),
-      "transmutio:panel:video:video-mp4",
-      "transmutio:settings",
-      "transmutio:cleanup:v2",
-    ];
-    const readKeys = (target, keys) =>
-      target.evaluate((list) => {
-        // 测试自身要读旧键做断言，暂停记录，避免把自己的读取算进「应用访问」。
-        window.__legacyLogPaused = true;
-        const out = {};
-        for (const k of list) out[k] = localStorage.getItem(k);
-        window.__legacyLogPaused = false;
-        return out;
-      }, keys);
-
-    const migratedSnapshot = await readKeys(page3, migrationKeys);
-    add(
-      "panel-persist-legacy-ignored",
-      "旧前缀键保留原值、不迁移；alpha11 遗留键被清理",
-      legacyPrefixKeys.every((key) => migratedSnapshot[key] === legacyInjected[key]) &&
-        migratedSnapshot["transmutio:storage-migration:v1"] === null &&
-        migratedSnapshot["transmutio:migration-notice-dismissed"] === null &&
-        migratedSnapshot["transmutio:cleanup:v2"] === "1",
-      `legacyVideo=${migratedSnapshot["formatforge:panel:video:video-mp4"]} legacySettings=${migratedSnapshot["formatforge:settings"]} marker=${migratedSnapshot["transmutio:storage-migration:v1"]} notice=${migratedSnapshot["transmutio:migration-notice-dismissed"]} cleanupMarker=${migratedSnapshot["transmutio:cleanup:v2"]}`,
-    );
-
-    await openMethod(page3, "视频", "视频转码");
-    const ignoredInPanel = {
-      resolution: await field(page3, "分辨率").locator("select").inputValue(),
-      fps: await field(page3, "帧率").locator("select").inputValue(),
-      rotation: (await field(page3, "旋转").locator(".segmented button.on").innerText()).trim(),
-      template: await field(page3, "命名模板").locator("input").inputValue(),
-      conflict: await field(page3, "同名冲突").locator("select").inputValue(),
-    };
-    add(
-      "panel-persist-legacy-ignored",
-      "面板使用默认值而不是旧前缀里的值",
-      ignoredInPanel.resolution === "source" &&
-        ignoredInPanel.fps === "source" &&
-        ignoredInPanel.rotation === "不旋转" &&
-        ignoredInPanel.template === "" &&
-        ignoredInPanel.conflict === "suffix",
-      JSON.stringify(ignoredInPanel),
-    );
-
-    const legacyAccessBefore = await page3.evaluate(() => window.__legacyAccessLog || []);
-    await page3.reload({ waitUntil: "domcontentloaded" });
-    await page3.waitForSelector(".method-grid", { timeout: 10000 });
-    const legacyAccessAfter = await page3.evaluate(() => window.__legacyAccessLog || []);
-    const legacyAccess = [...legacyAccessBefore, ...legacyAccessAfter];
-    add(
-      "panel-persist-legacy-ignored",
-      "启动与面板加载对旧前缀零访问",
-      legacyAccess.length === 0,
-      `beforeReload=${JSON.stringify(legacyAccessBefore)} afterReload=${JSON.stringify(legacyAccessAfter)}`,
-    );
-    const afterSnapshot = await readKeys(page3, migrationKeys);
-    add(
-      "panel-persist-legacy-ignored",
-      "重复加载仍不读、不删旧前缀键",
-      legacyPrefixKeys.every((key) => afterSnapshot[key] === legacyInjected[key]) &&
-        afterSnapshot["transmutio:storage-migration:v1"] === null &&
-        afterSnapshot["transmutio:migration-notice-dismissed"] === null &&
-        afterSnapshot["transmutio:cleanup:v2"] === "1",
-      `legacyVideo=${afterSnapshot["formatforge:panel:video:video-mp4"]} legacySettings=${afterSnapshot["formatforge:settings"]} marker=${afterSnapshot["transmutio:storage-migration:v1"]} notice=${afterSnapshot["transmutio:migration-notice-dismissed"]} cleanupMarker=${afterSnapshot["transmutio:cleanup:v2"]}`,
-    );
-
-    // 标记位写入次数：首次启动 1 次，刷新（等价再启动）后仍为 1，证明没有每次启动都写。
-    const cleanupWrites = await page3.evaluate(() =>
-      Number(sessionStorage.getItem("transmutio:test-cleanup-writes") || "0"),
-    );
-    add(
-      "panel-persist-legacy-ignored",
-      "清理只跑一次：二次启动不再写标记位",
-      cleanupWrites === 1,
-      `markerWrites=${cleanupWrites}（首次启动应写 1 次，刷新后不应增加）`,
-    );
 
     // ---------- 场景 5：v4 界面改版的 DOM 断言（首页 / 图标 / 折叠 / 状态栏 / 预设） ----------
     const page4 = await browser.newPage({ viewport: { width: 1440, height: 960 } });
@@ -956,7 +811,6 @@ async function main() {
 
     await page.close();
     await page2.close();
-    await page3.close();
   } finally {
     await browser.close();
     server.close();

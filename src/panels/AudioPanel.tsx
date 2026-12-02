@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { formatBytes, formatDuration } from "@formatforge/design-tokens";
+import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type AudioMergeParams, type AudioParams, type AudioTrimParams, type Capabilities, type Job } from "../lib/api";
 import { AudioBitrateField, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";

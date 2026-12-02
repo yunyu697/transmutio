@@ -140,33 +140,6 @@ function normalizeGuid(value) {
   return (value ?? "").trim().toUpperCase();
 }
 
-/** 旧版并存拦截：读 MSI 的 Upgrade.ActionProperty / LaunchCondition.Condition。 */
-function msiLegacyGuard(artifact) {
-  const p = artifact.replace(/'/g, "''");
-  const script = [
-    "$ErrorActionPreference='Stop'",
-    "$bt=[char]96",
-    `$path='${p}'`,
-    "$w=New-Object -ComObject WindowsInstaller.Installer",
-    "$db=$w.GetType().InvokeMember('OpenDatabase','InvokeMethod',$null,$w,@($path,0))",
-    "$rows=@(); $lc=@()",
-    "$v=$db.GetType().InvokeMember('OpenView','InvokeMethod',$null,$db,@('SELECT '+$bt+'UpgradeCode'+$bt+','+$bt+'ActionProperty'+$bt+' FROM Upgrade'))",
-    "$v.GetType().InvokeMember('Execute','InvokeMethod',$null,$v,$null)",
-    "while($true){$r=$v.GetType().InvokeMember('Fetch','InvokeMethod',$null,$v,$null); if($r -eq $null){break}; $rows += ($r.GetType().InvokeMember('StringData','GetProperty',$null,$r,@(1)) + '=>' + $r.GetType().InvokeMember('StringData','GetProperty',$null,$r,@(2)))}",
-    "$v2=$db.GetType().InvokeMember('OpenView','InvokeMethod',$null,$db,@('SELECT '+$bt+'Condition'+$bt+' FROM LaunchCondition'))",
-    "$v2.GetType().InvokeMember('Execute','InvokeMethod',$null,$v2,$null)",
-    "while($true){$r=$v2.GetType().InvokeMember('Fetch','InvokeMethod',$null,$v2,$null); if($r -eq $null){break}; $lc += $r.GetType().InvokeMember('StringData','GetProperty',$null,$r,@(1))}",
-    "@{upgrade=$rows;conditions=$lc} | ConvertTo-Json -Compress",
-  ].join("\n");
-  return powershellJsonFile(script, "bundle-guard");
-}
-
-const LEGACY_GUARD = {
-  lgpl: { upgradeCode: "{68CDE348-14E5-52EE-8A32-0972D9760143}", property: "OLD_FORMATFORGE_LGPL" },
-  gpl: { upgradeCode: "{D0BEF367-4F7D-57E2-AC29-60145E1DB4F0}", property: "OLD_FORMATFORGE_GPL" },
-};
-const LEGACY_LAUNCH_CONDITION = "NOT OLD_FORMATFORGE_LGPL AND NOT OLD_FORMATFORGE_GPL";
-
 function extract(artifact, targetDir) {
   rmSync(targetDir, { recursive: true, force: true });
   mkdirSync(targetDir, { recursive: true });
@@ -301,15 +274,14 @@ function checkFlavor(flavor) {
       evidence: { appExe: appExe?.rel ?? null, size: appExe?.size ?? null },
     });
 
-    // 主程序文件名必须是产品名，且不得残留旧名 formatforge.exe。
-    const legacyExe = files.find((f) => /^formatforge\.exe$/i.test(f.name));
+    // 主程序文件名必须是产品名。
     results.push({
-      name: `${flavor}：${name} 主程序文件名（${spec.productName}.exe，无旧名残留）`,
-      status: appExe && !legacyExe ? "pass" : "fail",
+      name: `${flavor}：${name} 主程序文件名（${spec.productName}.exe）`,
+      status: appExe ? "pass" : "fail",
       detail: appExe
-        ? `主程序=${appExe.rel}；旧名残留=${legacyExe ? legacyExe.rel : "无"}`
+        ? `主程序=${appExe.rel}`
         : `未找到 ${spec.productName}.exe；包内 exe=${files.filter((f) => /\.exe$/i.test(f.name)).map((f) => f.name).join(", ") || "无"}`,
-      evidence: { appExe: appExe?.rel ?? null, legacyExe: legacyExe?.rel ?? null },
+      evidence: { appExe: appExe?.rel ?? null },
     });
 
     // 产品身份：MSI 读 Property/ShortcutProperty；NSIS 读 exe 版本资源 + 归档的 installer.nsi。
@@ -336,35 +308,6 @@ function checkFlavor(flavor) {
         detail: `实际=${appUserModelIds.join(", ") || "无"}；期望=${spec.identifier}`,
         evidence: { identifiers: appUserModelIds },
       });
-
-      // 旧版并存拦截：MSI 必须靠 Upgrade(OnlyDetect) + LaunchCondition 中止安装。
-      const guard = msiLegacyGuard(artifact);
-      const rows = guard.ok
-        ? Array.isArray(guard.data.upgrade)
-          ? guard.data.upgrade
-          : guard.data.upgrade
-            ? [guard.data.upgrade]
-            : []
-        : [];
-      const conditions = guard.ok
-        ? Array.isArray(guard.data.conditions)
-          ? guard.data.conditions
-          : guard.data.conditions
-            ? [guard.data.conditions]
-            : []
-        : [];
-      const guardOk =
-        guard.ok &&
-        rows.some((r) => String(r).includes(LEGACY_GUARD[flavor].upgradeCode) && String(r).includes(LEGACY_GUARD[flavor].property)) &&
-        conditions.some((c) => String(c).includes(LEGACY_LAUNCH_CONDITION));
-      results.push({
-        name: `${flavor}：${name} 旧版并存拦截（Upgrade OnlyDetect + LaunchCondition）`,
-        status: guardOk ? "pass" : "fail",
-        detail: guard.ok
-          ? `Upgrade：${rows.join(" ; ") || "无"}；LaunchCondition：${conditions.join(" ; ") || "无"}`
-          : guard.error,
-        evidence: { upgrade: rows, conditions },
-      });
     } else if (ext === ".exe") {
       const version = exeVersionInfo(artifact);
       const data = version.ok ? version.data : {};
@@ -388,19 +331,6 @@ function checkFlavor(flavor) {
           ? `installer.generated.nsi：PRODUCTNAME/BUNDLEID 与期望一致=${nsiOk}`
           : "缺少 installer.generated.nsi（重建后由 build-flavor.mjs 归档）",
         evidence: { nsi: existsSync(nsiPath) ? nsiPath : null },
-      });
-
-      // 旧版并存拦截：NSIS 必须真正调用 NSIS_HOOK_PREINSTALL（Tauri v2 唯一入口），
-      // 且 hooks 文件里定义了该宏（只定义不调用会被模板静默忽略，实测踩过）。
-      const hookFile = join(root, "src-tauri", "installer-hooks.nsh");
-      const hookText = existsSync(hookFile) ? readFileSync(hookFile, "utf8") : "";
-      const hookInvoked = nsiText.includes("!insertmacro NSIS_HOOK_PREINSTALL");
-      const hookDefined = /!macro NSIS_HOOK_PREINSTALL/.test(hookText);
-      results.push({
-        name: `${flavor}：${name} 旧版并存拦截（NSIS_HOOK_PREINSTALL 已调用且已定义）`,
-        status: hookInvoked && hookDefined ? "pass" : "fail",
-        detail: `生成脚本调用=${hookInvoked}；hooks 定义=${hookDefined}；旧版检测细节见 npm run verify:legacy-guard`,
-        evidence: { hookInvoked, hookDefined },
       });
     }
   }

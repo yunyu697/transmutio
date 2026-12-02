@@ -183,7 +183,7 @@
 | 8.10 | 设置持久化 | B | `verify:setup` 12/12 + `panel-persist` 13/13；真实 WebView 重启未验证 | — |
 | 8.11 | 首次启动引导（下载/落位/校验/拒绝分支） | A | `verify:setup` 12/12 + `verify:ui` 39/39 | — |
 | 8.12 | 双变体 LGPL / GPL | A | `flavor-check` 7/7 + 7/7；`build:lgpl` 重建 alpha12：MSI 4542464 bytes（sha256 `4531c0b5…`）、NSIS 3069350 bytes（sha256 `2084892b…`）；`check:bundle` 40/40 | LGPL 合规证据已从 alpha1 更新到 alpha12 |
-| 8.13 | 旧版并存拦截（FormatForge） | C | `legacy-guard` MSI / NSIS 静态拦截双变体 PASS；运行时探针 `hit=0`（本机未装旧版，检测不到注册表项）→ 2 项 FAIL | 探针依赖本机真实旧版注册表，属环境前置条件 |
+| 8.13 | 旧版并存拦截 | — | 已于 2026-12-02 随全量改名移除（不再兼容旧版本） | 历史证据保留在 `samples/legacy-guard-report.json` |
 | 8.14 | macOS / Linux 构建运行 | C | 仅代码分支，无实机 | — |
 | 8.15 | 应用级窗口 E2E | A | `app-e2e` 15/15（11-06，CDP 9411）；覆盖入队/4 槽并发/进度/取消/失败分类/重试/原子输出 | 首次复跑取消用例因 1.2s 等待不足出现 1 次假 FAIL，重跑全过 |
 
@@ -262,7 +262,6 @@
 - PDF 转图片依赖外部 Poppler。
 - 跨平台 macOS/Linux 未实机。
 - F6/F7/F8/F9/F10 等文案或字段级不一致。
-- `legacy-guard` 运行时探针需真实旧版注册表，不具可重复性。
 
 **结论**：高优先级 6 项发布闸门已全部关闭；本轮又补齐了矩形裁剪、设备预设、PDF→TXT、音频混音（`verify:core` 41/41）。当前没有“主流程崩溃”级阻塞，也没有“界面有选项但后端不接”的高/中级假功能；剩余 Delogo、外挂字幕/多轨等属于功能缺口，已写入 README 已知限制，不阻塞 `1.0.0`。
 
@@ -307,7 +306,6 @@ A 已实现·有实测：53 项；B 仅单测：2 项；C 无验证：2 项；D 
 | `app-e2e` | **15/15**（真实窗口，CDP 9411） | `samples/app-e2e-report.json`，11-07 复核 |
 | `check:bundle` | 40/40（LGPL/GPL 均为 alpha12 包） | `samples/compliance-check.json`，11-07 复核 |
 | `flavor-check` | LGPL 7/7、GPL 7/7 | `samples/flavor-check-lgpl/gpl.json`，11-06 |
-| `legacy-guard` | MSI/NSIS 静态双变体 PASS；运行时探针 hit=0 → 2 FAIL（本机无旧版） | `samples/legacy-guard-report.json`，11-06 |
 | `cargo test` | 163 个用例全过 | 11-07 复核 |
 | 前端构建 | `tsc` + `vite build` 通过 | 11-07 复核 |
 | 更新器真机 | alpha11→alpha12 成功，523 ms 重启，签名校验通过 | 发布链路记录 |

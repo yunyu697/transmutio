@@ -1,4 +1,4 @@
-# @formatforge/design-tokens
+# @transmutio/design-tokens
 
 共享设计令牌包。目标是让所有前端（本工程与未来其它工程）使用同一套视觉变量，而不是各自复制颜色值。
 

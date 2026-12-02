@@ -8,7 +8,7 @@ import {
   type ToolsPlan,
   type ToolsInfo,
 } from "../lib/api";
-import { formatBytes } from "@formatforge/design-tokens";
+import { formatBytes } from "@transmutio/design-tokens";
 import type { Settings } from "../lib/settings";
 import { Icon } from "./Icon";
 

@@ -1,4 +1,4 @@
-# @formatforge/telemetry
+# @transmutio/telemetry
 
 日志与崩溃收集共享包，默认 **不上报任何数据**。
 

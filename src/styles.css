@@ -3,7 +3,7 @@
    规范见 design-system/SPEC.md。这里只写布局与组件样式，不再定义任何本项目的标尺。
 
    颜色分两层（SPEC §1.11）：
-   1) 调色板：@formatforge/design-tokens 按 data-theme / data-palette 注入 --ff-*，是唯一色值来源；
+   1) 调色板：@transmutio/design-tokens 按 data-theme / data-palette 注入 --ff-*，是唯一色值来源；
    2) 语义槽：下面的映射把调色板翻译成语义名，组件只引用语义槽。
    所以本文件里出现的颜色变量只有 --ds-color-*，见到 --ff-* 就说明漏了一层。 */
 

@@ -1,4 +1,4 @@
-# @formatforge/updater
+# @transmutio/updater
 
 自动更新适配层（前端包）。本包只保留 `UpdaterAdapter` 契约与 Null 实现；
 **应用实际使用的更新器在 `src-tauri/src/updater.rs`**（检查 / 下载 / 校验 / 安装全部在 Rust 内完成），

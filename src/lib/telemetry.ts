@@ -1,4 +1,4 @@
-import { createLogger, createBufferSink, createCrashReporter } from "@formatforge/telemetry";
+import { createLogger, createBufferSink, createCrashReporter } from "@transmutio/telemetry";
 import { api } from "./api";
 
 export const logBuffer = createBufferSink(600);

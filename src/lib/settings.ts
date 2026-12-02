@@ -1,7 +1,7 @@
-import { createSettingsStore } from "@formatforge/settings";
-import { createI18n, mergeCatalogs, baseCatalogs, type MessageCatalogs } from "@formatforge/i18n";
-import type { Brightness, PaletteId, ThemeMode } from "@formatforge/design-tokens";
-import { applyTheme, isPaletteId, paletteColors, resolveMode } from "@formatforge/design-tokens";
+import { createSettingsStore } from "@transmutio/settings";
+import { createI18n, mergeCatalogs, baseCatalogs, type MessageCatalogs } from "@transmutio/i18n";
+import type { Brightness, PaletteId, ThemeMode } from "@transmutio/design-tokens";
+import { applyTheme, isPaletteId, paletteColors, resolveMode } from "@transmutio/design-tokens";
 import { invoke } from "@tauri-apps/api/core";
 import { createNamespacedStorage } from "./storage";
 

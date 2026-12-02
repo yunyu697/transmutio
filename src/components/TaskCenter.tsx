@@ -1,6 +1,6 @@
-import { formatBytes, formatDuration } from "@formatforge/design-tokens";
+import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import type { Job } from "../lib/api";
-import type { TaskQueueStats } from "@formatforge/task-queue";
+import type { TaskQueueStats } from "@transmutio/task-queue";
 import { Icon } from "./Icon";
 
 const STATUS_LABEL: Record<Job["status"], string> = {

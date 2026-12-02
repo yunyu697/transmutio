@@ -8,10 +8,10 @@
 //! `--live` 会把包真实下载到系统临时目录，打印耗时、大小与 SHA-256（验证完即删除）。
 #[cfg(feature = "dev-tools")]
 fn main() {
-    use formatforge_lib::download::{
+    use transmutio_lib::download::{
         self, ensure_space, plan_for, resume_action, verify_file, ResumeAction,
     };
-    use formatforge_lib::flavor::Flavor;
+    use transmutio_lib::flavor::Flavor;
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut live: Option<String> = None;

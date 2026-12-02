@@ -6,6 +6,6 @@ async fn main() {
     let report = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "samples/core-e2e-report.json".to_string());
-    let code = formatforge_lib::headless::run_checks(&report).await;
+    let code = transmutio_lib::headless::run_checks(&report).await;
     std::process::exit(code);
 }

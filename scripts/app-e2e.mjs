@@ -7,7 +7,7 @@
  * 前置：已执行 `npx tauri build --debug --no-bundle`，且本机 ffmpeg 可用（设置 FFMPEG_PATH 或 PATH）。
  *
  * 用法（会启动可见的应用窗口，按项目约定属于「前台操作」，必须显式确认）：
- *   FORMATFORGE_ALLOW_GUI_E2E=1 node scripts/app-e2e.mjs
+ *   TRANSMUTIO_ALLOW_GUI_E2E=1 node scripts/app-e2e.mjs
  *
  * 日常验证请使用 `npm run verify`（不启动任何 GUI）与 `npm run test:rust`。
  */
@@ -16,16 +16,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-if (process.env.FORMATFORGE_ALLOW_GUI_E2E !== "1") {
+if (process.env.TRANSMUTIO_ALLOW_GUI_E2E !== "1") {
   console.log("本脚本会启动带窗口的 Tauri 应用，按项目约定默认不执行。");
-  console.log("确需运行（会短暂占用桌面焦点）时设置 FORMATFORGE_ALLOW_GUI_E2E=1 后重试。");
+  console.log("确需运行（会短暂占用桌面焦点）时设置 TRANSMUTIO_ALLOW_GUI_E2E=1 后重试。");
   process.exit(0);
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const samples = path.join(root, "samples");
 const outDir = path.join(samples, "out-app");
-const exe = process.env.APP_EXE || path.join(root, "src-tauri", "target", "debug", "formatforge.exe");
+const exe = process.env.APP_EXE || path.join(root, "src-tauri", "target", "debug", "transmutio.exe");
 const ffmpeg = process.env.FFMPEG_PATH || "ffmpeg";
 const ffprobe = ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace("ffmpeg", "ffprobe"));
 const port = Number(process.env.CDP_PORT || 9333);

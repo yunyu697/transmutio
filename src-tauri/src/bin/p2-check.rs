@@ -4,10 +4,10 @@
 //! 运行：设置 FFMPEG_PATH / FFPROBE_PATH，
 //! `cargo run --features dev-tools --bin p2-check`。
 
-use formatforge_lib::{args, avif, compress, containers, exif_write, preset};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use transmutio_lib::{args, avif, compress, containers, exif_write, preset};
 
 struct Report {
     passed: usize,

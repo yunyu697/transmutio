@@ -15,12 +15,12 @@ fn main() {
         return;
     }
 
-    // 不再迁移旧版 FormatForge 数据：只使用当前应用自己的数据目录。
-    formatforge_lib::run()
+    // 不再迁移旧版 Transmutio 数据：只使用当前应用自己的数据目录。
+    transmutio_lib::run()
 }
 
 fn print_version() {
-    let flavor = formatforge_lib::flavor::Flavor::current();
+    let flavor = transmutio_lib::flavor::Flavor::current();
     let text = format!("{} {} ({})\n", flavor.product_name(), VERSION, flavor.id());
 
     #[cfg(windows)]

@@ -15,7 +15,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { formatBytes, formatDuration } from "@formatforge/design-tokens";
+import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import type { MediaInfo } from "../lib/api";
 import { api } from "../lib/api";
 import type { MediaFilesController } from "../panels/shared";

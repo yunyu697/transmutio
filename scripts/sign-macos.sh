@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FormatForge macOS 签名 + 公证脚本（第一版占位 + 可执行流程）
+# Transmutio macOS 签名 + 公证脚本（第一版占位 + 可执行流程）
 #
 # 必需环境变量（有证书时）：
 #   APPLE_SIGN_IDENTITY   "Developer ID Application: Your Name (TEAMID)"
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_BUNDLE="${APP_BUNDLE:-$ROOT/src-tauri/target/release/bundle/macos/FormatForge.app}"
+APP_BUNDLE="${APP_BUNDLE:-$ROOT/src-tauri/target/release/bundle/macos/Transmutio.app}"
 SIDECAR_DIR="${SIDECAR_DIR:-$ROOT/src-tauri/resources/ffmpeg}"
 FFMPEG_ENTITLEMENTS="$ROOT/src-tauri/entitlements/ffmpeg.entitlements.plist"
 APP_ENTITLEMENTS="$ROOT/src-tauri/entitlements/app.entitlements.plist"
@@ -35,7 +35,7 @@ if [[ -z "${APPLE_SIGN_IDENTITY:-}" ]]; then
   echo "  1) 申请 Developer ID Application 证书并安装到钥匙串"
   echo "  2) 导出环境变量 APPLE_SIGN_IDENTITY / APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD"
   echo "  3) 先执行本脚本签名 sidecar，再 npx tauri build，再执行本脚本签名 app + 公证"
-  echo "  4) 验证：codesign --verify --deep --strict FormatForge.app && spctl -a -vv FormatForge.app"
+  echo "  4) 验证：codesign --verify --deep --strict Transmutio.app && spctl -a -vv Transmutio.app"
   echo "未签名 .app 不能在其它机器上正常分发（Gatekeeper 会拦截）。"
   exit 0
 fi
@@ -72,7 +72,7 @@ fi
 echo "签名主程序：$APP_BUNDLE"
 codesign --force --options runtime --timestamp \
   --entitlements "$APP_ENTITLEMENTS" \
-  --sign "$APPLE_SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/FormatForge" 2>/dev/null || true
+  --sign "$APPLE_SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/Transmutio" 2>/dev/null || true
 codesign --force --options runtime --timestamp \
   --entitlements "$APP_ENTITLEMENTS" \
   --sign "$APPLE_SIGN_IDENTITY" "$APP_BUNDLE"
@@ -83,7 +83,7 @@ echo "codesign 校验通过。"
 
 # 4) 公证（dmg 或 zip）
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-  DMG="${DMG_PATH:-$ROOT/src-tauri/target/release/bundle/dmg/FormatForge_0.1.0_aarch64.dmg}"
+  DMG="${DMG_PATH:-$ROOT/src-tauri/target/release/bundle/dmg/Transmutio_0.1.0_aarch64.dmg}"
   if [[ -f "$DMG" ]]; then
     echo "提交公证：$DMG"
     xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
@@ -94,7 +94,7 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
     echo "未找到 dmg（$DMG）；如需公证请设置 DMG_PATH 或使用 zip。"
   fi
 elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
-  ZIP="${ZIP_PATH:-/tmp/FormatForge-notarize.zip}"
+  ZIP="${ZIP_PATH:-/tmp/Transmutio-notarize.zip}"
   ditto -c -k --keepParent "$APP_BUNDLE" "$ZIP"
   xcrun notarytool submit "$ZIP" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
   xcrun stapler staple "$APP_BUNDLE"

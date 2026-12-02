@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import type { TaskTransport, TaskBase } from "@formatforge/task-queue";
+import type { TaskTransport, TaskBase } from "@transmutio/task-queue";
 import { api, type Job } from "./api";
 
 /**

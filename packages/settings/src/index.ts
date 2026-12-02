@@ -1,5 +1,5 @@
 /**
- * @formatforge/settings
+ * @transmutio/settings
  * 可复用的分区设置存储：默认值 + 持久化 + 订阅 + 版本迁移。
  * 存储介质通过 StorageAdapter 注入（localStorage / 文件 / 内存 / 远端）。
  */

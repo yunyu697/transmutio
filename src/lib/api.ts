@@ -596,7 +596,6 @@ export interface FlavorInfo {
   id: "lgpl" | "gpl";
   productName: string;
   appIdentifier: string;
-  legacyAppIdentifier: string;
   updateChannel: string;
   defaultSourceUrl: string;
   licenseLabel: string;

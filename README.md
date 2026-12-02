@@ -33,7 +33,7 @@ GPU 能力矩阵与实测/文档/待验证标注见 [GPU-能力矩阵.md](GPU-�
 - 音频：转码（MP3 / AAC→m4a / FLAC / WAV / OGG-Vorbis / Opus）、合并（多文件按顺序拼接，自动统一采样率/声道）、截取（按时间区间，支持批量同区间）、混音（多轨等权叠加，时长取最长一路，可选响度归一化）、音量标准化（EBU R128）、相对音量增益
 - 配置：面板参数 + 输出策略的预设导入 / 导出（版本与字段严格校验，不含路径与凭据；导入会同步「批次完成后」动作），以及按方法记忆的命名预设（保存 / 重命名 / 删除，启动自动载入上次使用的预设）
 - 界面：左侧栏分组导航（可折叠并记住折叠状态，折叠态为 64px 图标栏）、最近使用 4 条、分区速览卡（常用方法 / 常用格式 / 适用场景 / 上次参数摘要 / 继续入口）
-- 任务：4 槽并发、暂停 / 继续、命名模板、冲突策略、自动重试（仅 hw-unavailable / 临时 IO）、批次完成后动作（不动作 / 打开输出目录 / 关机；关机需环境变量 `FORMATFORGE_ALLOW_SHUTDOWN=1` 才真正下发）
+- 任务：4 槽并发、暂停 / 继续、命名模板、冲突策略、自动重试（仅 hw-unavailable / 临时 IO）、批次完成后动作（不动作 / 打开输出目录 / 关机；关机需环境变量 `TRANSMUTIO_ALLOW_SHUTDOWN=1` 才真正下发）
 - 更新：检查 / 下载 / 校验（GitHub 官方 + 加速镜像按序回退、断点续传、启动清理）；
   Windows 为「检查 + 安装」，macOS 与 Linux deb 如实标为「检查 + 下载」
 
@@ -63,7 +63,7 @@ GPU 能力矩阵与实测/文档/待验证标注见 [GPU-能力矩阵.md](GPU-�
 
 ### 本地数据与升级
 
-- 设置与面板参数只使用 `transmutio:*` 键。旧版 `formatforge:*` 残留键**不读取、不迁移、也不删除**。
+- 设置与面板参数只使用 `transmutio:*` 键。旧版 `transmutio:*` 残留键**不读取、不迁移、也不删除**。
 - `1.1.0` 起首次启动会**一次性**删除两个旧版遗留键：`transmutio:storage-migration:v1` 与
   `transmutio:migration-notice-dismissed`。是否已执行由独立标记位 `transmutio:cleanup:v2` 控制，
   只跑一次；删除失败静默忽略、不影响启动，也不触碰 `transmutio:settings`、面板参数或其它任何键
@@ -221,15 +221,10 @@ PDF 合并 / 拆分、PDF 转图片、PDF 转文本已从当前版本删除：
 升级不能混装：两个变体使用不同 `identifier` 与数据目录，安装另一个变体会共存而不是升级；
 切换变体前请先导出/清理设置。`npm run tauri build` 始终构建 LGPL 版，避免误发 GPL 包。
 
-## 从 FormatForge（旧版）升级
+## 旧版本
 
-**旧版不会原地升级。必须先卸载旧版，再安装 Transmutio。**
-
-- 旧版 `FormatForge` 与新版 `Transmutio` 的 `identifier`、产品名、安装目录、卸载注册表项全部不同，
-  Windows 视为两个产品；允许并存但不支持并存。安装器会检测旧版（显示名 + 旧 MSI UpgradeCode），
-  命中时提示先卸载并中止安装，不会写入半套文件。
-- 正确顺序：卸载旧版 → 安装 Transmutio。新版**不读取、不迁移旧版设置与数据**，
-  首次启动即为默认设置；旧版数据目录保留在磁盘上，可自行确认后手动删除。
+本应用不提供旧版本兼容：不识别、不拦截、不迁移任何历史安装与历史设置。
+安装前请自行卸载本机上的旧版本；旧版本的数据目录不会被读取或删除，需要时手动清理。
 
 完整的变体矩阵与合规物说明见 [LICENSING.md](LICENSING.md)。
 
@@ -260,7 +255,7 @@ npm run test:rust 2>&1 | Tee-Object -FilePath cargo-test.log
 npx tauri build --debug --no-bundle 2>&1 | Tee-Object -FilePath build-debug.log
 ```
 
-产物：`src-tauri/target/debug/formatforge.exe`（Windows，cargo 调试产物沿用内部包名）。
+产物：`src-tauri/target/debug/transmutio.exe`（Windows，cargo 调试产物沿用内部包名）。
 安装包内的主程序按产品名命名：`Transmutio.exe` / `Transmutio GPL.exe`（`mainBinaryName`）。
 
 发布构建（安装包）：
@@ -345,7 +340,7 @@ npm run test:rust  # 变体策略 + 文件安全 / 命名 / 容器与音频格�
 - `verify:core` 覆盖：同名冲突不覆盖、4 路并发（running 峰值=4）、取消杀进程且无输出/无临时文件、
   损坏输入分类为 `input`、失败重试保留参数与输出路径
 - 应用级链路 `npm run verify:app` 会启动可见窗口，默认拒绝执行，需显式确认：
-  `FORMATFORGE_ALLOW_GUI_E2E=1`
+  `TRANSMUTIO_ALLOW_GUI_E2E=1`
 
 历史实测摘要（Windows 11 / AMD RX 5700 XT / gyan.dev GPL 开发构建）：
 
@@ -440,7 +435,7 @@ APPLE_SIGN_IDENTITY="..." NOTARY_PROFILE="..." ./scripts/sign-macos.sh
 ## 目录结构
 
 ```
-formatforge/
+transmutio/
 ├─ packages/                 # 可复用基础层（独立接口 + README）
 │  ├─ design-tokens/         # 设计令牌、主题、格式化
 │  ├─ i18n/                  # 多语言骨架（zh-CN 完整、en-US 骨架）

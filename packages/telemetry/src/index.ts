@@ -1,5 +1,5 @@
 /**
- * @formatforge/telemetry
+ * @transmutio/telemetry
  * 日志与崩溃收集的最小实现：分级日志、可插拔 Sink、内存环形缓冲、崩溃钩子。
  * 不上传任何数据；远端上报由宿主注入 Sink 决定。
  */

@@ -1,4 +1,4 @@
-# @formatforge/settings
+# @transmutio/settings
 
 分区设置存储，可注入存储介质，供桌面端 / Web 端 / 测试复用。
 

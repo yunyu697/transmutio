@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { paletteIds, palettes } from "@formatforge/design-tokens";
+import { paletteIds, palettes } from "@transmutio/design-tokens";
 import { api, type Capabilities, type FlavorInfo, type ToolsInfo } from "../lib/api";
 import type { Settings } from "../lib/settings";
 import { Icon } from "./Icon";
@@ -173,7 +173,7 @@ export function SettingsSheet({
                 value={settings.afterAction}
                 onChange={(event) => {
                   const value = event.target.value as Settings["afterAction"];
-                  if (value === "shutdown" && !window.confirm("关机是系统级操作：确定允许？运行时还需设置环境变量 FORMATFORGE_ALLOW_SHUTDOWN=1 才会真正执行。")) {
+                  if (value === "shutdown" && !window.confirm("关机是系统级操作：确定允许？运行时还需设置环境变量 TRANSMUTIO_ALLOW_SHUTDOWN=1 才会真正执行。")) {
                     return;
                   }
                   onPatch({ afterAction: value });
@@ -189,7 +189,7 @@ export function SettingsSheet({
             </div>
             {settings.afterAction === "shutdown" ? (
               <div className="note warn">
-                关机动作默认被环境变量保护：只有当进程环境里存在 FORMATFORGE_ALLOW_SHUTDOWN=1 时才会真正下发 `shutdown /s /t 60`；否则只记录不执行。
+                关机动作默认被环境变量保护：只有当进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 时才会真正下发 `shutdown /s /t 60`；否则只记录不执行。
               </div>
             ) : null}
           </Group>

@@ -288,8 +288,8 @@ pub async fn run_checks(report_path: &str) -> i32 {
     );
 
     // ---------- 2. 环境变量/设置项不能翻转 ----------
-    std::env::set_var("FORMATFORGE_ALLOW_GPL", if is_gpl { "0" } else { "1" });
-    std::env::set_var("FORMATFORGE_DISABLE_GPL", if is_gpl { "1" } else { "0" });
+    std::env::set_var("TRANSMUTIO_ALLOW_GPL", if is_gpl { "0" } else { "1" });
+    std::env::set_var("TRANSMUTIO_DISABLE_GPL", if is_gpl { "1" } else { "0" });
     let flip_ok = if is_gpl {
         flavor::allow_gpl_effective(false) && flavor.allow_gpl(false)
     } else {
@@ -297,7 +297,7 @@ pub async fn run_checks(report_path: &str) -> i32 {
             && flavor.accepts_build(true, false, false).is_err()
     };
     let flip_evidence = json!({
-        "env": { "FORMATFORGE_ALLOW_GPL": std::env::var("FORMATFORGE_ALLOW_GPL").ok(), "FORMATFORGE_DISABLE_GPL": std::env::var("FORMATFORGE_DISABLE_GPL").ok() },
+        "env": { "TRANSMUTIO_ALLOW_GPL": std::env::var("TRANSMUTIO_ALLOW_GPL").ok(), "TRANSMUTIO_DISABLE_GPL": std::env::var("TRANSMUTIO_DISABLE_GPL").ok() },
         "allowGplEffective(false)": flavor::allow_gpl_effective(false),
         "allowGplEffective(true)": flavor::allow_gpl_effective(true),
         "debug": cfg!(debug_assertions),
@@ -313,8 +313,8 @@ pub async fn run_checks(report_path: &str) -> i32 {
         },
         flip_evidence,
     );
-    std::env::remove_var("FORMATFORGE_ALLOW_GPL");
-    std::env::remove_var("FORMATFORGE_DISABLE_GPL");
+    std::env::remove_var("TRANSMUTIO_ALLOW_GPL");
+    std::env::remove_var("TRANSMUTIO_DISABLE_GPL");
 
     // ---------- 3. 策略矩阵 ----------
     let lgpl_build = find_build(false);

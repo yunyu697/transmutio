@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatBytes, formatDuration } from "@formatforge/design-tokens";
+import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type Capabilities, type DevicePreset, type Job, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
 import {
   AudioBitrateField,

@@ -1,6 +1,6 @@
 # 项目约定（Contributing）
 
-本仓库是 FormatForge（格式工坊）独立工程，不与其它项目共享代码与资源：
+本仓库是 Transmutio 独立工程，不与其它项目共享代码与资源：
 不要跨目录读取、复制或写入其它工程的代码与资源。共享基础层（设计令牌、i18n、设置存储、
 任务队列、日志/崩溃上报、自动更新）以本仓库 `packages/*` 为唯一来源，接口保持可替换，
 待共享包定稿后再做适配层对接。
@@ -23,13 +23,13 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin setup-check -- samples/setu
 node scripts/setup-ui-check.mjs 2>&1 | Tee-Object -FilePath setup-ui.log
 ```
 
-- 不启动带窗口的进程：`tauri dev`、直接运行 `formatforge.exe`、会抢占桌面的浏览器等。
+- 不启动带窗口的进程：`tauri dev`、直接运行 `transmutio.exe`、会抢占桌面的浏览器等。
 - 需要看界面时，用无头渲染 / CDP 截图，读图确认，不弹窗口、不反复抢焦点。
 - GPU/硬件编码验证不要为了「看一眼」启动播放器或预览窗口；用 `ffprobe` 校验输出、
   查看编码日志与 fps/速度统计，判断是否真的走了硬编。
 - 必须前台运行时：先说明原因、预计耗时与资源占用，等用户单独确认后再执行。
   `scripts/app-e2e.mjs` 会启动可见窗口，默认拒绝执行，必须显式设置
-  `FORMATFORGE_ALLOW_GUI_E2E=1` 并取得确认。
+  `TRANSMUTIO_ALLOW_GUI_E2E=1` 并取得确认。
 
 ## 2. 用户文件安全三条底线
 

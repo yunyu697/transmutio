@@ -55,17 +55,10 @@
         "type": "downloadBootstrapper"
       },
       "nsis": {
-        "installerIcon": "icons/icon.ico",
-        "installerHooks": "installer-hooks.nsh"
+        "installerIcon": "icons/icon.ico"
       },
       "wix": {
-        "upgradeCode": "{5C1F7A2E-8D34-5B96-A1E7-C4D2F908B365}",
-        "fragmentPaths": [
-          "wix/legacy-block.wxs"
-        ],
-        "componentGroupRefs": [
-          "TransmutioLegacyGuard"
-        ]
+        "upgradeCode": "{5C1F7A2E-8D34-5B96-A1E7-C4D2F908B365}"
       }
     },
     "macOS": {

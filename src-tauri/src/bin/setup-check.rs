@@ -6,6 +6,6 @@ async fn main() {
     let report = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "samples/setup-install-report.json".to_string());
-    let code = formatforge_lib::setup_check::run_checks(&report).await;
+    let code = transmutio_lib::setup_check::run_checks(&report).await;
     std::process::exit(code);
 }

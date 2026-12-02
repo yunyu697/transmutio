@@ -1,4 +1,4 @@
-FormatForge FFmpeg sidecar 放置目录
+Transmutio FFmpeg sidecar 放置目录
 ===================================
 
 本目录用于放置**许可友好（LGPL）**的 ffmpeg / ffprobe 二进制。

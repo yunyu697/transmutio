@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatDuration } from "@formatforge/design-tokens";
+import { formatDuration } from "@transmutio/design-tokens";
 import { api, type GifParams, type Job, type MergeParams, type MuxParams } from "../lib/api";
 import { AudioBitrateField, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, QualityTierField, Segmented, SwitchRow, useMediaFiles } from "./shared";
 import { loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";

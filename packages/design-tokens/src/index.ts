@@ -1,5 +1,5 @@
 /**
- * @formatforge/design-tokens
+ * @transmutio/design-tokens
  * 共享设计令牌：颜色 / 字号 / 圆角 / 间距 / 尺寸。
  * 只依赖数据与纯函数，不依赖 UI 框架，便于后续被其它工程直接复用。
  */

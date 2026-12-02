@@ -3,7 +3,7 @@
 //! 运行：`cargo run --features dev-tools --bin updater-check -- [当前版本] [--mirror=id] [--download]`
 //! 例：`... -- updater-check -- 1.0.0-alpha3 --download` 会按 alpha3 为基线找新版本并真实下载。
 
-use formatforge_lib::updater;
+use transmutio_lib::updater;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

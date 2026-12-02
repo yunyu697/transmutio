@@ -1,5 +1,5 @@
 /**
- * @formatforge/updater
+ * @transmutio/updater
  * 自动更新的适配层：定义契约 + 空实现 + 控制器。
  * 真正接入 Tauri updater 时，只需实现 UpdaterAdapter，不改 UI。
  */
