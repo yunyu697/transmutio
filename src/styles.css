@@ -3872,3 +3872,347 @@ body.fl-marquee {
 }
 
 
+/* ===== 编辑台：画面（真帧）+ 多轨时间轴 =====
+   时间类方法共用「上画面 / 下轨道」这块工作面；轨道内容由各面板自己构造。
+   底固定深色：画面判断需要中性背景，浅色主题下也保持同一块工作面。 */
+.pv-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0a0c0b;
+  border: 1px solid var(--ds-color-line);
+  border-radius: var(--ds-radius-role-card);
+}
+.pv-view {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-4);
+  container-type: size;
+}
+/* 画幅按「可用高度 × 画幅比」定宽，宽高都收在 view 内，叠层坐标才和真实画幅一致 */
+.pv-canvas {
+  position: relative;
+  width: min(100%, calc((100cqh - var(--ds-space-4) * 2) * var(--ar, 1.7778)));
+  max-height: 100%;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  aspect-ratio: var(--ar, 1.7778);
+}
+.pv-frame {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+.pv-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--ds-font-size-11);
+  color: rgba(255, 255, 255, 0.55);
+}
+.pv-wait.err {
+  color: var(--ds-color-warn);
+  padding: 0 var(--ds-space-6);
+  text-align: center;
+}
+.pv-tc {
+  position: absolute;
+  left: var(--ds-space-4);
+  top: var(--ds-space-3);
+  padding: 3px 5px;
+  border-radius: var(--ds-radius-hairline);
+  background: rgba(0, 0, 0, 0.48);
+  color: rgba(255, 255, 255, 0.84);
+  font: var(--ds-font-weight-500) var(--ds-font-size-10) / 1 var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.pv-audioface {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-5);
+  padding: var(--ds-space-6) var(--ds-space-7);
+  border-radius: var(--ds-radius-role-card);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.7);
+  max-width: 520px;
+}
+.pv-audioface b {
+  display: block;
+  font-size: var(--ds-type-role-card);
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: var(--ds-font-weight-600);
+}
+.pv-audioface span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ds-type-role-caption);
+  color: rgba(255, 255, 255, 0.5);
+}
+.pv-audioface em {
+  margin-left: var(--ds-space-5);
+  font-size: var(--ds-type-role-micro);
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.34);
+  max-width: 180px;
+  line-height: 1.4;
+}
+
+.pv-tl2 {
+  position: relative;
+  flex: 0 0 auto;
+  padding-bottom: 18px;
+  background: #0d100f;
+  border-top: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.09);
+}
+.pv-ruler {
+  position: relative;
+  height: 24px;
+  margin: 0 var(--ds-space-6);
+}
+.pv-ruler span {
+  position: absolute;
+  top: 7px;
+  transform: translateX(-50%);
+  font: var(--ds-font-weight-500) var(--ds-font-size-10) / 1 var(--ds-font-mono);
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+.pv-ruler > span:first-child {
+  transform: none;
+}
+.pv-ruler > span:last-child {
+  transform: translateX(-100%);
+}
+.pv-ruler::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 21px;
+  height: var(--ds-border-hairline);
+  background: rgba(255, 255, 255, 0.1);
+}
+.pv-trow {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin: 0 var(--ds-space-6);
+}
+.pv-tname {
+  flex: 0 0 54px;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-10);
+  color: rgba(255, 255, 255, 0.58);
+  white-space: nowrap;
+}
+.pv-tname > svg {
+  opacity: 0.7;
+  flex: 0 0 auto;
+}
+.pv-lane {
+  position: relative;
+  flex: 1 1 auto;
+  height: 32px;
+  border-radius: var(--ds-radius-tag);
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  outline: none;
+}
+.pv-lane:focus-visible {
+  box-shadow: 0 0 0 2px var(--ds-color-accent);
+}
+.pv-clip {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-tag);
+  background: linear-gradient(135deg, #48525f, #2b343e);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pv-clip.audio {
+  background: linear-gradient(135deg, #3d4a46, #26302d);
+}
+.pv-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-left: var(--ds-space-4);
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.38);
+  pointer-events: none;
+}
+.pv-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.62);
+  z-index: 2;
+}
+.pv-cut::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 7px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.62);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.pv-sel {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  z-index: 3;
+  border-radius: var(--ds-radius-tag);
+  border: 1px solid color-mix(in srgb, var(--ds-color-accent) 78%, transparent);
+  background: color-mix(in srgb, var(--ds-color-accent) 20%, transparent);
+}
+.pv-g {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 3px;
+  background: var(--ds-color-accent);
+  cursor: ew-resize;
+}
+.pv-g.l {
+  left: 0;
+}
+.pv-g.r {
+  right: 0;
+}
+.pv-play2 {
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  width: 2px;
+  z-index: 4;
+  background: var(--ds-color-accent);
+  pointer-events: none;
+}
+.pv-play2::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -4px;
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ds-color-accent);
+}
+.pv-play2.live {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 35%, transparent);
+}
+.pv-tnote {
+  position: absolute;
+  left: 68px;
+  right: var(--ds-space-6);
+  bottom: 2px;
+  text-align: right;
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 编辑态：参数栏收窄给画面让位；编辑台占满 wb-main 的剩余高度 */
+.workbench.staged {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.wb-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: var(--ds-space-5) var(--ds-space-6) var(--ds-space-4);
+}
+/* 画面容器建立尺寸查询：字幕字号按「画面高度的百分比」算（ffmpeg 的 FontSize 就是这个量级） */
+.pv-canvas {
+  container-type: size;
+}
+.pv-sub {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  text-align: center;
+  font-weight: 600;
+  line-height: 1.35;
+  pointer-events: none;
+  white-space: pre-wrap;
+  paint-order: stroke fill;
+}
+
+/* ===== 阶段：编辑态让任务列表让位，队列态回到三栏 ===== */
+.body[data-phase="edit"] {
+  grid-template-columns: var(--ds-layout-sidebar-lg) minmax(0, 1fr) 0;
+}
+.body[data-phase="edit"].rail {
+  grid-template-columns: 64px minmax(0, 1fr) 0;
+}
+.body[data-phase="edit"] > .tasks {
+  display: none;
+}
+
+/* 顶栏队列胶囊：编辑态唯一通往列表的入口 */
+.qpill {
+  gap: var(--ds-space-2);
+}
+.qdot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ds-color-text-muted);
+  flex: 0 0 auto;
+}
+.qdot[data-busy="1"] {
+  background: var(--ds-color-accent);
+  box-shadow: 0 0 0 3px var(--ds-color-accent-weak);
+}
+.qfaint {
+  color: var(--ds-color-text-muted);
+}
+.qpill > svg {
+  color: var(--ds-color-text-muted);
+  margin-left: var(--ds-space-1);
+}
+
+/* 编辑态中栏要撑满：v12 的 312 是中栏=参数栏时的宽度，编辑态它承载预览 */
+.body[data-phase="edit"] > .mid {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  border-right: 0;
+}

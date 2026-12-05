@@ -36,6 +36,11 @@ export default function App() {
     return sections.some((section) => section.id === saved) ? saved : DEFAULT_SECTION.id;
   });
   const [activeMethod, setActiveMethod] = useState<MethodDef | null>(null);
+  /**
+   * 阶段：编辑态只看方法 + 预览（任务列表让位），队列态回到三栏看进度。
+   * 「编辑时列表没用、入队后才有用」—— 这条不是折叠，是换工作区。
+   */
+  const [phase, setPhase] = useState<"edit" | "queue">("edit");
   const [search, setSearch] = useState("");
   const [tasksOpen, setTasksOpen] = useState(() => settingsStore.get().taskDrawerOpen);
   /** 右侧任务列表的当前行（单选用）。批量动作走独立弹层，不在行内堆按钮。 */
@@ -211,6 +216,7 @@ export default function App() {
     setActiveSection(section.id);
     setActiveMethod(null);
     setSearch("");
+    setPhase("edit");
     patchSettings({ lastSection: section.id });
   };
 
@@ -221,6 +227,7 @@ export default function App() {
     }
     setActiveSection(method.sectionId);
     setSearch("");
+    setPhase("edit");
     patchSettings({ lastSection: method.sectionId });
 
     // 启动默认载入该「方法」上次用过的预设；带撤销，避免覆盖刚调好的参数。
@@ -246,6 +253,8 @@ export default function App() {
   const enqueued = (jobs: Job[]) => {
     jobs.forEach((job) => taskQueue.track(job));
     void taskQueue.refresh();
+    // 加入就是把文件交给队列：这时用户才需要看列表，编辑态自动让位。
+    setPhase("queue");
   };
 
   // 任务列表已常驻右栏，这里只切换侧栏入口的高亮态，不再控制抽屉开合。
@@ -302,6 +311,8 @@ export default function App() {
           ? patchSettings({ outputDirMode: "source" })
           : patchSettings({ outputDir: dir, outputDirMode: "custom" }),
       onEnqueued: enqueued,
+      // 编辑台只在编辑态出现：队列态中栏窄回 312，编辑台在这里没有位置。
+      editing: phase === "edit",
       toast,
       onBack: () => setActiveMethod(null),
     };
@@ -361,6 +372,14 @@ export default function App() {
             </span>
             <span>{ffmpegReady ? "就绪" : "未就绪"}</span>
           </button>
+          {phase === "edit" ? (
+            <button type="button" className="pill qpill" onClick={() => setPhase("queue")} title="打开任务列表">
+              <span className="qdot" aria-hidden="true" data-busy={running > 0 ? "1" : "0"} />
+              <span>队列 {taskState.stats.running + taskState.stats.queued}</span>
+              <span className="qfaint">{running ? `${running} 在跑` : "空闲"}</span>
+              <Icon name="chevron-right" size={11} />
+            </button>
+          ) : null}
           <button type="button" className="pill" onClick={openAllMethods} title="搜索全部功能（⌘K）">
             <Icon name="grid" size={13} />
             全部功能
@@ -379,6 +398,7 @@ export default function App() {
       ) : null}
       <div
         className={`body ${settings.navCollapsed ? "rail" : ""} ${!bootDone || needsSetup ? "plain" : ""}`}
+        data-phase={phase}
       >
         {!bootDone ? (
           // 首次探测未完成：只铺应用底色，不渲染引导页（否则每次启动都会先闪一下引导页再跳主界面）。

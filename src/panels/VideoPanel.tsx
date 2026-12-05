@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
+import { EditStage, type StageSpec } from "../components/EditStage";
 import {
   AudioBitrateField,
   CommandFold,
@@ -86,6 +87,9 @@ const DEFAULT_PARAMS: VideoParams = {
   volume: { enabled: false, gainDb: 0, mute: false },
   split: { mode: "copy", container: "mp4", segmentIndex: 0, startSec: 0, endSec: 30 },
 };
+
+/** 字幕落点：编辑台注脚与画面叠层都用这一份话术。 */
+const POSITION_LABEL: Record<string, string> = { bottom: "底部", middle: "居中", top: "顶部" };
 
 /** 分段文本解析：每行「开始-结束」，单位秒；格式非法返回 null。 */
 function parseSegments(text: string): { startSec: number; endSec: number }[] | null {
@@ -308,6 +312,8 @@ export interface VideoPanelProps {
   onEnqueued: (jobs: Job[]) => void;
   toast: (text: string, kind?: "ok" | "error" | "info") => void;
   onBack: () => void;
+  /** 编辑态才画编辑台；队列态中栏只有 312 宽，编辑台在那里没有位置。缺省按编辑态处理。 */
+  editing?: boolean;
 }
 
 export function VideoPanel(props: VideoPanelProps) {
@@ -319,7 +325,7 @@ export function VideoPanel(props: VideoPanelProps) {
   return <VideoWorkbench {...props} />;
 }
 
-function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onChangeOutputDir, onEnqueued, toast, onBack }: VideoPanelProps) {
+function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onChangeOutputDir, onEnqueued, toast, onBack, editing = true }: VideoPanelProps) {
   const list = useMediaFiles("video");
   const { files, busy, notice, pick, remove, clear } = list;
   // 面板参数持久化：重启后恢复上次选择（按方法隔离，避免不同方法互相污染默认值）。
@@ -659,8 +665,60 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
   const sourceBytes = files.reduce((sum, f) => sum + (f.sizeBytes ?? 0), 0);
   const sizePct = estimate && sourceBytes > 0 ? Math.round((estimate.bytes / sourceBytes) * 100) : null;
 
+  /**
+   * 编辑台：字幕方法的预览目的和别的不一样 —— 要看「字幕落在哪、多大、什么样式」，
+   * 所以给的是画面（真帧）+ 视频轨 + 字幕轨，而不是一条胶片条。
+   * 没文件、或还没探测到时长时不画：宁可不出现，也不拿假时长铺一条轨道。
+   */
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!editing || !isSubtitle || !firstFile) return null;
+    const durationSec = firstFile.durationSec ?? 0;
+    if (durationSec <= 0) return null;
+    const sub = params.subtitle;
+    const subName = sub.path ? sub.path.split(/[\\/]/).pop() ?? "字幕文件" : "";
+    const aspect = firstFile.width && firstFile.height ? firstFile.width / firstFile.height : 16 / 9;
+    const srcH = firstFile.height ?? 1080;
+    const marginPct = Math.min(40, Math.max(0, (sub.marginV / srcH) * 100));
+    const overlay = sub.enabled ? (
+      <div
+        className="pv-sub"
+        style={{
+          fontSize: `${sub.fontSizePct}cqh`,
+          color: sub.color,
+          top: sub.position === "top" ? `${marginPct}%` : sub.position === "middle" ? "50%" : undefined,
+          bottom: sub.position === "bottom" ? `${marginPct}%` : undefined,
+          transform: sub.position === "middle" ? "translateY(-50%)" : undefined,
+          WebkitTextStroke: sub.outline > 0 ? `${(sub.outline * 0.05).toFixed(2)}cqh rgba(0,0,0,.72)` : undefined,
+        }}
+      >
+        示例字幕 · 确认位置与字号
+      </div>
+    ) : null;
+    return {
+      durationSec,
+      caption: "画面 + 字幕轨",
+      media: { path: firstFile.path, aspect },
+      overlay,
+      tracks: [
+        { name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: firstFile.name }] },
+        sub.path
+          ? {
+              name: "字幕",
+              icon: "subtitle",
+              clips: [
+                { from: 0, to: 1, label: `${subName} · ${sub.mode === "hard" ? "烧录" : "轨内封装"}` },
+              ],
+            }
+          : { name: "字幕", icon: "subtitle", clips: [], empty: "未选择字幕文件 · 选好后这里出现字幕轨" },
+      ],
+      note: sub.path
+        ? `${sub.mode === "hard" ? "烧录进画面" : "封装为字幕轨"} · ${POSITION_LABEL[sub.position]} · 字号 ${sub.fontSizePct}% · 描边 ${sub.outline}`
+        : "还没挂字幕文件：轨道留空，不占画面",
+    };
+  }, [editing, isSubtitle, firstFile, params.subtitle]);
+
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -669,6 +727,11 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {stageSpec ? (
+          <div className="wb-stage">
+            <EditStage spec={stageSpec} />
+          </div>
+        ) : null}
       </div>
 
       <aside className="inspector">
