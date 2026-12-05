@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
-import { EditStage, type StageSpec } from "../components/EditStage";
+import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
 import {
   AudioBitrateField,
   CommandFold,
@@ -670,7 +670,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
    * 所以给的是画面（真帧）+ 视频轨 + 字幕轨，而不是一条胶片条。
    * 没文件、或还没探测到时长时不画：宁可不出现，也不拿假时长铺一条轨道。
    */
-  const stageSpec = useMemo<StageSpec | null>(() => {
+  const subtitleSpec = useMemo<StageSpec | null>(() => {
     if (!editing || !isSubtitle || !firstFile) return null;
     const durationSec = firstFile.durationSec ?? 0;
     if (durationSec <= 0) return null;
@@ -716,6 +716,54 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         : "还没挂字幕文件：轨道留空，不占画面",
     };
   }, [editing, isSubtitle, firstFile, params.subtitle]);
+
+  /**
+   * 分割的预览目的完全不同：不是看画面，是「切在哪、切几段、每段多长」。
+   * 所以轨道按分段切成块、切点单独画线，右下角只回答「共几段 · 最长一段多久」。
+   */
+  const splitSpec = useMemo<StageSpec | null>(() => {
+    if (!editing || !isSplit || !firstFile) return null;
+    const durationSec = firstFile.durationSec ?? 0;
+    if (durationSec <= 0) return null;
+    const segments = parseSegments(splitText);
+    const pct = (sec: number) => Math.min(1, Math.max(0, sec / durationSec));
+    const blocks =
+      segments && segments.length
+        ? segments.map((seg, index) => ({
+            from: pct(seg.startSec),
+            to: pct(seg.endSec),
+            label: `第 ${index + 1} 段`,
+          }))
+        : [{ from: 0, to: 1, label: firstFile.name }];
+    const cuts = segments ? segments.map((seg) => pct(seg.endSec)).filter((v) => v > 0.001 && v < 0.999) : [];
+    const longest = segments && segments.length ? Math.max(...segments.map((s) => s.endSec - s.startSec)) : 0;
+    const tracks: StageTrack[] = [
+      { name: "视频", icon: "film", clips: blocks },
+      firstFile.audioCodec
+        ? {
+            name: "音频",
+            icon: "wave",
+            audio: true,
+            clips: [{ from: 0, to: 1, label: `${firstFile.audioCodec} · 随每段一起切` }],
+          }
+        : { name: "音频", icon: "wave", audio: true, clips: [], empty: "源文件没有音频轨" },
+    ];
+    return {
+      durationSec,
+      caption: "切点 → 分段",
+      media: {
+        path: firstFile.path,
+        aspect: firstFile.width && firstFile.height ? firstFile.width / firstFile.height : 16 / 9,
+      },
+      tracks,
+      cuts,
+      note: segments
+        ? `共 ${segments.length} 段 · 最长 ${fmtTC(longest)} · 切点已在轨道标出`
+        : "还没填分段：按「开始-结束」逐行写，切点会立刻画在轨道上",
+    };
+  }, [editing, isSplit, firstFile, splitText]);
+
+  const stageSpec = subtitleSpec ?? splitSpec;
 
   return (
     <div className={`workbench${stageSpec ? " staged" : ""}`}>

@@ -16,6 +16,7 @@ import {
 } from "./shared";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { Icon } from "../components/Icon";
+import { EditStage, fmtTC, type StageSpec } from "../components/EditStage";
 import { findMethod } from "../catalog";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -27,6 +28,8 @@ export interface CompositePanelProps {
   onEnqueued: (jobs: Job[]) => void;
   toast: (text: string, kind?: "ok" | "error" | "info") => void;
   onBack: () => void;
+  /** 编辑态才画编辑台；队列态中栏只有 312 宽。缺省按编辑态处理。 */
+  editing?: boolean;
 }
 
 interface Naming {
@@ -551,7 +554,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
 
 // ---------------------------------------------------------------------------
 
-export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CompositePanelProps) {
+export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack, editing = true }: CompositePanelProps) {
   const list = useMediaFiles("video");
   const { files, busy, notice, pick, remove, clear } = list;
   const defaults: GifParams = { fps: 10, width: 480, startSec: 0, durationSec: 0, optimize: true };
@@ -603,6 +606,42 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
   );
   const perFileDuration = params.durationSec > 0 ? params.durationSec : null;
 
+  /**
+   * 转 GIF 的预览目的：不是看某一帧，而是「我要那一段」。
+   * 所以给的是一条轨道 + 一条可拖的区间带，拖完直接写回开始/时长两个参数，
+   * 右下角把「这段换算成多少帧」写清楚 —— 帧数才是 GIF 体积的真正决定项。
+   */
+  const firstFile = usable[0] ?? files[0] ?? null;
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!editing || !firstFile) return null;
+    const durationSec = firstFile.durationSec ?? 0;
+    if (durationSec <= 0) return null;
+    const start = Math.max(0, Math.min(params.startSec, durationSec));
+    const span = params.durationSec > 0 ? params.durationSec : durationSec - start;
+    const end = Math.min(durationSec, start + Math.max(0.1, span));
+    const fps = Math.max(1, params.fps);
+    return {
+      durationSec,
+      caption: "选段 → GIF",
+      media: {
+        path: firstFile.path,
+        aspect: firstFile.width && firstFile.height ? firstFile.width / firstFile.height : 16 / 9,
+      },
+      tracks: [{ name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: firstFile.name }] }],
+      selection: { from: start / durationSec, to: end / durationSec },
+      onSelection: (from, to) => {
+        const a = Math.round(from * durationSec * 10) / 10;
+        const b = Math.round(to * durationSec * 10) / 10;
+        setParams((prev) => ({
+          ...prev,
+          startSec: a,
+          durationSec: Math.max(0.1, Math.round((b - a) * 10) / 10),
+        }));
+      },
+      note: `选区 ${fmtTC(start)}–${fmtTC(end)} · 约 ${Math.round((end - start) * fps)} 帧 @ ${fps} fps · 宽 ${params.width}px`,
+    };
+  }, [editing, firstFile, params.startSec, params.durationSec, params.fps, params.width]);
+
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
     if (!picks.length) {
@@ -641,7 +680,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
   };
 
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -650,6 +689,11 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {stageSpec ? (
+          <div className="wb-stage">
+            <EditStage spec={stageSpec} />
+          </div>
+        ) : null}
       </div>
 
       <aside className="inspector">
