@@ -44,23 +44,67 @@ export interface ImageFinalDims {
   factor: number;
 }
 
+export interface CropWindow {
+  mode: "none" | "ratio" | "custom";
+  /** 矩形左上角与宽高（源图像素；ratio 模式为居中内接） */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 自定义矩形越界 / 宽高为 0：后端会在入队阶段直接拒绝 */
+  invalid: boolean;
+  /** 这个矩形等于整张图（裁了等于没裁） */
+  full: boolean;
+}
+
+/**
+ * 裁剪窗口的唯一真源（与 `build_image` 一致：EXIF 摆正 → crop → rotation → scale）。
+ * ratio 就是 ffmpeg 不带 x/y 的居中裁剪；custom 是像素矩形，后端按源图边界校验越界。
+ */
+export function cropWindow(params: ImageParams, srcW: number, srcH: number): CropWindow | null {
+  if (srcW <= 0 || srcH <= 0) return null;
+  if (params.cropMode === "ratio") {
+    const [cw, ch] = cropRatioDims(params.cropRatio, srcW, srcH);
+    return {
+      mode: "ratio",
+      x: Math.floor((srcW - cw) / 2),
+      y: Math.floor((srcH - ch) / 2),
+      w: cw,
+      h: ch,
+      invalid: false,
+      full: cw === srcW && ch === srcH,
+    };
+  }
+  if (params.cropMode === "custom") {
+    const w = params.cropW || 0;
+    const h = params.cropH || 0;
+    const x = params.cropX || 0;
+    const y = params.cropY || 0;
+    return {
+      mode: "custom",
+      x,
+      y,
+      w,
+      h,
+      invalid: w <= 0 || h <= 0 || x + w > srcW || y + h > srcH,
+      full: w >= srcW && h >= srcH && x === 0 && y === 0,
+    };
+  }
+  return { mode: "none", x: 0, y: 0, w: srcW, h: srcH, invalid: false, full: true };
+}
+
 export function imageFinalDims(params: ImageParams, srcW: number, srcH: number): ImageFinalDims {
   const known = srcW > 0 && srcH > 0;
   let w = srcW;
   let h = srcH;
   let cropped = false;
 
-  if (known && params.cropMode === "ratio") {
-    const [cw, ch] = cropRatioDims(params.cropRatio, w, h);
-    cropped = cw !== w || ch !== h;
-    w = cw;
-    h = ch;
-  } else if (known && params.cropMode === "custom") {
-    const cw = Math.max(2, Math.min(w, params.cropW || w));
-    const ch = Math.max(2, Math.min(h, params.cropH || h));
-    cropped = cw !== w || ch !== h;
-    w = cw;
-    h = ch;
+  const win = known ? cropWindow(params, srcW, srcH) : null;
+  if (win) {
+    cropped = !win.full;
+    // custom 用用户填的像素（越界交给后端拒绝），ratio 用居中内接
+    w = Math.max(1, win.w || w);
+    h = Math.max(1, win.h || h);
   }
 
   const rotated = params.rotation === "90" || params.rotation === "270";

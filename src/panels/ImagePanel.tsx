@@ -4,6 +4,8 @@ import { api, type CompressParams, type ImageGifParams, type ImageParams, type J
 import { CompressBudget } from "../components/CompressBudget";
 import { ResizeFrames } from "../components/ResizeFrames";
 import { ImageWatermark } from "../components/ImageWatermark";
+import { ImageCrop } from "../components/ImageCrop";
+import { cropWindow } from "../lib/imageGeometry";
 import {
   CommandFold,
   DropZone,
@@ -343,20 +345,49 @@ export function ImagePanel({
   const watermarkPreview = isWatermark && editing && watermarkUsable.length > 0;
   /** 水印没开或没选到素材时，「开始加水印」只是一次空转的转码，不给这个按钮。 */
   const watermarkReady = params.watermark.enabled && params.watermark.path !== "";
+  /** 裁剪看窗口：加入只进清单，裁到哪、留多大、会不会被拒绝，看完再点「开始裁剪」。 */
+  const isCrop = methodId === "image-crop";
+  const cropUsable = isCrop ? files.filter((file) => !file.error) : [];
+  const cropPreview = isCrop && editing && cropUsable.length > 0;
+  /** 裁剪窗无效（宽高 0 或越界）时后端会直接拒绝，先不给「开始裁剪」。 */
+  const cropReady =
+    isCrop &&
+    cropUsable.every((file) => {
+      const win = cropWindow(params, file.width ?? 0, file.height ?? 0);
+      return !win || !win.invalid;
+    });
+  // 先选「自定义矩形」再加图时，矩形还是 0×0：按第一张图整幅补齐，别让用户对着一个必被拒的窗调
+  useEffect(() => {
+    if (!isCrop || params.cropMode !== "custom" || params.cropW > 0) return;
+    const first = cropUsable.find((file) => (file.width ?? 0) > 0 && (file.height ?? 0) > 0);
+    if (!first) return;
+    set("cropW", first.width ?? 0);
+    set("cropH", first.height ?? 0);
+  }, [isCrop, params.cropMode, params.cropW, cropUsable, set]);
   /** 两步走的方法：都不在加文件时立刻入队。 */
-  const twoStep = isCompress || isResize || isWatermark;
-  const stagedPreview = compressPreview || resizePreview || watermarkPreview;
-  /** 清单里有几张可以进队（压缩要求有体积，缩放与水印只要文件读得到）。 */
+  const twoStep = isCompress || isResize || isWatermark || isCrop;
+  const stagedPreview = compressPreview || resizePreview || watermarkPreview || cropPreview;
+  /** 清单里有几张可以进队（压缩要求有体积，其余只要文件读得到）。 */
   const stagedCount = isCompress
     ? compressUsable.length
     : isResize
       ? resizeUsable.length
-      : isWatermark
-        ? watermarkReady
-          ? watermarkUsable.length
+      : isCrop
+        ? cropReady
+          ? cropUsable.length
           : 0
-        : 0;
-  const stagedVerb = isCompress ? "开始压缩" : isResize ? "开始缩放" : "开始加水印";
+        : isWatermark
+          ? watermarkReady
+            ? watermarkUsable.length
+            : 0
+          : 0;
+  const stagedVerb = isCompress
+    ? "开始压缩"
+    : isResize
+      ? "开始缩放"
+      : isCrop
+        ? "开始裁剪"
+        : "开始加水印";
   const addFiles = async () => {
     await pick();
   };
@@ -393,6 +424,11 @@ export function ImagePanel({
               onRemove={remove}
               onAnchor={(position) => setWatermark("position", position)}
             />
+          </div>
+        ) : null}
+        {cropPreview ? (
+          <div className="wb-stage budget">
+            <ImageCrop files={cropUsable} params={params} onRemove={remove} />
           </div>
         ) : null}
       </div>
@@ -653,7 +689,19 @@ export function ImagePanel({
             <Field label="模式" tag="裁剪在旋转与缩放之前">
               <Segmented
                 value={params.cropMode}
-                onChange={(value) => set("cropMode", value)}
+                onChange={(value) => {
+                  set("cropMode", value);
+                  // 自定义矩形默认 0×0 会被后端拒绝：切过去时按第一张图的整幅起手，再让用户收窄
+                  if (value === "custom" && (params.cropW <= 0 || params.cropH <= 0)) {
+                    const first = cropUsable[0];
+                    if (first?.width && first.height) {
+                      set("cropW", first.width);
+                      set("cropH", first.height);
+                      set("cropX", 0);
+                      set("cropY", 0);
+                    }
+                  }
+                }}
                 options={[
                   { value: "none", label: "不裁剪" },
                   { value: "ratio", label: "按比例" },
@@ -941,9 +989,11 @@ export function ImagePanel({
                 : twoStep
                   ? isWatermark && !watermarkReady
                     ? "水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」"
-                    : stagedCount
-                      ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
-                      : "选择图片后先放进清单"
+                    : isCrop && !cropReady
+                      ? "裁剪窗越界或宽高为 0：先在右栏把矩形改到源图内，按钮才会变成「开始裁剪」"
+                      : stagedCount
+                        ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
+                        : "选择图片后先放进清单"
                   : "选择图片后按当前参数立刻入队"
             }
           >
@@ -984,6 +1034,7 @@ export function ImagePanel({
               {compressPreview ? " · 确认预算后点「开始压缩」" : ""}
               {resizePreview ? " · 确认画幅后点「开始缩放」" : ""}
               {watermarkPreview ? " · 确认落点后点「开始加水印」" : ""}
+              {cropPreview ? " · 确认裁剪窗后点「开始裁剪」" : ""}
             </>
           ) : (
             "拖图片进来，或点「加入文件」，按当前参数生效"

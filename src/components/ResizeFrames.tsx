@@ -1,5 +1,5 @@
 import type { ImageParams, MediaInfo } from "../lib/api";
-import { imageFinalDims } from "../lib/imageGeometry";
+import { imageFinalDims, cropWindow } from "../lib/imageGeometry";
 
 /**
  * 图片缩放的预览目的：不是「画面好不好看」（图片读不到像素，画不出来就不画），
@@ -24,22 +24,26 @@ export function ResizeFrames({
     const w0 = file.width ?? 0;
     const h0 = file.height ?? 0;
     const dims = imageFinalDims(params, w0, h0);
-    const { known, w, h, cropped, rotated, factor } = dims;
-    const outW = known ? dims.w : null;
-    const outH = known ? dims.h : null;
-    const before = known ? w * h : 0;
+    const { known, factor } = dims;
+    // 「原框」是裁/旋之后、缩放之前的画面；缩放后的尺寸只在 imageFinalDims 里算一次
+    const win = known ? cropWindow(params, w0, h0) : null;
+    const beforeW = win ? win.w : w0;
+    const beforeH = win ? win.h : h0;
+    const rotated = params.rotation === "90" || params.rotation === "270";
+    const [pw, ph] = rotated ? [beforeH, beforeW] : [beforeW, beforeH];
+    const before = known ? pw * ph : 0;
     const after = known ? dims.w * dims.h : 0;
     return {
       file,
       known,
       w0,
       h0,
-      w,
-      h,
-      outW,
-      outH,
+      w: pw,
+      h: ph,
+      outW: known ? dims.w : null,
+      outH: known ? dims.h : null,
       factor,
-      cropped,
+      cropped: win ? !win.full : false,
       rotated,
       before,
       after,
