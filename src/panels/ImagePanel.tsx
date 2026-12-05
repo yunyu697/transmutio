@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type CompressParams, type ImageGifParams, type ImageParams, type Job, type MediaInfo, type WatermarkParams } from "../lib/api";
 import { CompressBudget } from "../components/CompressBudget";
+import { ResizeFrames } from "../components/ResizeFrames";
 import {
   CommandFold,
   DropZone,
@@ -332,12 +333,21 @@ export function ImagePanel({
   /** 压缩先停在预算表：加文件只进清单，目标与缩放看完再点「开始压缩」。 */
   const compressUsable = isCompress ? files.filter((file) => !file.error && (file.sizeBytes ?? 0) > 0) : [];
   const compressPreview = isCompress && editing && compressUsable.length > 0;
+  /** 缩放看画幅：加入只进清单，确认缩到多大再点「开始缩放」。 */
+  const isResize = methodId === "image-resize";
+  const resizeUsable = isResize ? files.filter((file) => !file.error) : [];
+  const resizePreview = isResize && editing && resizeUsable.length > 0;
+  /** 两步走的两个方法：都不在加文件时立刻入队。 */
+  const stagedPreview = compressPreview || resizePreview;
+  /** 清单里有几张可以进队（压缩要求有体积，缩放只要尺寸读得到）。 */
+  const stagedCount = isCompress ? compressUsable.length : isResize ? resizeUsable.length : 0;
+  const stagedVerb = isCompress ? "开始压缩" : "开始缩放";
   const addFiles = async () => {
     await pick();
   };
 
   return (
-    <div className={`workbench${compressPreview ? " staged" : ""}`}>
+    <div className={`workbench${stagedPreview ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -353,6 +363,11 @@ export function ImagePanel({
         {compressPreview ? (
           <div className="wb-stage budget">
             <CompressBudget files={compressUsable} params={params} onRemove={remove} />
+          </div>
+        ) : null}
+        {resizePreview ? (
+          <div className="wb-stage budget">
+            <ResizeFrames files={resizeUsable} params={params} onRemove={remove} />
           </div>
         ) : null}
       </div>
@@ -888,8 +903,8 @@ export function ImagePanel({
           <button
             className="main"
             onClick={
-              isCompress
-                ? compressUsable.length
+              isCompress || isResize
+                ? stagedCount
                   ? () => void start()
                   : addFiles
                 : addAndGo
@@ -898,19 +913,19 @@ export function ImagePanel({
             title={
               compressUnsupported
                 ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始"
-                : isCompress
-                  ? compressUsable.length
-                    ? `按当前目标压缩 ${compressUsable.length} 张`
-                    : "选择图片后先放进预算表"
+                : isCompress || isResize
+                  ? stagedCount
+                    ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
+                    : "选择图片后先放进清单"
                   : "选择图片后按当前参数立刻入队"
             }
           >
-            <Icon name={isCompress && compressUsable.length ? "play" : "plus"} size={13} />
+            <Icon name={stagedCount ? "play" : "plus"} size={13} />
             {starting
               ? "正在入队…"
-              : isCompress
-                ? compressUsable.length
-                  ? "开始压缩"
+              : isCompress || isResize
+                ? stagedCount
+                  ? stagedVerb
                   : "加入文件"
                 : "加入文件"}
           </button>
@@ -940,6 +955,7 @@ export function ImagePanel({
               共 <b>{totals.count}</b> 张 · 源文件 {formatBytes(totals.bytes)}
               {totals.duration ? ` · 时长 ${formatDuration(totals.duration)}` : ""}
               {compressPreview ? " · 确认预算后点「开始压缩」" : ""}
+              {resizePreview ? " · 确认画幅后点「开始缩放」" : ""}
             </>
           ) : (
             "拖图片进来，或点「加入文件」，按当前参数生效"
