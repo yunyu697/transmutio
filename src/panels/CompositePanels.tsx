@@ -110,6 +110,8 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
   };
 
   const usable = files.filter((file) => !file.error);
+  // 两个以上才谈得上拼接；不足时底栏继续叫「加入文件」
+  const ready = usable.length >= 2;
   const duration = usable.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
   const needTranscode = params.mode !== "copy";
 
@@ -146,11 +148,9 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
     }
   };
 
-  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队，没有单独的「开始」。 */
-  const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+  /** 先加进清单，确认顺序后再点「开始合并」；否则清单刚出现就被清掉，编辑台等于白画。 */
+  const addFiles = async () => {
+    await pick();
   };
 
   /**
@@ -307,9 +307,14 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
         <div className="add">
-          <button className="main" onClick={addAndGo} disabled={busy || starting} title="按顺序选择要拼接的视频">
-            <Icon name="plus" size={13} />
-            {busy || starting ? "读取中…" : "加入文件"}
+          <button
+            className="main"
+            onClick={ready ? () => void start() : addFiles}
+            disabled={busy || starting}
+            title={ready ? `把 ${usable.length} 个文件按顺序拼接` : "按顺序选择要拼接的视频"}
+          >
+            <Icon name={ready ? "play" : "plus"} size={13} />
+            {starting ? "正在入队…" : busy ? "读取中…" : ready ? "开始合并" : "加入文件"}
           </button>
           <label className="sw" title="这批文件用哪个配置">
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
@@ -438,24 +443,21 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     }
   };
 
-  /** 「加入文件」两步走：先选视频，再选音频，音频一到就按当前参数入队。 */
-  const addAndGo = async () => {
+  /** 「加入文件」两步走：先选视频、再选音频；凑齐后由「开始混流」入队，中间留出看预览的时间。 */
+  const addFiles = async () => {
     if (!videoFile) {
       const picked = await video.pick();
       const ok = picked.find((file) => !file.error);
       if (!ok) return;
-      toast("视频已加入，再选一个音频", "info");
-      const nextAudio = await audio.pick();
-      const okAudio = nextAudio.find((file) => !file.error);
-      if (!okAudio) return;
-      await start(ok, okAudio);
+      if (!audioFile) {
+        toast("视频已加入，再选一个音频", "info");
+        await audio.pick();
+      }
       return;
     }
-    const picked = await audio.pick();
-    const okAudio = picked.find((file) => !file.error);
-    if (!okAudio) return;
-    await start(videoFile, okAudio);
+    await audio.pick();
   };
+  const ready = Boolean(videoFile && audioFile);
 
   /**
    * 混流的预览目的：谁盖谁、两路各多长、输出按谁算。
@@ -602,9 +604,14 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
         <div className="add">
-          <button className="main" onClick={addAndGo} disabled={video.busy || audio.busy || starting} title="先选视频，再选音频">
-            <Icon name="plus" size={13} />
-            {video.busy || audio.busy || starting ? "读取中…" : "加入文件"}
+          <button
+            className="main"
+            onClick={ready ? () => void start(videoFile!, audioFile!) : addFiles}
+            disabled={video.busy || audio.busy || starting}
+            title={ready ? "按当前参数把这两路合到一起" : "先选视频，再选音频"}
+          >
+            <Icon name={ready ? "play" : "plus"} size={13} />
+            {starting ? "正在入队…" : video.busy || audio.busy ? "读取中…" : ready ? "开始混流" : "加入文件"}
           </button>
           <label className="sw" title="这批文件用哪个配置">
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
@@ -755,11 +762,9 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     }
   };
 
-  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队，没有单独的「开始」。 */
-  const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+  /** 先加进清单，选区看完再点「开始生成」。 */
+  const addFiles = async () => {
+    await pick();
   };
 
   return (
@@ -863,9 +868,14 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
         <div className="add">
-          <button className="main" onClick={addAndGo} disabled={busy || starting} title="选择要转 GIF 的视频">
-            <Icon name="plus" size={13} />
-            {busy || starting ? "读取中…" : "加入文件"}
+          <button
+            className="main"
+            onClick={usable.length ? () => void start() : addFiles}
+            disabled={busy || starting}
+            title={usable.length ? `把 ${usable.length} 个视频按当前参数转成 GIF` : "选择要转 GIF 的视频"}
+          >
+            <Icon name={usable.length ? "play" : "plus"} size={13} />
+            {starting ? "正在入队…" : busy ? "读取中…" : usable.length ? "开始生成" : "加入文件"}
           </button>
           <label className="sw" title="这批文件用哪个配置">
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>

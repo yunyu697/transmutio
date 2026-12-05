@@ -4319,6 +4319,153 @@ body.fl-marquee {
   flex: 0 0 auto;
   padding-bottom: var(--ds-space-3);
 }
+/* 音量标准化：预览占满整块，里面是电平尺而不是时间轴 */
+.wb-stage.meter {
+  flex: 1 1 auto;
+  align-items: stretch;
+  padding-bottom: var(--ds-space-5);
+}
+
+/* ---------- 电平尺（音量标准化） ---------- */
+.lv {
+  --lv-cols: 150px 44px minmax(0, 1fr) 96px 208px;
+  padding: 0;
+  /* .pv-stage 的 height:100% 会连父级内边距一起算进来，底部的注脚被切掉 */
+  height: auto;
+  flex: 1 1 auto;
+}
+.lv-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--ds-space-5);
+  padding: var(--ds-space-4) var(--ds-space-5) 10px;
+  border-bottom: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.08);
+}
+.lv-title b {
+  display: block;
+  font-size: var(--ds-font-size-13);
+  font-weight: var(--ds-font-weight-600);
+  color: rgba(255, 255, 255, 0.92);
+}
+.lv-title span {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.5);
+}
+.lv-sum {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv-scale,
+.lv-row {
+  display: grid;
+  grid-template-columns: var(--lv-cols);
+  column-gap: var(--ds-space-3);
+  align-items: center;
+}
+.lv-scale {
+  padding: 8px var(--ds-space-5) 2px;
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.38);
+  font-variant-numeric: tabular-nums;
+}
+.lv-scale > div {
+  position: relative;
+  height: 12px;
+}
+.lv-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.lv-scale span.on {
+  color: rgba(255, 255, 255, 0.68);
+}
+.lv-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--ds-space-5) var(--ds-space-3);
+}
+.lv-row {
+  padding: 8px 0;
+  border-bottom: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.06);
+  font-size: var(--ds-type-role-caption);
+}
+.lv-row:last-child {
+  border-bottom: 0;
+}
+.lv-row b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ds-font-weight-500);
+  color: rgba(255, 255, 255, 0.86);
+}
+.lv-dur {
+  color: rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+.lv-track {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.lv-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.42);
+}
+.lv-bar.blind {
+  width: 0;
+}
+.lv-track.over .lv-bar {
+  background: #e08a3c;
+}
+.lv-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.lv-mark.tp {
+  background: #e08a3c;
+}
+.lv-db {
+  text-align: right;
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lv-verdict {
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-verdict.over {
+  color: #f0a15a;
+}
+.lv-note {
+  padding: var(--ds-space-3) var(--ds-space-5);
+  border-top: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.4);
+}
 .wb-inputs {
   /* 吃掉舞台下方的剩余高度：清单越长越该用这块地，而不是让列表在 176px 里滚 */
   flex: 1 1 auto;
@@ -4367,6 +4514,15 @@ body.fl-marquee {
 }
 .wb-inputs li:last-child {
   border-bottom: 0;
+}
+/* 纯转码的方法没有长度/顺序要表达：去掉波形那一行，行高收到一行 */
+.wb-inputs li.slim {
+  grid-template-areas: "ord name dur rm";
+  row-gap: 0;
+  padding: var(--ds-space-3) var(--ds-space-4);
+}
+.wb-inputs .gap {
+  grid-area: rm;
 }
 .wb-inputs .ord {
   grid-area: ord;

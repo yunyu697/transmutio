@@ -884,12 +884,23 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     }
   };
 
-  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队，没有单独的「开始转换」。 */
-  const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+  /**
+   * 「加入文件」只把文件放进清单，确认预览与参数后再点「开始」。
+   * 原来选完立刻入队并清空清单，编辑台画出来就被清掉，等于白画。
+   */
+  const addFiles = async () => {
+    await pick();
   };
+  const START_VERB: Record<string, string> = {
+    "video-split": "分割",
+    "video-merge": "合并",
+    "video-mux": "混流",
+    "video-gif": "生成 GIF",
+    "video-crop": "裁剪",
+    "video-watermark": "加水印",
+    "video-subtitle": "烧字幕",
+  };
+  const startLabel = `开始${START_VERB[methodId] ?? "转换"}`;
 
   // 底栏配置按钮：显示当前场景在配置里的字母（未套场景时显示 A）。
   const cfgLetter = activeScene ? letterOf(activeScene.id) : "A";
@@ -2095,7 +2106,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         <div className="add">
           <button
             className="main"
-            onClick={addAndGo}
+            onClick={files.length ? () => void start() : addFiles}
             disabled={starting || busy || subtitleBlocked}
             title={
               subtitleSoftContainerBad
@@ -2104,11 +2115,13 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
                   ? "变速时不能烧录字幕"
                   : subtitleBurnBlocked
                     ? "当前 FFmpeg 未包含 libass，无法烧录字幕"
-                    : "选择文件后按当前参数立刻入队"
+                    : files.length
+                      ? `按当前参数处理 ${files.length} 个文件`
+                      : "选择文件后先放进清单"
             }
           >
-            <Icon name="plus" size={13} />
-            {starting ? "正在入队…" : "加入文件"}
+            <Icon name={files.length ? "play" : "plus"} size={13} />
+            {starting ? "正在入队…" : files.length ? startLabel : "加入文件"}
           </button>
           <label className="sw" title="这批文件用哪个配置">
             <i className="cd">{cfgLetter}</i>
@@ -2138,8 +2151,10 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
               每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {formatBytes(estimate.bytes)} · 时长{" "}
               {formatDuration(estimate.duration)}
             </>
+          ) : files.length ? (
+            <>已加入 {files.length} 个文件 · 确认预览后点「{startLabel}」</>
           ) : (
-            "拖文件进来，或点「加入文件」，按当前参数生效"
+            "拖文件进来，或点「加入文件」放进清单"
           )}
         </div>
       </div>

@@ -24,6 +24,7 @@ import {
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
 import { EditStage, fmtTC, wavePath, type StageSpec } from "../components/EditStage";
+import { LoudnessMeter } from "../components/LoudnessMeter";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -159,9 +160,10 @@ function AudioTranscode({
   // —— 编辑台：变速的预览目的不是顺序也不是叠加，而是「变完还有多长」——
   const usable = files.filter((file) => !file.error && (file.durationSec ?? 0) > 0);
   const speedPreview = methodId === "audio-speed" && editing;
+  const volumePreview = methodId === "audio-volume" && editing && usable.length > 0;
   const waves = useAudioPeaks(
-    speedPreview ? usable.map((file) => file.path) : [],
-    speedPreview,
+    speedPreview || volumePreview ? usable.map((file) => file.path) : [],
+    speedPreview || volumePreview,
   );
   const stageSpec = useMemo<StageSpec | null>(() => {
     if (!speedPreview) return null;
@@ -279,11 +281,9 @@ function AudioTranscode({
     }
   };
 
-  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队。 */
-  const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+  /** 同合并面板：加文件只进清单，参数看完再点开始，编辑台才有存在的时间。 */
+  const addFiles = async () => {
+    await pick();
   };
 
   const title =
@@ -292,9 +292,11 @@ function AudioTranscode({
       : methodId === "audio-speed"
         ? "变速与变调"
         : `音频转 ${formatSpec.label}`;
+  const action =
+    methodId === "audio-volume" ? "标准化" : methodId === "audio-speed" ? "变速" : "转换";
 
   return (
-    <div className={`workbench${stageSpec ? " staged" : ""}`}>
+    <div className={`workbench${stageSpec || volumePreview ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -312,13 +314,28 @@ function AudioTranscode({
             <EditStage spec={stageSpec} />
           </div>
         ) : null}
-        {stageSpec && usable.length ? (
+        {volumePreview ? (
+          // 这个方法的预览不是时间轴，是一根电平尺：多响、会不会被削
+          <div className="wb-stage meter">
+            <LoudnessMeter
+              files={usable}
+              waves={waves}
+              normalize={params.normalize}
+              gainOn={params.volume.enabled}
+              gainDb={params.volume.gainDb}
+              mute={params.volume.mute}
+            />
+          </div>
+        ) : null}
+        {editing && usable.length && !volumePreview ? (
+          // 加进来的文件得看得见：清单是这批任务的入口，也是唯一能撤掉加错文件的地方
           <StageInputs
             files={usable}
             waves={waves}
-            hint="每个文件各自变速，时长列为 原长 → 变速后"
+            hint={speedPreview ? "每个文件各自变速，时长列为 原长 → 变速后" : "按当前参数逐个处理"}
             onRemove={remove}
-            speed={params.speed || 1}
+            speed={speedPreview ? params.speed || 1 : undefined}
+            wave={speedPreview}
           />
         ) : null}
       </div>
@@ -562,9 +579,14 @@ function AudioTranscode({
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
         <div className="add">
-          <button className="main" onClick={addAndGo} disabled={starting || busy} title="选择文件后按当前参数立刻入队">
-            <Icon name="plus" size={13} />
-            {starting ? "正在入队…" : "加入文件"}
+          <button
+            className="main"
+            onClick={usable.length ? () => void start() : addFiles}
+            disabled={starting || busy}
+            title={usable.length ? `按当前参数处理 ${usable.length} 个文件` : "选择文件后先放进清单"}
+          >
+            <Icon name={usable.length ? "play" : "plus"} size={13} />
+            {starting ? "正在入队…" : usable.length ? `开始${action}` : "加入文件"}
           </button>
           <label className="sw" title="这批文件用哪个配置">
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
@@ -652,12 +674,15 @@ function StageInputs({
   hint,
   onRemove,
   speed,
+  wave = true,
 }: {
   files: MediaInfo[];
   waves: Record<string, number[] | null>;
   hint: string;
   onRemove?: (path: string) => void;
   speed?: number;
+  /** 没有「长度 / 顺序」可看的方法（纯转码）不需要缩略波形，行就只占一行 */
+  wave?: boolean;
 }) {
   return (
     <div className="wb-inputs">
@@ -670,9 +695,8 @@ function StageInputs({
       <ul>
         {files.map((file, index) => {
           const sec = file.durationSec ?? 0;
-          const wave = waves[file.path];
           return (
-            <li key={file.path}>
+            <li key={file.path} className={wave ? "" : "slim"}>
               <i className="ord">{index + 1}</i>
               <b title={file.path}>{file.name}</b>
               <span className="dur">
@@ -691,13 +715,15 @@ function StageInputs({
               ) : (
                 <i className="gap" aria-hidden="true" />
               )}
-              <svg className="thumb" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-                {wave && wave.length > 1 ? (
-                  <path d={wavePath(wave)} />
-                ) : (
-                  <line x1="0" y1="50" x2="1000" y2="50" />
-                )}
-              </svg>
+              {wave ? (
+                <svg className="thumb" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                  {waves[file.path] && waves[file.path]!.length > 1 ? (
+                    <path d={wavePath(waves[file.path]!)} />
+                  ) : (
+                    <line x1="0" y1="50" x2="1000" y2="50" />
+                  )}
+                </svg>
+              ) : null}
             </li>
           );
         })}
@@ -845,6 +871,8 @@ function AudioMergePanel({
   };
 
   const usable = files.filter((file) => !file.error);
+  // 至少两个文件才谈得上「拼接 / 混合」，不足时按钮继续叫「加入文件」
+  const ready = usable.length >= 2;
   const duration = mix
     ? Math.max(0, ...usable.map((file) => file.durationSec ?? 0))
     : usable.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
@@ -992,11 +1020,12 @@ function AudioMergePanel({
     }
   };
 
-  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队，没有单独的「开始」。 */
-  const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+  /**
+   * 「加入文件」只把文件放进清单，确认顺序与参数后再点「开始」。
+   * 原来选完立刻入队并清空清单，编辑台刚画出来就被清掉，等于白画。
+   */
+  const addFiles = async () => {
+    await pick();
   };
 
   return (
@@ -1098,9 +1127,14 @@ function AudioMergePanel({
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
         <div className="add">
-          <button className="main" onClick={addAndGo} disabled={busy || starting} title={`按顺序选择要${action}的音频`}>
-            <Icon name="plus" size={13} />
-            {busy || starting ? "读取中…" : "加入文件"}
+          <button
+            className="main"
+            onClick={ready ? () => void start() : addFiles}
+            disabled={busy || starting}
+            title={ready ? `把 ${usable.length} 个文件加入${action}任务` : `按顺序选择要${action}的音频`}
+          >
+            <Icon name={ready ? "play" : "plus"} size={13} />
+            {starting ? "正在入队…" : busy ? "读取中…" : ready ? `开始${action}` : "加入文件"}
           </button>
           <label className="sw" title="这批文件用哪个配置">
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
