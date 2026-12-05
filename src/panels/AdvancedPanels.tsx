@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@transmutio/design-tokens";
-import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifWriteResult, type FramesParams, type Job, type SeqParams } from "../lib/api";
-import { loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
-import { DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
+import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
+import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
+import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Icon } from "../components/Icon";
-import { PresetBar } from "../components/PresetBar";
+import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 type CommonProps = {
   methodId: string;
@@ -24,6 +24,141 @@ function OutDirBar({
   onChangeOutputDir: (dir: string) => void;
 }) {
   return <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />;
+}
+
+type Toast = (text: string, kind?: "ok" | "error" | "info") => void;
+
+/** 场景状态：稿的「场景 + 数量 + ＋」一行，点 chip 换整套参数，手改即脱场景。 */
+function useScenes<T extends object>(methodId: string, params: T, setParams: (next: (prev: T) => T) => void, toast: Toast, prefKey: string = methodId) {
+  const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes(methodId));
+  const scenes = [...scenesFor(methodId), ...customScenes];
+  const [sceneId, setSceneId] = useState(() => initialSceneId(prefKey, scenesFor(methodId), params));
+  const activeScene = scenes.find((scene) => scene.id === sceneId) ?? null;
+  const applyScene = (scene: Scene) => {
+    setSceneId(scene.id);
+    setParams((prev) => ({ ...prev, ...(scene.params as Partial<T>) }) as T);
+    toast(`已套用「${scene.name}」`, "info");
+  };
+  const addScene = () => {
+    const scene: Scene = {
+      id: `c${Date.now()}`,
+      methodIds: [methodId],
+      short: "自定",
+      name: `自定义 ${customScenes.length + 1}`,
+      why: "按当前参数保存的场景",
+      params: { ...params } as Record<string, unknown>,
+    };
+    const next = [...customScenes, scene];
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    setSceneId(scene.id);
+    toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  const letterOf = (id: string) =>
+    String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  const cfg = { letter: activeScene ? letterOf(activeScene.id) : "A", name: activeScene?.short ?? "手动" };
+  return { scenes, sceneId, setSceneId, activeScene, applyScene, addScene, letterOf, cfg };
+}
+
+/** 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明。 */
+function SceneBlock({
+  scenes,
+  sceneId,
+  activeScene,
+  onApply,
+  onAdd,
+}: {
+  scenes: Scene[];
+  sceneId: string;
+  activeScene: Scene | null;
+  onApply: (scene: Scene) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="sec">
+      <div className="sl">
+        场景<span className="sn">{scenes.length}</span>
+        <button type="button" className="addps" onClick={onAdd} title="把当前参数存为场景" aria-label="新增场景">
+          ＋
+        </button>
+      </div>
+      {scenes.length ? (
+        <div className="ps-list">
+          {scenes.map((scene) => (
+            <button
+              key={scene.id}
+              type="button"
+              className={`ps ${sceneId === scene.id ? "on" : ""}`}
+              title={scene.why}
+              onClick={() => onApply(scene)}
+            >
+              <span className="pn">{scene.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
+    </div>
+  );
+}
+
+/** 稿的底栏三段：输出位置 / 加入文件＋配置 / 提示行。加入文件即入队，没有单独的「开始」。 */
+function PanelFoot({
+  outputDir,
+  onChangeOutputDir,
+  scenes,
+  sceneId,
+  setSceneId,
+  activeScene,
+  letterOf,
+  onApply,
+  onPick,
+  busy,
+  hint,
+}: {
+  outputDir: string;
+  onChangeOutputDir: (dir: string) => void;
+  scenes: Scene[];
+  sceneId: string;
+  setSceneId: (id: string) => void;
+  activeScene: Scene | null;
+  letterOf: (id: string) => string;
+  onApply: (scene: Scene) => void;
+  onPick: () => void;
+  busy: boolean;
+  hint: React.ReactNode;
+}) {
+  return (
+    <div className="bottombar">
+      <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
+      <div className="add">
+        <button className="main" onClick={onPick} disabled={busy}>
+          <Icon name="plus" size={13} />
+          {busy ? "读取中…" : "加入文件"}
+        </button>
+        <label className="sw" title="这批文件用哪个配置">
+          <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
+          {activeScene?.short ?? "手动"}
+          <select
+            value={sceneId}
+            onChange={(event) => {
+              const scene = scenes.find((item) => item.id === event.target.value);
+              if (scene) onApply(scene);
+              else setSceneId("custom");
+            }}
+          >
+            <option value="custom">不使用场景</option>
+            {scenes.map((scene) => (
+              <option key={scene.id} value={scene.id}>
+                {scene.short} · {scene.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="fh">{hint}</div>
+    </div>
+  );
 }
 
 const DEFAULT_SEQ: SeqParams = {
@@ -54,30 +189,34 @@ const DEFAULT_COLLAGE: CollageParams = {
 export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CommonProps) {
   const list = useMediaFiles("image");
   const { files, busy, notice, pick, remove, clear } = list;
-  const [params, setParams] = useState<SeqParams>(() => loadPanelPrefs("seq:params", DEFAULT_SEQ));
+  const [params, setParams] = useState<SeqParams>(() => applyFirstScene("seq:params", loadPanelPrefs("seq:params", DEFAULT_SEQ), scenesFor("image-seq-video")[0]));
   const [naming, setNaming] = useState<NamingPrefs>(() => loadPanelPrefs("seq:naming", { template: "", conflict: "suffix" }));
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs("seq:params", params), [params]);
   useEffect(() => savePanelPrefs("seq:naming", naming), [naming]);
-  const set = <K extends keyof SeqParams>(key: K, value: SeqParams[K]) =>
+  const sc = useScenes<SeqParams>("image-seq-video", params, setParams, toast, "seq:params");
+  const set = <K extends keyof SeqParams>(key: K, value: SeqParams[K]) => {
+    sc.setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
 
-  const start = async () => {
-    if (files.length < 1) return toast("请先添加图片序列", "error");
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
+    if (picks.length < 1) return toast("请先添加图片序列", "error");
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
     setStarting(true);
     try {
-      const paths = files.filter((file) => !file.error).map((file) => file.path);
+      const paths = picks.map((file) => file.path);
       const jobs = await api.enqueue([
         {
           kind: "image-seq-video",
           input: paths[0],
           inputs: paths,
           outputDir,
-          outputStem: files[0]?.name.replace(/\.\w+$/, "") + "-video",
+          outputStem: picks[0]?.name.replace(/\.\w+$/, "") + "-video",
           nameTemplate: naming.template.trim() || undefined,
           conflict: naming.conflict,
-          params: { ...params },
+          params: { ...params, __cfg: sc.cfg },
         },
       ]);
       onEnqueued(jobs);
@@ -90,34 +229,39 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
     }
   };
 
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack}>← 方法列表</button>
           <div>
             <h1>图片序列转视频</h1>
+            <p>按文件名顺序成片 · 起始编号自动推导 · 帧率与尺寸在此统一</p>
           </div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加图片">
-            <Icon name="plus" size={14} /><span className="btn-label">{busy ? "读取中…" : "添加图片"}</span>
-          </button>
         </div>
-        {files.length ? null : <DropZone kind="image" busy={busy} onPick={pick} />}
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        <FileTable list={list} onNotify={toast} />
       </div>
       <aside className="inspector">
-        <div className="inspector-head"><Icon name="film" size={15} /><b>视频参数</b><span className="sub">{files.length} 张图片</span></div>
         <div className="inspector-body">
-          <Group title="帧率与编号" icon="film">
+          <Group title="" icon="film">
+            <SceneBlock
+              scenes={sc.scenes}
+              sceneId={sc.sceneId}
+              activeScene={sc.activeScene}
+              onApply={sc.applyScene}
+              onAdd={sc.addScene}
+            />
+            <div className="sl">参数</div>
             <Field label="帧率（fps）">
               <input className="input" type="number" min={1} max={60} value={params.fps}
                 onChange={(event) => set("fps", Number(event.target.value))} />
             </Field>
-
-          </Group>
-          <Group title="尺寸统一" icon="resize">
-            <Field label="策略">
+            <Field label="尺寸统一">
               <Segmented
                 value={params.sizeMode}
                 onChange={(value) => set("sizeMode", value)}
@@ -141,38 +285,54 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
                 </Field>
               </div>
             ) : null}
+            <Group title="其余参数" icon="settings" collapsed count={3}>
+              <Field label="编码器">
+                <Segmented
+                  value={params.encoder}
+                  onChange={(value) => set("encoder", value)}
+                  options={[
+                    { value: "auto", label: "自动" },
+                    { value: "libopenh264", label: "openH264" },
+                    { value: "libx264", label: "x264" },
+                  ]}
+                />
+              </Field>
+              <Field label={`画质（CRF/Q 值） ${params.quality}`}>
+                <input className="slider" type="range" min={14} max={40} value={params.quality}
+                  onChange={(event) => set("quality", Number(event.target.value))} />
+              </Field>
+              <OutputNaming naming={naming} onChange={setNaming} bare />
+            </Group>
+            <CommandFold
+              kind="image-seq-video"
+              input={list.files[0]?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={params as unknown as Record<string, unknown>}
+            />
+            <div className="ds-drop">
+              <DropZone kind="image" busy={busy} onPick={pick} />
+            </div>
           </Group>
-          <Group title="编码" icon="chip">
-            <Field label="编码器">
-              <Segmented
-                value={params.encoder}
-                onChange={(value) => set("encoder", value)}
-                options={[
-                  { value: "auto", label: "自动" },
-                  { value: "libopenh264", label: "openH264" },
-                  { value: "libx264", label: "x264" },
-                ]}
-              />
-            </Field>
-            <Field label={`画质（CRF/Q 值） ${params.quality}`}>
-              <input className="slider" type="range" min={14} max={40} value={params.quality}
-                onChange={(event) => set("quality", Number(event.target.value))} />
-            </Field>
-
-          </Group>
-          <OutputNaming naming={naming} onChange={setNaming} />
         </div>
       </aside>
-      <div className="bottombar">
-        <PresetBar methodId="image-seq-video" title="图片序列转视频" />
-        <OutDirBar outputDir={outputDir} onChangeOutputDir={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>
-          {files.length ? `${files.length} 张 · ${formatBytes(files.reduce((sum, f) => sum + f.sizeBytes, 0))}` : "添加图片后显示统计"}
-        </div>
-        <button className="btn primary" onClick={start} disabled={starting || !files.length}>
-          <Icon name="play" size={14} />{starting ? "正在入队…" : "开始生成"}
-        </button>
-      </div>
+      <PanelFoot
+        outputDir={outputDir}
+        onChangeOutputDir={onChangeOutputDir}
+        scenes={sc.scenes}
+        sceneId={sc.sceneId}
+        setSceneId={sc.setSceneId}
+        activeScene={sc.activeScene}
+        letterOf={sc.letterOf}
+        onApply={sc.applyScene}
+        onPick={addAndGo}
+        busy={busy || starting}
+        hint={
+          files.length
+            ? `${files.length} 张 · ${formatBytes(files.reduce((sum, f) => sum + f.sizeBytes, 0))}`
+            : "按文件名顺序成片，加入图片后统计张数与体积"
+        }
+      />
     </div>
   );
 }
@@ -181,26 +341,30 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
 export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CommonProps) {
   const list = useMediaFiles("video");
   const { files, busy, notice, pick, remove, clear } = list;
-  const [params, setParams] = useState<FramesParams>(() => loadPanelPrefs("frames:params", DEFAULT_FRAMES));
+  const [params, setParams] = useState<FramesParams>(() => applyFirstScene("frames:params", loadPanelPrefs("frames:params", DEFAULT_FRAMES), scenesFor("video-frames")[0]));
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs("frames:params", params), [params]);
-  const set = <K extends keyof FramesParams>(key: K, value: FramesParams[K]) =>
+  const sc = useScenes<FramesParams>("video-frames", params, setParams, toast, "frames:params");
+  const set = <K extends keyof FramesParams>(key: K, value: FramesParams[K]) => {
+    sc.setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
   const video = files[0];
 
-  const start = async () => {
-    if (!video) return toast("请先添加一个视频", "error");
+  const start = async (extra?: MediaInfo[]) => {
+    const chosen = (extra && extra.length ? extra : files).find((file) => !file.error);
+    if (!chosen) return toast("请先添加一个视频", "error");
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
     setStarting(true);
     try {
       const jobs = await api.enqueue([
         {
           kind: "video-frames",
-          input: video.path,
+          input: chosen.path,
           outputDir,
-          outputStem: video.name.replace(/\.\w+$/, ""),
+          outputStem: chosen.name.replace(/\.\w+$/, ""),
           conflict: "suffix",
-          params: { ...params },
+          params: { ...params, __cfg: sc.cfg },
         },
       ]);
       onEnqueued(jobs);
@@ -213,24 +377,34 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
     }
   };
 
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack}>← 方法列表</button>
-          <div><h1>视频转图片序列</h1></div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加图片">
-            <Icon name="plus" size={14} />{busy ? "读取中…" : "添加视频"}
-          </button>
+          <div>
+            <h1>视频转图片序列</h1>
+            <p>按秒抽帧 · 逐帧导出为图片 · 只处理列表第一个视频</p>
+          </div>
         </div>
-        {files.length ? null : <DropZone kind="video" busy={busy} onPick={pick} />}
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        <FileTable list={{ ...list, files: list.files.slice(0, 1) }} onNotify={toast} />
       </div>
       <aside className="inspector">
-        <div className="inspector-head"><Icon name="camera" size={15} /><b>抽帧参数</b></div>
         <div className="inspector-body">
-          <Group title="抽帧" icon="camera">
+          <Group title="" icon="camera">
+            <SceneBlock
+              scenes={sc.scenes}
+              sceneId={sc.sceneId}
+              activeScene={sc.activeScene}
+              onApply={sc.applyScene}
+              onAdd={sc.addScene}
+            />
+            <div className="sl">参数</div>
             <div className="row2">
               <Field label="每秒帧数">
                 <input className="input" type="number" min={1} max={60} value={params.fps}
@@ -246,23 +420,39 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
                 options={[{ value: "png", label: "PNG" }, { value: "jpg", label: "JPG" }]} />
             </Field>
             {params.format === "jpg" ? (
-              <Field label={`JPEG 质量 ${params.quality}`}>
-                <input className="slider" type="range" min={1} max={100} value={params.quality}
-                  onChange={(event) => set("quality", Number(event.target.value))} />
-              </Field>
+              <Group title="其余参数" icon="settings" collapsed count={1}>
+                <Field label={`JPEG 质量 ${params.quality}`}>
+                  <input className="slider" type="range" min={1} max={100} value={params.quality}
+                    onChange={(event) => set("quality", Number(event.target.value))} />
+                </Field>
+              </Group>
             ) : null}
-
+            <CommandFold
+              kind="video-frames"
+              input={list.files[0]?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={params as unknown as Record<string, unknown>}
+            />
+            <div className="ds-drop">
+              <DropZone kind="video" busy={busy} onPick={pick} />
+            </div>
           </Group>
         </div>
       </aside>
-      <div className="bottombar">
-        <PresetBar methodId="video-frames" title="视频转图片序列" />
-        <OutDirBar outputDir={outputDir} onChangeOutputDir={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>{video ? `${video.width ?? "?"}x${video.height ?? "?"} · ${video.durationSec?.toFixed(1) ?? "?"}s` : "添加视频后显示信息"}</div>
-        <button className="btn primary" onClick={start} disabled={starting || !video}>
-          <Icon name="play" size={14} />{starting ? "正在入队…" : "开始抽帧"}
-        </button>
-      </div>
+      <PanelFoot
+        outputDir={outputDir}
+        onChangeOutputDir={onChangeOutputDir}
+        scenes={sc.scenes}
+        sceneId={sc.sceneId}
+        setSceneId={sc.setSceneId}
+        activeScene={sc.activeScene}
+        letterOf={sc.letterOf}
+        onApply={sc.applyScene}
+        onPick={addAndGo}
+        busy={busy || starting}
+        hint={video ? `${video.width ?? "?"}x${video.height ?? "?"} · ${video.durationSec?.toFixed(1) ?? "?"}s` : "加入视频后显示分辨率与时长"}
+      />
     </div>
   );
 }
@@ -271,13 +461,16 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
 export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CommonProps) {
   const list = useMediaFiles("image");
   const { files, busy, notice, pick, remove, clear } = list;
-  const [params, setParams] = useState<CollageParams>(() => loadPanelPrefs("collage:params", DEFAULT_COLLAGE));
+  const [params, setParams] = useState<CollageParams>(() => applyFirstScene("collage:params", loadPanelPrefs("collage:params", DEFAULT_COLLAGE), scenesFor("image-collage")[0]));
   const [naming, setNaming] = useState<NamingPrefs>(() => loadPanelPrefs("collage:naming", { template: "", conflict: "suffix" }));
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs("collage:params", params), [params]);
   useEffect(() => savePanelPrefs("collage:naming", naming), [naming]);
-  const set = <K extends keyof CollageParams>(key: K, value: CollageParams[K]) =>
+  const sc = useScenes<CollageParams>("image-collage", params, setParams, toast, "collage:params");
+  const set = <K extends keyof CollageParams>(key: K, value: CollageParams[K]) => {
+    sc.setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
   const rows = params.rows || Math.max(1, Math.ceil(files.length / Math.max(1, params.cols)));
   const canvas = useMemo(
     () => ({
@@ -287,15 +480,16 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
     [params.cols, params.cellWidth, params.gap, params.cellHeight, rows],
   );
 
-  const start = async () => {
-    if (!files.length) return toast("请先添加图片", "error");
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
+    if (!picks.length) return toast("请先添加图片", "error");
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
-    if (files.length > params.cols * rows) {
+    if (picks.length > params.cols * rows) {
       return toast(`当前网格 ${params.cols}x${rows} 最多放 ${params.cols * rows} 张，已超出`, "error");
     }
     setStarting(true);
     try {
-      const paths = files.filter((file) => !file.error).map((file) => file.path);
+      const paths = picks.map((file) => file.path);
       const jobs = await api.enqueue([
         {
           kind: "image-collage",
@@ -305,7 +499,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
           outputStem: "collage",
           nameTemplate: naming.template.trim() || undefined,
           conflict: naming.conflict,
-          params: { ...params, rows: params.rows },
+          params: { ...params, rows: params.rows, __cfg: sc.cfg },
         },
       ]);
       onEnqueued(jobs);
@@ -317,24 +511,34 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
     }
   };
 
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack}>← 方法列表</button>
-          <div><h1>图片拼图</h1></div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加图片">
-            <Icon name="plus" size={14} /><span className="btn-label">{busy ? "读取中…" : "添加图片"}</span>
-          </button>
+          <div>
+            <h1>图片拼图</h1>
+            <p>按行列铺成一张图 · 行数留 0 自动排 · 画布 {canvas.w}x{canvas.h} px</p>
+          </div>
         </div>
-        {files.length ? null : <DropZone kind="image" busy={busy} onPick={pick} />}
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        <FileTable list={list} onNotify={toast} />
       </div>
       <aside className="inspector">
-        <div className="inspector-head"><Icon name="grid" size={15} /><b>网格参数</b><span className="sub">{canvas.w}x{canvas.h} px</span></div>
         <div className="inspector-body">
-          <Group title="布局" icon="grid">
+          <Group title="" icon="grid">
+            <SceneBlock
+              scenes={sc.scenes}
+              sceneId={sc.sceneId}
+              activeScene={sc.activeScene}
+              onApply={sc.applyScene}
+              onAdd={sc.addScene}
+            />
+            <div className="sl">参数</div>
             <div className="row2">
               <Field label="列数（1..8）">
                 <input className="input" type="number" min={1} max={8} value={params.cols}
@@ -345,55 +549,69 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
                   onChange={(event) => set("rows", Number(event.target.value))} />
               </Field>
             </div>
-            <div className="row2">
-              <Field label="单元格宽">
-                <input className="input" type="number" min={1} value={params.cellWidth}
-                  onChange={(event) => set("cellWidth", Number(event.target.value))} />
-              </Field>
-              <Field label="单元格高">
-                <input className="input" type="number" min={1} value={params.cellHeight}
-                  onChange={(event) => set("cellHeight", Number(event.target.value))} />
-              </Field>
-            </div>
-            <div className="row2">
-              <Field label="间距（px）">
-                <input className="input" type="number" min={0} max={200} value={params.gap}
-                  onChange={(event) => set("gap", Number(event.target.value))} />
-              </Field>
-              <Field label="底色">
-                <input className="input" type="text" value={params.background}
-                  onChange={(event) => set("background", event.target.value)} placeholder="#FFFFFF" />
-              </Field>
-            </div>
             <Field label="适配方式">
               <Segmented value={params.fit} onChange={(value) => set("fit", value)}
                 options={[{ value: "contain", label: "完整显示" }, { value: "cover", label: "裁剪填满" }]} />
             </Field>
-          </Group>
-          <Group title="输出" icon="image">
-            <Field label="格式">
-              <Segmented value={params.format} onChange={(value) => set("format", value)}
-                options={[{ value: "png", label: "PNG" }, { value: "jpg", label: "JPG" }, { value: "webp", label: "WebP" }]} />
-            </Field>
-            {params.format !== "png" ? (
-              <Field label={`质量 ${params.quality}`}>
-                <input className="slider" type="range" min={1} max={100} value={params.quality}
-                  onChange={(event) => set("quality", Number(event.target.value))} />
+            <Group title="其余参数" icon="settings" collapsed count={5}>
+              <div className="row2">
+                <Field label="单元格宽">
+                  <input className="input" type="number" min={1} value={params.cellWidth}
+                    onChange={(event) => set("cellWidth", Number(event.target.value))} />
+                </Field>
+                <Field label="单元格高">
+                  <input className="input" type="number" min={1} value={params.cellHeight}
+                    onChange={(event) => set("cellHeight", Number(event.target.value))} />
+                </Field>
+              </div>
+              <div className="row2">
+                <Field label="间距（px）">
+                  <input className="input" type="number" min={0} max={200} value={params.gap}
+                    onChange={(event) => set("gap", Number(event.target.value))} />
+                </Field>
+                <Field label="底色">
+                  <input className="input" type="text" value={params.background}
+                    onChange={(event) => set("background", event.target.value)} placeholder="#FFFFFF" />
+                </Field>
+              </div>
+              <Field label="格式">
+                <Segmented value={params.format} onChange={(value) => set("format", value)}
+                  options={[{ value: "png", label: "PNG" }, { value: "jpg", label: "JPG" }, { value: "webp", label: "WebP" }]} />
               </Field>
-            ) : null}
-
+              {params.format !== "png" ? (
+                <Field label={`质量 ${params.quality}`}>
+                  <input className="slider" type="range" min={1} max={100} value={params.quality}
+                    onChange={(event) => set("quality", Number(event.target.value))} />
+                </Field>
+              ) : null}
+              <OutputNaming naming={naming} onChange={setNaming} bare />
+            </Group>
+            <CommandFold
+              kind="image-collage"
+              input={list.files[0]?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={params as unknown as Record<string, unknown>}
+            />
+            <div className="ds-drop">
+              <DropZone kind="image" busy={busy} onPick={pick} />
+            </div>
           </Group>
-          <OutputNaming naming={naming} onChange={setNaming} />
         </div>
       </aside>
-      <div className="bottombar">
-        <PresetBar methodId="image-collage" title="图片拼图" />
-        <OutDirBar outputDir={outputDir} onChangeOutputDir={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>{files.length} 张 · 画布 {canvas.w}x{canvas.h}</div>
-        <button className="btn primary" onClick={start} disabled={starting || !files.length}>
-          <Icon name="play" size={14} />{starting ? "正在入队…" : "生成拼图"}
-        </button>
-      </div>
+      <PanelFoot
+        outputDir={outputDir}
+        onChangeOutputDir={onChangeOutputDir}
+        scenes={sc.scenes}
+        sceneId={sc.sceneId}
+        setSceneId={sc.setSceneId}
+        activeScene={sc.activeScene}
+        letterOf={sc.letterOf}
+        onApply={sc.applyScene}
+        onPick={addAndGo}
+        busy={busy || starting}
+        hint={`${files.length} 张 · 画布 ${canvas.w}x${canvas.h} · ${params.cols}x${rows} 格`}
+      />
     </div>
   );
 }
@@ -437,12 +655,16 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<ExifWriteResult[] | null>(null);
   useEffect(() => savePanelPrefs("exif:form", form), [form]);
-  const set = <K extends keyof ExifForm>(key: K, value: ExifForm[K]) =>
+  const sc = useScenes<ExifForm>("image-exif", form, setForm, toast);
+  const set = <K extends keyof ExifForm>(key: K, value: ExifForm[K]) => {
+    sc.setSceneId("custom");
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
 
-  const start = async () => {
-    if (!files.length) return toast("请先添加图片", "error");
-    const paths = files.filter((file) => !file.error).map((file) => file.path);
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
+    if (!picks.length) return toast("请先添加图片", "error");
+    const paths = picks.map((file) => file.path);
     const fields: ExifFields = {
       description: form.description.trim() || undefined,
       artist: form.artist.trim() || undefined,
@@ -476,21 +698,24 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
     { value: "8", label: "8 逆时针 90°" },
   ];
 
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack}>← 方法列表</button>
-          <div><h1>EXIF 元数据写入</h1></div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加图片">
-            <Icon name="plus" size={14} /><span className="btn-label">{busy ? "读取中…" : "添加图片"}</span>
-          </button>
+          <div>
+            <h1>EXIF 元数据写入</h1>
+            <p>只写副本 · 源文件不动 · 空白字段不写入</p>
+          </div>
         </div>
-        {files.length ? null : <DropZone kind="image" busy={busy} onPick={pick} />}
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        <FileTable list={list} onNotify={toast} />
         {results ? (
-          <div style={{ padding: "0 var(--ds-space-6) var(--ds-space-6)" }}>
+          <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
             {results.map((item) => (
               <div key={item.src} className={`note ${item.ok ? "" : "warn"}`} style={{ marginTop: 8 }}>
                 <b>{item.ok ? "OK" : "FAIL"}</b> · {item.src}
@@ -502,9 +727,16 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
         ) : null}
       </div>
       <aside className="inspector">
-        <div className="inspector-head"><Icon name="info" size={15} /><b>元数据字段</b><span className="sub">空白字段不写入</span></div>
         <div className="inspector-body">
-          <Group title="基本信息" icon="info">
+          <Group title="" icon="info">
+            <SceneBlock
+              scenes={sc.scenes}
+              sceneId={sc.sceneId}
+              activeScene={sc.activeScene}
+              onApply={sc.applyScene}
+              onAdd={sc.addScene}
+            />
+            <div className="sl">参数</div>
             <Field label="描述">
               <input className="input" value={form.description} onChange={(event) => set("description", event.target.value)} placeholder="例如：现场照片" />
             </Field>
@@ -514,39 +746,51 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
             <Field label="版权">
               <input className="input" value={form.copyright} onChange={(event) => set("copyright", event.target.value)} placeholder="例如：© 2026 Transmutio" />
             </Field>
-            <Field label="软件">
-              <input className="input" value={form.software} onChange={(event) => set("software", event.target.value)} placeholder="例如：Transmutio 1.0.0" />
-            </Field>
-            <Field label="拍摄时间">
-              <input className="input" type="datetime-local" value={form.dateLocal} onChange={(event) => set("dateLocal", event.target.value)} />
-            </Field>
-          </Group>
-          <Group title="相机与方向" icon="image">
-            <div className="row2">
-              <Field label="厂商">
-                <input className="input" value={form.make} onChange={(event) => set("make", event.target.value)} />
+            <Group title="其余参数" icon="settings" collapsed count={6}>
+              <Field label="软件">
+                <input className="input" value={form.software} onChange={(event) => set("software", event.target.value)} placeholder="例如：Transmutio 1.0.0" />
               </Field>
-              <Field label="型号">
-                <input className="input" value={form.model} onChange={(event) => set("model", event.target.value)} />
+              <Field label="拍摄时间">
+                <input className="input" type="datetime-local" value={form.dateLocal} onChange={(event) => set("dateLocal", event.target.value)} />
               </Field>
+              <div className="row2">
+                <Field label="厂商">
+                  <input className="input" value={form.make} onChange={(event) => set("make", event.target.value)} />
+                </Field>
+                <Field label="型号">
+                  <input className="input" value={form.model} onChange={(event) => set("model", event.target.value)} />
+                </Field>
+              </div>
+              <Field label="镜头">
+                <input className="input" value={form.lensModel} onChange={(event) => set("lensModel", event.target.value)} />
+              </Field>
+              <Field label="方向（EXIF Orientation）">
+                <Segmented value={form.orientation} onChange={(value) => set("orientation", value)} options={orientationOptions} />
+              </Field>
+            </Group>
+            <div className="ds-drop">
+              <DropZone kind="image" busy={busy} onPick={pick} />
             </div>
-            <Field label="镜头">
-              <input className="input" value={form.lensModel} onChange={(event) => set("lensModel", event.target.value)} />
-            </Field>
-            <Field label="方向（EXIF Orientation）">
-              <Segmented value={form.orientation} onChange={(value) => set("orientation", value)} options={orientationOptions} />
-            </Field>
           </Group>
         </div>
       </aside>
-      <div className="bottombar">
-        <PresetBar methodId="image-exif" title="EXIF 元数据写入" />
-        <OutDirBar outputDir={outputDir} onChangeOutputDir={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>{files.length} 张 · 只写副本</div>
-        <button className="btn primary" onClick={start} disabled={running || !files.length}>
-          <Icon name="play" size={14} />{running ? "正在写入…" : "写入 EXIF"}
-        </button>
-      </div>
+      <PanelFoot
+        outputDir={outputDir}
+        onChangeOutputDir={onChangeOutputDir}
+        scenes={sc.scenes}
+        sceneId={sc.sceneId}
+        setSceneId={sc.setSceneId}
+        activeScene={sc.activeScene}
+        letterOf={sc.letterOf}
+        onApply={sc.applyScene}
+        onPick={addAndGo}
+        busy={busy || running}
+        hint={
+          results
+            ? `${results.filter((item) => item.ok).length}/${results.length} 成功 · 只写副本`
+            : `${files.length} 张 · 只写副本`
+        }
+      />
     </div>
   );
 }
@@ -561,10 +805,12 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<AvifResult[] | null>(null);
   useEffect(() => savePanelPrefs("avif:prefs", prefs), [prefs]);
+  const sc = useScenes<AvifParams>("image-avif", prefs, setPrefs, toast);
 
-  const start = async () => {
-    if (!files.length) return toast("请先添加图片", "error");
-    const paths = files.filter((file) => !file.error).map((file) => file.path);
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
+    if (!picks.length) return toast("请先添加图片", "error");
+    const paths = picks.map((file) => file.path);
     setRunning(true);
     setResults(null);
     try {
@@ -579,21 +825,24 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
     }
   };
 
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack}>← 方法列表</button>
-          <div><h1>图片转 AVIF</h1></div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加图片">
-            <Icon name="plus" size={14} /><span className="btn-label">{busy ? "读取中…" : "添加图片"}</span>
-          </button>
+          <div>
+            <h1>图片转 AVIF</h1>
+            <p>纯 Rust ravif 编码 · 不依赖 FFmpeg 的 avif muxer · 只写副本</p>
+          </div>
         </div>
-        {files.length ? null : <DropZone kind="image" busy={busy} onPick={pick} />}
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        <FileTable list={list} onNotify={toast} />
         {results ? (
-          <div style={{ padding: "0 var(--ds-space-6) var(--ds-space-6)" }}>
+          <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
             {results.map((item) => (
               <div key={item.src} className={`note ${item.ok ? "" : "warn"}`} style={{ marginTop: 8 }}>
                 <b>{item.ok ? "OK" : "FAIL"}</b> · {item.src}
@@ -606,9 +855,16 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
         ) : null}
       </div>
       <aside className="inspector">
-        <div className="inspector-head"><Icon name="image" size={15} /><b>编码参数</b><span className="sub">速度越大越快、体积更大</span></div>
         <div className="inspector-body">
-          <Group title="质量" icon="sparkle">
+          <Group title="" icon="image">
+            <SceneBlock
+              scenes={sc.scenes}
+              sceneId={sc.sceneId}
+              activeScene={sc.activeScene}
+              onApply={sc.applyScene}
+              onAdd={sc.addScene}
+            />
+            <div className="sl">参数</div>
             <Field label={`质量 ${prefs.quality}`}>
               <input
                 className="input"
@@ -616,34 +872,50 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
                 min={1}
                 max={100}
                 value={prefs.quality}
-                onChange={(event) => setPrefs((prev) => ({ ...prev, quality: Number(event.target.value) }))}
+                onChange={(event) => {
+                  sc.setSceneId("custom");
+                  setPrefs((prev) => ({ ...prev, quality: Number(event.target.value) }));
+                }}
               />
             </Field>
-
-          </Group>
-          <Group title="速度" icon="speed">
-            <Field label={`速度 ${prefs.speed}`}>
-              <input
-                className="input"
-                type="range"
-                min={1}
-                max={10}
-                value={prefs.speed}
-                onChange={(event) => setPrefs((prev) => ({ ...prev, speed: Number(event.target.value) }))}
-              />
-            </Field>
-
+            <Group title="其余参数" icon="settings" collapsed count={1}>
+              <Field label={`速度 ${prefs.speed}`}>
+                <input
+                  className="input"
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={prefs.speed}
+                  onChange={(event) => {
+                    sc.setSceneId("custom");
+                    setPrefs((prev) => ({ ...prev, speed: Number(event.target.value) }));
+                  }}
+                />
+              </Field>
+            </Group>
+            <div className="ds-drop">
+              <DropZone kind="image" busy={busy} onPick={pick} />
+            </div>
           </Group>
         </div>
       </aside>
-      <div className="bottombar">
-        <PresetBar methodId="image-avif" title="图片转 AVIF" />
-        <OutDirBar outputDir={outputDir} onChangeOutputDir={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>{files.length} 张 · 只写副本</div>
-        <button className="btn primary" onClick={start} disabled={running || !files.length}>
-          <Icon name="play" size={14} />{running ? "正在编码…" : "编码 AVIF"}
-        </button>
-      </div>
+      <PanelFoot
+        outputDir={outputDir}
+        onChangeOutputDir={onChangeOutputDir}
+        scenes={sc.scenes}
+        sceneId={sc.sceneId}
+        setSceneId={sc.setSceneId}
+        activeScene={sc.activeScene}
+        letterOf={sc.letterOf}
+        onApply={sc.applyScene}
+        onPick={addAndGo}
+        busy={busy || running}
+        hint={
+          results
+            ? `${results.filter((item) => item.ok).length}/${results.length} 成功 · 只写副本`
+            : `${files.length} 张 · 只写副本`
+        }
+      />
     </div>
   );
 }

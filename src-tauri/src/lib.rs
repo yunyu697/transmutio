@@ -12,6 +12,7 @@ pub mod flavor_check;
 pub mod headless;
 mod jobs;
 pub mod preset;
+pub mod preview;
 pub mod probe;
 mod setup;
 pub mod setup_check;
@@ -139,6 +140,15 @@ async fn preview_frame(
     .await
 }
 
+/// 中栏「等效命令」：把面板当前参数交给执行期同一组 build_* 生成 argv（只读预览）。
+#[tauri::command]
+async fn preview_command(
+    app: AppHandle,
+    spec: preview::PreviewSpec,
+) -> Result<Option<String>, String> {
+    preview::preview(&job_ctx(&app), &spec).await
+}
+
 #[tauri::command]
 async fn enqueue_jobs(app: AppHandle, specs: Vec<JobSpec>) -> Result<Vec<Job>, String> {
     jobs::enqueue(&job_ctx(&app), specs).await
@@ -162,6 +172,25 @@ async fn retry_job(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 async fn remove_finished_jobs(app: AppHandle) -> Vec<String> {
     jobs::remove_finished(&job_ctx(&app)).await
+}
+
+/// 批量换配置：只改参数与配置标记，不动源文件、不自动重跑（v12 稿的多选动作）。
+#[tauri::command]
+async fn recfg_jobs(
+    app: AppHandle,
+    ids: Vec<String>,
+    kind: String,
+    letter: String,
+    name: String,
+    params: serde_json::Map<String, serde_json::Value>,
+) -> jobs::RecfgReport {
+    jobs::recfg(&job_ctx(&app), &ids, &kind, &letter, &name, &params).await
+}
+
+/// 批量移除：正在跑的行不删（v12 稿的多选「移除」）。
+#[tauri::command]
+async fn remove_jobs(app: AppHandle, ids: Vec<String>) -> Vec<String> {
+    jobs::remove(&job_ctx(&app), &ids).await
 }
 
 #[tauri::command]
@@ -433,11 +462,14 @@ pub fn run() {
             probe_files,
             list_device_presets,
             preview_frame,
+            preview_command,
             enqueue_jobs,
             list_jobs,
             cancel_job,
             retry_job,
             remove_finished_jobs,
+            recfg_jobs,
+            remove_jobs,
             set_job_concurrency,
             set_job_paused,
             get_job_paused,

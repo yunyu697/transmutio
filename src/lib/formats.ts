@@ -51,10 +51,10 @@ export interface AudioFormatDef {
 
 export const AUDIO_FORMATS: AudioFormatDef[] = [
   { id: "mp3", label: "MP3", ext: "mp3", encoders: ["libmp3lame", "libshine"], lossy: true },
-  { id: "aac", label: "AAC（M4A）", ext: "m4a", encoders: ["aac"], lossy: true },
+  { id: "aac", label: "AAC", ext: "m4a", encoders: ["aac"], lossy: true },
   { id: "flac", label: "FLAC", ext: "flac", encoders: ["flac"], lossy: false },
   { id: "wav", label: "WAV", ext: "wav", encoders: ["pcm_s16le"], lossy: false },
-  { id: "ogg", label: "OGG（Vorbis）", ext: "ogg", encoders: ["libvorbis"], lossy: true },
+  { id: "ogg", label: "OGG", ext: "ogg", encoders: ["libvorbis"], lossy: true },
   { id: "opus", label: "Opus", ext: "opus", encoders: ["libopus"], lossy: true },
 ];
 

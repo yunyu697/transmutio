@@ -1,8 +1,20 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
-import { api, type AudioMergeParams, type AudioParams, type AudioTrimParams, type Capabilities, type Job } from "../lib/api";
-import { AudioBitrateField, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
-import { loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
+import { api, type AudioMergeParams, type AudioParams, type AudioTrimParams, type Capabilities, type Job, type MediaInfo } from "../lib/api";
+import {
+  AudioBitrateField,
+  CommandFold,
+  DropZone,
+  Field,
+  Group,
+  OutputDirBar,
+  OutputNaming,
+  Segmented,
+  SwitchRow,
+  useMediaFiles,
+  type NamingPrefs,
+} from "./shared";
+import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { findMethod } from "../catalog";
 import {
   AUDIO_FORMATS,
@@ -11,8 +23,8 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
-import { PresetBar } from "../components/PresetBar";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
+import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 const DEFAULT_PARAMS: AudioParams = {
   format: "mp3",
@@ -64,7 +76,8 @@ function AudioTranscode({
   };
   // 参数持久化：重启后恢复上次的码率/采样率/声道等设置。
   const [params, setParams] = useState<AudioParams>(() => {
-    const loaded = loadPanelPrefs(`audio:${methodId}`, defaults);
+    // 首次进入（本地没有参数）就套第一条场景：稿进入方法即选中一条目标场景。
+    const loaded = applyFirstScene(`audio:${methodId}`, loadPanelPrefs(`audio:${methodId}`, defaults), scenesFor(methodId)[0]);
     // 兼容已删除的「默认」：音频侧按 AAC 立体声缺省 128 kbps 映射到固定档位；
     // 空值按旧版语义落到固定档位。不能静默丢弃旧设置。
     const rawMode = (loaded as { rateMode?: string }).rateMode;
@@ -79,11 +92,52 @@ function AudioTranscode({
   });
   const [naming, setNaming] = useState<NamingPrefs>(() => loadPanelPrefs(`naming:${methodId}`, { template: "", conflict: "suffix" }));
   const [starting, setStarting] = useState(false);
+  // 场景（稿的「播客 / 无损 / 转写」）：一行 chips，点一下换整套码率与声道。
+  const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes(methodId));
+  useEffect(() => setCustomScenes(loadCustomScenes(methodId)), [methodId]);
+  const scenes = [...scenesFor(methodId), ...customScenes];
+  const [sceneId, setSceneId] = useState(() => initialSceneId(`audio:${methodId}`, scenesFor(methodId), params));
+  const activeScene = scenes.find((scene) => scene.id === sceneId) ?? null;
+  const applyScene = (scene: Scene) => {
+    setSceneId(scene.id);
+    setParams((prev) => ({ ...prev, ...(scene.params as Partial<AudioParams>) }));
+    toast(`已套用「${scene.name}」`, "info");
+  };
+  /** 稿的「＋」：把当前参数存成一条场景，下次一点就回来。 */
+  const addScene = () => {
+    const scene: Scene = {
+      id: `c${Date.now()}`,
+      methodIds: [methodId],
+      short: "自定",
+      name: `自定义 ${customScenes.length + 1}`,
+      why: "按当前参数保存的场景",
+      params: { ...params },
+    };
+    const next = [...customScenes, scene];
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    setSceneId(scene.id);
+    toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  const letterOf = (id: string) =>
+    String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  /** chip 的「≈N%」：按这套场景的码率跟源音轨比；无损格式没有可比的有损体积，不编数字。 */
+  const scenePct = (scene: Scene) => {
+    const srcKbps = Math.round((files[0]?.audioBitrate ?? 0) / 1000);
+    const merged = { ...params, ...(scene.params as Partial<AudioParams>) };
+    const spec = findAudioFormat(merged.format);
+    if (!srcKbps || !spec?.lossy) return null;
+    const kbps = merged.rateMode === "source" ? srcKbps : merged.bitrateKbps;
+    return Math.round((kbps / srcKbps) * 100);
+  };
   useEffect(() => savePanelPrefs(`audio:${methodId}`, params), [methodId, params]);
   useEffect(() => savePanelPrefs(`naming:${methodId}`, naming), [methodId, naming]);
 
-  const set = <K extends keyof AudioParams>(key: K, value: AudioParams[K]) =>
+  const set = <K extends keyof AudioParams>(key: K, value: AudioParams[K]) => {
+    // 手改过参数就不再挂着场景的选中态，否则 chip 显示的和实际参数不一致。
+    setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
 
   const formatSpec = findAudioFormat(params.format) ?? AUDIO_FORMATS[0];
   const encoderCap = useMemo(
@@ -113,8 +167,10 @@ function AudioTranscode({
     return { bytes, duration };
   }, [files, params.rateMode, params.bitrateKbps, params.speed, lossy]);
 
-  const start = async () => {
-    if (!files.length) {
+  const start = async (extra?: MediaInfo[]) => {
+    // 「加入文件」时新文件刚进 state，闭包里的 files 还是旧的，所以允许把这一批直接传进来。
+    const list2 = extra && extra.length ? extra : files;
+    if (!list2.length) {
       toast("请先添加至少一个音频文件", "error");
       return;
     }
@@ -132,13 +188,25 @@ function AudioTranscode({
     setStarting(true);
     try {
       const kind = params.format === "aac" ? ("audio-aac" as const) : ("audio-mp3" as const);
-      const specs = files
+      // 任务行只显示「配置字母 + 短名」：配置就是入队时套用的场景。
+      const cfg = {
+        __cfg: {
+          letter: activeScene ? letterOf(activeScene.id) : "A",
+          name: activeScene?.short ?? "转码",
+        },
+      };
+      const specs = list2
         .filter((file) => !file.error)
         .map((file) => ({
           kind,
           input: file.path,
           outputDir,
-          params: { ...params },
+          params: {
+            ...params,
+            ...cfg,
+            // 任务行副信息：音频没有分辨率，只有大小。
+            __meta: { w: null, h: null, size: file.sizeBytes ?? 0 },
+          },
           nameTemplate: naming.template.trim() || undefined,
           conflict: naming.conflict,
         }));
@@ -157,6 +225,13 @@ function AudioTranscode({
     }
   };
 
+  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队。 */
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   const title =
     methodId === "audio-volume" ? "音量标准化" : `音频转 ${formatSpec.label}`;
 
@@ -164,35 +239,53 @@ function AudioTranscode({
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack} title="返回方法列表">
-            ← 方法列表
-          </button>
           <div>
             <h1>{title}</h1>
+            <p>{findMethod(methodId)?.desc}</p>
           </div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加文件">
-            <Icon name="plus" size={14} />
-            <span className="btn-label">{busy ? "读取中…" : "添加文件"}</span>
-          </button>
         </div>
-        {files.length ? null : <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />}
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
           </div>
         ) : null}
-        <FileTable list={list} onNotify={toast} />
       </div>
 
       <aside className="inspector">
-        <div className="inspector-head">
-          <Icon name="settings" size={15} />
-          <b>输出参数</b>
-          <span className="sub">{files.length} 个文件</span>
-        </div>
         <div className="inspector-body">
-          <Group title="目标格式" icon="music">
+          <Group title="" icon="music">
             {probeNotice ? <div className={`note ${probeNotice.level === "warn" ? "warn" : ""}`}>{probeNotice.text}</div> : null}
+
+            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
+            <div className="sec">
+              <div className="sl">
+                场景<span className="sn">{scenes.length}</span>
+                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
+                  ＋
+                </button>
+              </div>
+              {scenes.length ? (
+                <div className="ps-list">
+                  {scenes.map((scene) => (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
+                      title={scene.why}
+                      onClick={() => applyScene(scene)}
+                    >
+                      <span className="pn">{scene.name}</span>
+                      {scenePct(scene) != null ? <span className="pv">≈{scenePct(scene)}%</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ph">
+                {activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
+              </div>
+            </div>
+
+            <div className="sl">参数</div>
             <Field label="编码格式" tag={`输出 .${formatSpec.ext}`}>
               <Segmented
                 value={params.format}
@@ -227,7 +320,48 @@ function AudioTranscode({
 
           </Group>
 
-          <Group title="变速" icon="gauge" collapsed>
+          <Group
+            title="其余参数"
+            icon="sliders"
+            count={5}
+            collapsed
+            open={params.speed !== 1 || params.normalize || params.volume.enabled}
+          >
+            <Field label="采样率">
+              <Segmented
+                value={params.sampleRate}
+                onChange={(value) => set("sampleRate", value)}
+                options={[
+                  { value: "source", label: "保持原始" },
+                  { value: "44100", label: "44.1 kHz" },
+                  { value: "48000", label: "48 kHz" },
+                ]}
+              />
+            </Field>
+            <Field label="声道">
+              <Segmented
+                value={params.channels}
+                onChange={(value) => set("channels", value)}
+                options={[
+                  { value: "source", label: "保持原始" },
+                  { value: "mono", label: "单声道" },
+                  { value: "stereo", label: "立体声" },
+                ]}
+              />
+            </Field>
+            <Field label="编码器" tag={encoderReady ? "可用" : "不可用"}>
+              <div className={`note ${encoderReady ? "" : "warn"}`}>
+                {caps
+                  ? encoderReady
+                    ? `${encoderCap?.label ?? formatSpec.encoders[0]} · 试编通过，可以使用。`
+                    : `${formatSpec.label} 编码器不可用：${encoderCap?.reason ?? "当前 FFmpeg 构建未包含该编码器"}。`
+                  : "正在探测本机编码能力…"}
+              </div>
+            </Field>
+            <OutputNaming naming={naming} onChange={setNaming} bare />
+
+            {/* v12 稿只有一个「其余参数（n）」，变速 / 音量是小节标题，不是第二层折叠。 */}
+            <div className="sl">变速</div>
             <Field label="倍速" tag={speedLabel(params.speed)}>
               <Segmented
                 value={String(params.speed)}
@@ -263,32 +397,7 @@ function AudioTranscode({
               on={params.keepPitch}
               onChange={(value) => set("keepPitch", value)}
             />
-
-          </Group>
-
-          <Group title="采样与声道" icon="wave">
-            <Field label="采样率">
-              <Segmented
-                value={params.sampleRate}
-                onChange={(value) => set("sampleRate", value)}
-                options={[
-                  { value: "source", label: "保持原始" },
-                  { value: "44100", label: "44.1 kHz" },
-                  { value: "48000", label: "48 kHz" },
-                ]}
-              />
-            </Field>
-            <Field label="声道">
-              <Segmented
-                value={params.channels}
-                onChange={(value) => set("channels", value)}
-                options={[
-                  { value: "source", label: "保持原始" },
-                  { value: "mono", label: "单声道" },
-                  { value: "stereo", label: "立体声" },
-                ]}
-              />
-            </Field>
+            <div className="sl">音量</div>
             <SwitchRow
               label="音量归一化"
               hint={
@@ -300,9 +409,6 @@ function AudioTranscode({
               onChange={(value) => set("normalize", value)}
               disabled={params.volume.enabled}
             />
-          </Group>
-
-          <Group title="音量" icon="wave" collapsed>
             <SwitchRow
               label="启用音量增益"
               hint="相对增益：整条音轨统一放大/衰减固定 dB，不改变动态范围"
@@ -367,43 +473,56 @@ function AudioTranscode({
                 setParams((prev) => ({ ...prev, volume: { ...prev.volume, mute: value } }))
               }
             />
-
           </Group>
 
-          <Group title="编码器状态" icon="chip" collapsed>
-            {caps ? (
-              <div className={`note ${encoderReady ? "" : "warn"}`}>
-                {encoderReady
-                  ? `${encoderCap?.label ?? formatSpec.encoders[0]} · 试编通过，可以使用。`
-                  : `${formatSpec.label} 编码器不可用：${encoderCap?.reason ?? "当前 FFmpeg 构建未包含该编码器"}。`}
-              </div>
-            ) : (
-              <div className="note">正在探测本机编码能力…</div>
-            )}
+          <CommandFold
+            kind={methodId === "audio-aac" ? "audio-aac" : "audio-mp3"}
+            input={list.files[0]?.path}
+            inputs={list.files.map((f) => f.path)}
+            outputDir={outputDir}
+            params={params as unknown as Record<string, unknown>}
+          />
 
-          </Group>
-
-          <OutputNaming naming={naming} onChange={setNaming} />
+          <div className="ds-drop">{<DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />}</div>
         </div>
       </aside>
 
       <div className="bottombar">
-        <PresetBar methodId={methodId} title={findMethod(methodId)?.title ?? methodId} />
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>
+        <div className="add">
+          <button className="main" onClick={addAndGo} disabled={starting || busy} title="选择文件后按当前参数立刻入队">
+            <Icon name="plus" size={13} />
+            {starting ? "正在入队…" : "加入文件"}
+          </button>
+          <label className="sw" title="这批文件用哪个配置">
+            <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
+            {activeScene?.short ?? "手动"}
+            <select
+              value={sceneId}
+              onChange={(event) => {
+                const scene = scenes.find((item) => item.id === event.target.value);
+                if (scene) applyScene(scene);
+                else setSceneId("custom");
+              }}
+            >
+              <option value="custom">不使用场景</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {scene.short} · {scene.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="fh">
           {estimate ? (
             <>
-              粗估体积 <b style={{ color: "var(--ds-color-text-2)" }}>{formatBytes(estimate.bytes)}</b> · 时长{" "}
-              {formatDuration(estimate.duration)}
+              粗估体积 <b>{formatBytes(estimate.bytes)}</b> · 时长 {formatDuration(estimate.duration)}
             </>
           ) : (
-            "添加文件后显示粗估体积"
+            "拖文件进来，或点「加入文件」，按当前参数生效"
           )}
         </div>
-        <button className="btn primary" onClick={start} disabled={starting || !files.length}>
-          <Icon name="play" size={14} />
-          {starting ? "正在入队…" : "开始转换"}
-        </button>
       </div>
     </div>
   );
@@ -502,38 +621,6 @@ function AudioOutputSettings({
   );
 }
 
-function AudioBottomBar({
-  methodId,
-  outputDir,
-  onChangeOutputDir,
-  hint,
-  canStart,
-  starting,
-  label,
-  onStart,
-}: {
-  methodId: string;
-  outputDir: string;
-  onChangeOutputDir: (dir: string) => void;
-  hint: ReactNode;
-  canStart: boolean;
-  starting: boolean;
-  label: string;
-  onStart: () => void;
-}) {
-  return (
-    <div className="bottombar">
-      <PresetBar methodId={methodId} title={findMethod(methodId)?.title ?? methodId} />
-      <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
-      <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>{hint}</div>
-      <button className="btn primary" onClick={onStart} disabled={starting || !canStart}>
-        <Icon name="play" size={14} />
-        {starting ? "正在入队…" : label}
-      </button>
-    </div>
-  );
-}
-
 function AudioMergePanel({
   mix = false,
   caps,
@@ -549,7 +636,7 @@ function AudioMergePanel({
   const list = useMediaFiles(["audio", "video"]);
   const { files, busy, notice, pick, remove, clear } = list;
   const [params, setParams] = useState<AudioMergeParams>(() =>
-    loadPanelPrefs(`audio:${key}`, DEFAULT_OUTPUT),
+    applyFirstScene(`audio:${key}`, loadPanelPrefs(`audio:${key}`, DEFAULT_OUTPUT), scenesFor(key)[0]),
   );
   const [naming, setNaming] = useState<NamingPrefs>(() =>
     loadPanelPrefs(`naming:${key}`, { template: "", conflict: "suffix" }),
@@ -557,7 +644,38 @@ function AudioMergePanel({
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs(`audio:${key}`, params), [key, params]);
   useEffect(() => savePanelPrefs(`naming:${key}`, naming), [key, naming]);
-  const patch = (next: Partial<AudioMergeParams>) => setParams((prev) => ({ ...prev, ...next }));
+  // 场景（稿的「一键成片」形态）：这两个方法目前没有内置场景，只留 ＋ 自建。
+  const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes(key));
+  useEffect(() => setCustomScenes(loadCustomScenes(key)), [key]);
+  const scenes = [...scenesFor(key), ...customScenes];
+  const [sceneId, setSceneId] = useState(() => initialSceneId(`audio:${key}`, scenesFor(key), params));
+  const activeScene = scenes.find((scene) => scene.id === sceneId) ?? null;
+  const applyScene = (scene: Scene) => {
+    setSceneId(scene.id);
+    setParams((prev) => ({ ...prev, ...(scene.params as Partial<AudioMergeParams>) }));
+    toast(`已套用「${scene.name}」`, "info");
+  };
+  const addScene = () => {
+    const scene: Scene = {
+      id: `c${Date.now()}`,
+      methodIds: [key],
+      short: "自定",
+      name: `自定义 ${customScenes.length + 1}`,
+      why: "按当前参数保存的场景",
+      params: { ...params },
+    };
+    const next = [...customScenes, scene];
+    setCustomScenes(next);
+    saveCustomScenes(key, next);
+    setSceneId(scene.id);
+    toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  const letterOf = (id: string) =>
+    String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  const patch = (next: Partial<AudioMergeParams>) => {
+    setSceneId("custom");
+    setParams((prev) => ({ ...prev, ...next }));
+  };
 
   const usable = files.filter((file) => !file.error);
   const duration = mix
@@ -572,8 +690,9 @@ function AudioMergePanel({
       ? { duration, bytes: (kbps * 1000 * duration) / 8 }
       : null;
 
-  const start = async () => {
-    if (usable.length < 2) {
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
+    if (picks.length < 2) {
       toast(`音频${action}至少需要 2 个音频文件`, "error");
       return;
     }
@@ -583,20 +702,32 @@ function AudioMergePanel({
     }
     setStarting(true);
     try {
-      const [first, ...rest] = usable;
+      const [first, ...rest] = picks;
       const jobs = await api.enqueue([
         {
           kind: mix ? "audio-mix" : "audio-merge",
           input: first.path,
           inputs: rest.map((file) => file.path),
           outputDir,
-          params: { ...params },
+          params: {
+            ...params,
+            // 任务行副信息：合并/混流的输入是整组，大小按整组求和。
+            __cfg: {
+              letter: activeScene ? letterOf(activeScene.id) : "A",
+              name: activeScene?.short ?? "手动",
+            },
+            __meta: {
+              w: null,
+              h: null,
+              size: picks.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0),
+            },
+          },
           nameTemplate: naming.template.trim() || undefined,
           conflict: naming.conflict,
         },
       ]);
       onEnqueued(jobs);
-      toast(`已加入音频${action}任务（${usable.length} 个输入）`, "ok");
+      toast(`已加入音频${action}任务（${picks.length} 个输入）`, "ok");
       clear();
     } catch (error) {
       toast(`入队失败：${error instanceof Error ? error.message : String(error)}`, "error");
@@ -605,13 +736,17 @@ function AudioMergePanel({
     }
   };
 
+  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队，没有单独的「开始」。 */
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack} title="返回方法列表">
-            ← 方法列表
-          </button>
           <div>
             <h1>音频{mix ? "混音" : "合并"}</h1>
             <p>
@@ -620,62 +755,114 @@ function AudioMergePanel({
                 : "按列表顺序拼接 · 逐路统一采样率与声道后重编码 · 绝不覆盖原文件"}
             </p>
           </div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加文件">
-            <Icon name="plus" size={14} />
-            <span className="btn-label">{busy ? "读取中…" : "添加文件"}</span>
-          </button>
         </div>
-        {files.length ? null : <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />}
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
           </div>
         ) : null}
-
-        <FileTable list={list} onNotify={toast} />
       </div>
 
       <aside className="inspector">
-        <div className="inspector-head">
-          <Icon name="settings" size={15} />
-          <b>{mix ? "混音参数" : "合并参数"}</b>
-          <span className="sub">{usable.length} 个输入</span>
-        </div>
         <div className="inspector-body">
-          <AudioOutputSettings
-            params={params}
-            patch={patch}
-            caps={caps}
-            ffmpegReady={ffmpegReady}
-            sourceHint={
-              mix
-                ? "选择「保持原始」时，采样率与声道以第一个文件为准，其余文件会被统一到该参数再混合。"
-                : "选择「保持原始」时，采样率与声道以第一个文件为准，其余文件会被统一到该参数再拼接。"
-            }
-          />
-          <OutputNaming naming={naming} onChange={setNaming} />
+          <Group title="" icon="wave">
+            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
+            <div className="sec">
+              <div className="sl">
+                场景<span className="sn">{scenes.length}</span>
+                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
+                  ＋
+                </button>
+              </div>
+              {scenes.length ? (
+                <div className="ps-list">
+                  {scenes.map((scene) => (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
+                      title={scene.why}
+                      onClick={() => applyScene(scene)}
+                    >
+                      <span className="pn">{scene.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
+            </div>
+
+            <div className="sl">参数</div>
+            <AudioOutputSettings
+              params={params}
+              patch={patch}
+              caps={caps}
+              ffmpegReady={ffmpegReady}
+              sourceHint={
+                mix
+                  ? "选择「保持原始」时，采样率与声道以第一个文件为准，其余文件会被统一到该参数再混合。"
+                  : "选择「保持原始」时，采样率与声道以第一个文件为准，其余文件会被统一到该参数再拼接。"
+              }
+            />
+
+            <Group title="其余参数" icon="settings" collapsed count={1}>
+              <OutputNaming naming={naming} onChange={setNaming} bare />
+            </Group>
+
+            <CommandFold
+              kind={mix ? "audio-mix" : "audio-merge"}
+              input={list.files[0]?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={params as unknown as Record<string, unknown>}
+            />
+
+            <div className="ds-drop">
+              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />
+            </div>
+          </Group>
         </div>
       </aside>
 
-      <AudioBottomBar
-        methodId={key}
-        outputDir={outputDir}
-        onChangeOutputDir={onChangeOutputDir}
-        canStart={usable.length >= 2}
-        starting={starting}
-        label={`开始${action}`}
-        onStart={start}
-        hint={
-          estimate ? (
+      <div className="bottombar">
+        <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
+        <div className="add">
+          <button className="main" onClick={addAndGo} disabled={busy || starting} title={`按顺序选择要${action}的音频`}>
+            <Icon name="plus" size={13} />
+            {busy || starting ? "读取中…" : "加入文件"}
+          </button>
+          <label className="sw" title="这批文件用哪个配置">
+            <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
+            {activeScene?.short ?? "手动"}
+            <select
+              value={sceneId}
+              onChange={(event) => {
+                const scene = scenes.find((item) => item.id === event.target.value);
+                if (scene) applyScene(scene);
+                else setSceneId("custom");
+              }}
+            >
+              <option value="custom">不使用场景</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {scene.short} · {scene.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="fh">
+          {estimate ? (
             <>
               {mix ? "最长一路" : "总时长"} {formatDuration(estimate.duration)} · 粗估体积{" "}
               <b style={{ color: "var(--ds-color-text-2)" }}>{formatBytes(estimate.bytes)}</b>
+              {usable.length ? ` · 已选 ${usable.length} 个文件` : ""}
             </>
           ) : (
             `至少添加 2 个文件后开始${action}`
-          )
-        }
-      />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -692,7 +879,11 @@ function AudioTrimPanel({
   const list = useMediaFiles(["audio", "video"]);
   const { files, busy, notice, pick, remove, clear } = list;
   const [params, setParams] = useState<AudioTrimParams>(() =>
-    loadPanelPrefs("audio:audio-trim", { ...DEFAULT_OUTPUT, startSec: 0, endSec: 30 }),
+    applyFirstScene(
+      "audio:audio-trim",
+      loadPanelPrefs("audio:audio-trim", { ...DEFAULT_OUTPUT, startSec: 0, endSec: 30 }),
+      scenesFor("audio-trim")[0],
+    ),
   );
   const [naming, setNaming] = useState<NamingPrefs>(() =>
     loadPanelPrefs("naming:audio-trim", { template: "", conflict: "suffix" }),
@@ -700,7 +891,38 @@ function AudioTrimPanel({
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs("audio:audio-trim", params), [params]);
   useEffect(() => savePanelPrefs("naming:audio-trim", naming), [naming]);
-  const patch = (next: Partial<AudioTrimParams>) => setParams((prev) => ({ ...prev, ...next }));
+  const patch = (next: Partial<AudioTrimParams>) => {
+    setSceneId("custom");
+    setParams((prev) => ({ ...prev, ...next }));
+  };
+
+  // 场景（稿的「30 秒切片」）：一行 chips，点一下换整套参数。
+  const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes("audio-trim"));
+  const scenes = [...scenesFor("audio-trim"), ...customScenes];
+  const [sceneId, setSceneId] = useState(() => initialSceneId("audio:audio-trim", scenesFor("audio-trim"), params));
+  const activeScene = scenes.find((scene) => scene.id === sceneId) ?? null;
+  const applyScene = (scene: Scene) => {
+    setSceneId(scene.id);
+    setParams((prev) => ({ ...prev, ...(scene.params as Partial<AudioTrimParams>) }));
+    toast(`已套用「${scene.name}」`, "info");
+  };
+  const addScene = () => {
+    const scene: Scene = {
+      id: `c${Date.now()}`,
+      methodIds: ["audio-trim"],
+      short: "自定",
+      name: `自定义 ${customScenes.length + 1}`,
+      why: "按当前参数保存的场景",
+      params: { ...params },
+    };
+    const next = [...customScenes, scene];
+    setCustomScenes(next);
+    saveCustomScenes("audio-trim", next);
+    setSceneId(scene.id);
+    toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  const letterOf = (id: string) =>
+    String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
 
   const usable = files.filter((file) => !file.error);
   const rangeLength = params.endSec - params.startSec;
@@ -715,8 +937,9 @@ function AudioTrimPanel({
       ? { duration: rangeLength * usable.length, bytes: (kbps * 1000 * rangeLength * usable.length) / 8 }
       : null;
 
-  const start = async () => {
-    if (!usable.length) {
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
+    if (!picks.length) {
       toast("请先添加至少一个音频文件", "error");
       return;
     }
@@ -724,9 +947,10 @@ function AudioTrimPanel({
       toast("截取区间无效：起点必须 ≥ 0 且终点大于起点", "error");
       return;
     }
-    if (tooLong) {
+    const tooLongPick = picks.find((file) => (file.durationSec ?? 0) > 0 && params.endSec > (file.durationSec ?? 0) + 0.05);
+    if (tooLongPick) {
       toast(
-        `${tooLong.name} 的时长只有 ${formatDuration(tooLong.durationSec ?? 0)}，终点不能超过源时长`,
+        `${tooLongPick.name} 的时长只有 ${formatDuration(tooLongPick.durationSec ?? 0)}，终点不能超过源时长`,
         "error",
       );
       return;
@@ -738,11 +962,18 @@ function AudioTrimPanel({
     setStarting(true);
     try {
       const jobs = await api.enqueue(
-        usable.map((file) => ({
+        picks.map((file) => ({
           kind: "audio-trim" as const,
           input: file.path,
           outputDir,
-          params: { ...params },
+          params: {
+            ...params,
+            __cfg: {
+              letter: activeScene ? letterOf(activeScene.id) : "A",
+              name: activeScene?.short ?? "手动",
+            },
+            __meta: { w: null, h: null, size: file.sizeBytes ?? 0 },
+          },
           nameTemplate: naming.template.trim() || undefined,
           conflict: naming.conflict,
         })),
@@ -757,39 +988,59 @@ function AudioTrimPanel({
     }
   };
 
+  /** v12 稿的入口是「加入文件」：选完立刻按当前区间入队。 */
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack} title="返回方法列表">
-            ← 方法列表
-          </button>
           <div>
             <h1>音频截取</h1>
+            <p>按时间点截取 · 边界准确 · 一律重新编码</p>
           </div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加文件">
-            <Icon name="plus" size={14} />
-            <span className="btn-label">{busy ? "读取中…" : "添加文件"}</span>
-          </button>
         </div>
-        {files.length ? null : <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />}
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
           </div>
         ) : null}
-
-        <FileTable list={list} onNotify={toast} />
       </div>
 
       <aside className="inspector">
-        <div className="inspector-head">
-          <Icon name="settings" size={15} />
-          <b>截取参数</b>
-          <span className="sub">{usable.length} 个文件</span>
-        </div>
         <div className="inspector-body">
-          <Group title="截取区间" icon="scissors">
+          <Group title="" icon="scissors">
+            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
+            <div className="sec">
+              <div className="sl">
+                场景<span className="sn">{scenes.length}</span>
+                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
+                  ＋
+                </button>
+              </div>
+              {scenes.length ? (
+                <div className="ps-list">
+                  {scenes.map((scene) => (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
+                      title={scene.why}
+                      onClick={() => applyScene(scene)}
+                    >
+                      <span className="pn">{scene.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
+            </div>
+
+            <div className="sl">参数</div>
             <div className="row2">
               <Field label="起点（秒）">
                 <input
@@ -825,38 +1076,71 @@ function AudioTrimPanel({
                   ? `区间超出 ${tooLong.name} 的源时长（${formatDuration(tooLong.durationSec ?? 0)}），入队会被拒绝。`
                   : `将截取 ${formatDuration(rangeLength)}${usable[0]?.durationSec ? `（${usable[0].name} 源时长 ${formatDuration(usable[0].durationSec)}）` : ""}。`}
             </div>
-          </Group>
 
-          <AudioOutputSettings
-            params={params}
-            patch={patch}
-            caps={caps}
-            ffmpegReady={ffmpegReady}
-            sourceHint="「保持原始」的采样率与声道取源文件；截取一律重新编码，边界按时间点准确。"
-          />
-          <OutputNaming naming={naming} onChange={setNaming} />
+            <Group title="其余参数" icon="settings" collapsed count={2}>
+              <AudioOutputSettings
+                params={params}
+                patch={patch}
+                caps={caps}
+                ffmpegReady={ffmpegReady}
+                sourceHint="「保持原始」的采样率与声道取源文件；截取一律重新编码，边界按时间点准确。"
+              />
+              <OutputNaming naming={naming} onChange={setNaming} bare />
+            </Group>
+
+            <CommandFold
+              kind="audio-trim"
+              input={list.files[0]?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={params as unknown as Record<string, unknown>}
+            />
+
+            <div className="ds-drop">
+              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />
+            </div>
+          </Group>
         </div>
       </aside>
 
-      <AudioBottomBar
-        methodId="audio-trim"
-        outputDir={outputDir}
-        onChangeOutputDir={onChangeOutputDir}
-        canStart={usable.length > 0 && rangeOk && !tooLong}
-        starting={starting}
-        label="开始截取"
-        onStart={start}
-        hint={
-          estimate ? (
+      <div className="bottombar">
+        <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
+        <div className="add">
+          <button className="main" onClick={addAndGo} disabled={busy || starting} title="选择要截取的音频">
+            <Icon name="plus" size={13} />
+            {busy || starting ? "读取中…" : "加入文件"}
+          </button>
+          <label className="sw" title="这批文件用哪个配置">
+            <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
+            {activeScene?.short ?? "手动"}
+            <select
+              value={sceneId}
+              onChange={(event) => {
+                const scene = scenes.find((item) => item.id === event.target.value);
+                if (scene) applyScene(scene);
+                else setSceneId("custom");
+              }}
+            >
+              <option value="custom">不使用场景</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {scene.short} · {scene.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="fh">
+          {estimate ? (
             <>
               {usable.length} 个任务 · 合计时长 {formatDuration(estimate.duration)} · 粗估体积{" "}
               <b style={{ color: "var(--ds-color-text-2)" }}>{formatBytes(estimate.bytes)}</b>
             </>
           ) : (
             "添加文件并填写有效区间后开始"
-          )
-        }
-      />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

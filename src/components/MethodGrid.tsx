@@ -53,7 +53,7 @@ export function MethodGrid({
                 >
                   <div className="card-top">
                     <span className="card-ico">
-                      <Icon name={method.icon} size={16} />
+                      <Icon name={method.icon} size={18} />
                     </span>
                     <h3>{method.title}</h3>
                     <span className={`badge ${usable ? "ok" : "todo"}`}>

@@ -180,6 +180,14 @@ export interface JobSpec {
   params: Record<string, unknown>;
 }
 
+/** 批量换配置的回执：改了几行、各跳过几行。 */
+export interface RecfgReport {
+  changed: number;
+  skippedKind: number;
+  skippedRunning: number;
+  skippedMissing: number;
+}
+
 export interface DevicePreset {
   id: string;
   label: string;
@@ -709,8 +717,19 @@ export interface UpdateProgress {
   message: string;
 }
 
+export interface CommandPreviewSpec {
+  kind: string;
+  input?: string;
+  inputs?: string[];
+  outputDir?: string;
+  params: Record<string, unknown>;
+}
+
 export const api = {
   flavorInfo: () => invoke<FlavorInfo>("flavor_info"),
+  /** 中栏「等效命令」：后端用执行期同一组 build_* 生成 argv，返回 null 表示该方法不支持预览。 */
+  previewCommand: (spec: CommandPreviewSpec) =>
+    invoke<string | null>("preview_command", { spec }),
   resolveTools: (customFfmpeg?: string) =>
     invoke<ToolsInfo>("resolve_tools", { customFfmpeg: customFfmpeg ?? null }),
   probeCapabilities: (customFfmpeg: string | undefined, allowGpl: boolean, force: boolean) =>
@@ -729,6 +748,16 @@ export const api = {
   cancelJob: (id: string) => invoke<void>("cancel_job", { id }),
   retryJob: (id: string) => invoke<void>("retry_job", { id }),
   removeFinished: () => invoke<string[]>("remove_finished_jobs"),
+  /** 批量换配置：只改参数与配置标记，不动源文件、不自动重跑。 */
+  recfgJobs: (args: {
+    ids: string[];
+    kind: string;
+    letter: string;
+    name: string;
+    params: Record<string, unknown>;
+  }) => invoke<RecfgReport>("recfg_jobs", args),
+  /** 批量移除：正在跑的行不删，返回实际删掉的 id。 */
+  removeJobs: (ids: string[]) => invoke<string[]>("remove_jobs", { ids }),
   setConcurrency: (value: number) => invoke<number>("set_job_concurrency", { value }),
   setPaused: (paused: boolean) => invoke<boolean>("set_job_paused", { paused }),
   getPaused: () => invoke<boolean>("get_job_paused"),

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
-import { api, type Capabilities, type DevicePreset, type Job, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
+import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
 import {
   AudioBitrateField,
+  CommandFold,
   DropZone,
   Field,
   FileTable,
@@ -16,7 +17,7 @@ import {
   useMediaFiles,
   type NamingPrefs,
 } from "./shared";
-import { loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
+import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { WATERMARK_DEFAULTS, normalizeWatermark, pickFontFile, pickWatermarkImage } from "../lib/watermark";
 import {
   SUBTITLE_DEFAULTS,
@@ -37,6 +38,25 @@ import { Icon } from "../components/Icon";
 import { PresetBar } from "../components/PresetBar";
 import { findMethod } from "../catalog";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
+import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
+
+/** 体积粗估：给任意一套参数算 bytes，场景 chip 的「≈N%」和底栏估算共用。 */
+function estimateBytesFor(p: VideoParams, duration: number, sourceVideoKbps: number, sourceAudioKbps: number) {
+  // 「保持原始」优先用探测到的源视频码率，探测不到时按固定 4000 kbps 估算（与后端一致）。
+  const videoKbps =
+    p.rateMode === "bitrate"
+      ? p.bitrateKbps
+      : p.rateMode === "source"
+        ? (sourceVideoKbps > 0 ? sourceVideoKbps : 4000)
+        : qualityHintKbps(p.resolution, p.quality);
+  const audioKbps =
+    p.audioMode === "none"
+      ? 0
+      : p.audioRateMode === "source"
+        ? (sourceAudioKbps > 0 ? sourceAudioKbps : 128)
+        : p.audioBitrateKbps;
+  return ((videoKbps + audioKbps) * 1000 * duration) / 8;
+}
 
 const DEFAULT_PARAMS: VideoParams = {
   container: "mp4",
@@ -282,6 +302,8 @@ export interface VideoPanelProps {
   caps: Capabilities | null;
   outputDir: string;
   ffmpegReady: boolean;
+  /** 队列里在跑 + 排队的数量：用来切底栏那句「参数改动只影响之后加入的文件」。 */
+  busyCount?: number;
   onChangeOutputDir: (dir: string) => void;
   onEnqueued: (jobs: Job[]) => void;
   toast: (text: string, kind?: "ok" | "error" | "info") => void;
@@ -297,12 +319,17 @@ export function VideoPanel(props: VideoPanelProps) {
   return <VideoWorkbench {...props} />;
 }
 
-function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: VideoPanelProps) {
+function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onChangeOutputDir, onEnqueued, toast, onBack }: VideoPanelProps) {
   const list = useMediaFiles("video");
   const { files, busy, notice, pick, remove, clear } = list;
   // 面板参数持久化：重启后恢复上次选择（按方法隔离，避免不同方法互相污染默认值）。
   const [params, setParams] = useState<VideoParams>(() => {
-    const loaded = loadPanelPrefs(`video:${methodId}`, initialParams(methodId));
+    // 首次进入（本地没有参数）就套第一条场景：稿进入方法即选中一条目标场景。
+    const loaded = applyFirstScene(
+      `video:${methodId}`,
+      loadPanelPrefs(`video:${methodId}`, initialParams(methodId)),
+      scenesFor(methodId)[0],
+    );
     // 兼容已删除的「默认」：视频侧映射到质量档 + CRF 23（旧默认就是 x264 缺省 CRF 23）；
     // 空值按旧版语义落到目标码率。不能静默丢弃旧设置。
     const rawMode = (loaded as { rateMode?: string }).rateMode;
@@ -349,8 +376,11 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
     [methodId, splitText],
   );
 
-  const set = <K extends keyof VideoParams>(key: K, value: VideoParams[K]) =>
+  const set = <K extends keyof VideoParams>(key: K, value: VideoParams[K]) => {
+    // 手改过参数就不再挂着场景的选中态，否则 chip 显示的和实际参数不一致。
+    setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
   const setWatermark = <K extends keyof WatermarkParams>(key: K, value: WatermarkParams[K]) =>
     setParams((prev) => ({ ...prev, watermark: { ...prev.watermark, [key]: value } }));
   const setSubtitle = <K extends keyof SubtitleParams>(key: K, value: SubtitleParams[K]) =>
@@ -369,15 +399,36 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
     loading: boolean;
     error: string | null;
   }>({ url: null, loading: false, error: null });
-  const [devicePresets, setDevicePresets] = useState<DevicePreset[]>([]);
-  const [presetId, setPresetId] = useState("custom");
-  useEffect(() => {
-    api
-      .listDevicePresets()
-      .then(setDevicePresets)
-      .catch(() => setDevicePresets([]));
-  }, []);
-  const activePreset = devicePresets.find((preset) => preset.id === presetId) ?? null;
+  // 场景 = v12 稿的中栏预设（原画 / 微信 / 归档 …），按方法过滤；设备兼容档不再冒充场景。
+  const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes(methodId));
+  useEffect(() => setCustomScenes(loadCustomScenes(methodId)), [methodId]);
+  const scenes = [...scenesFor(methodId), ...customScenes];
+  const [sceneId, setSceneId] = useState(() => initialSceneId(`video:${methodId}`, scenesFor(methodId), params));
+  const activeScene = scenes.find((scene) => scene.id === sceneId) ?? null;
+  /** 场景 chip 点一下就换整套参数（稿上的场景预设就是这个）。 */
+  const applyScene = (scene: Scene) => {
+    setSceneId(scene.id);
+    setParams((prev) => ({ ...prev, ...(scene.params as Partial<VideoParams>) }));
+    toast(`已套用「${scene.name}」`, "info");
+  };
+  /** 稿的「＋」：把当前参数存成一条场景，下次一点就回来。 */
+  const addScene = () => {
+    const scene: Scene = {
+      id: `c${Date.now()}`,
+      methodIds: [methodId],
+      short: "自定",
+      name: `自定义 ${customScenes.length + 1}`,
+      why: "按当前参数保存的场景",
+      params: { ...params },
+    };
+    const next = [...customScenes, scene];
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    setSceneId(scene.id);
+    toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  const letterOf = (id: string) =>
+    String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
   useEffect(() => {
     if (!isCrop || !rectCrop || !firstFile || !ffmpegReady) {
       setFramePreview({ url: null, loading: false, error: null });
@@ -460,25 +511,26 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
     const duration = rawDuration / (params.speed || 1);
     const first = files[0];
     const sourceVideoKbps = Math.round((first?.videoBitrate ?? first?.bitrate ?? 0) / 1000);
-    // 「保持原始」优先用探测到的源视频码率，探测不到时按固定 4000 kbps 估算（与后端一致）。
-    const videoKbps =
-      params.rateMode === "bitrate"
-        ? params.bitrateKbps
-        : params.rateMode === "source"
-          ? (sourceVideoKbps > 0 ? sourceVideoKbps : 4000)
-          : qualityHintKbps(params.resolution, params.quality);
     const sourceAudioKbps = Math.round((first?.audioBitrate ?? 0) / 1000);
-    const audioKbps =
-      params.audioMode === "none"
-        ? 0
-        : params.audioRateMode === "source"
-          ? (sourceAudioKbps > 0 ? sourceAudioKbps : 128)
-          : params.audioBitrateKbps;
-    return { bytes: ((videoKbps + audioKbps) * 1000 * duration) / 8, duration };
+    return { bytes: estimateBytesFor(params, duration, sourceVideoKbps, sourceAudioKbps), duration };
   }, [files, params]);
 
-  const start = async () => {
-    if (!files.length) {
+  // 场景 chip 的「≈N%」：拿这套场景参数算一遍体积，跟源体积比。没文件时不编数字。
+  const srcBytes = files.reduce((sum, f) => sum + (f.sizeBytes ?? 0), 0);
+  const srcDuration = files.reduce((sum, f) => sum + (f.durationSec ?? 0), 0);
+  const srcVideoKbps = Math.round((files[0]?.videoBitrate ?? files[0]?.bitrate ?? 0) / 1000);
+  const srcAudioKbps = Math.round((files[0]?.audioBitrate ?? 0) / 1000);
+  const scenePct = (scene: Scene) => {
+    if (!srcDuration || !srcBytes) return null;
+    const merged = { ...params, ...(scene.params as Partial<VideoParams>) };
+    const bytes = estimateBytesFor(merged, srcDuration / (merged.speed || 1), srcVideoKbps, srcAudioKbps);
+    return Math.round((bytes / srcBytes) * 100);
+  };
+
+  const start = async (extra?: MediaInfo[]) => {
+    // 「加入文件」时新文件刚进 state，闭包里的 files 还是旧的，所以允许把这一批直接传进来。
+    const list = extra && extra.length ? extra : files;
+    if (!list.length) {
       toast("请先添加至少一个视频文件", "error");
       return;
     }
@@ -531,14 +583,23 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
     try {
       // 水印 / 字幕关闭时不携带对应字段，保持与原逻辑完全一致。
       const { watermark, subtitle, ...paramsWithoutExtras } = params;
+      // 任务行只显示「配置字母 + 短名」：配置就是入队时套用的场景，字母按场景顺序 A/B/C/D。
       const jobParams = {
         ...paramsWithoutExtras,
+        __cfg: {
+          letter: activeScene ? letterOf(activeScene.id) : "A",
+          name: activeScene?.short ?? findMethod(methodId)?.title?.slice(0, 2) ?? "手动",
+        },
         ...(watermark.enabled ? { watermark } : {}),
         ...(isSubtitle && subtitle.enabled ? { subtitle } : {}),
       };
+      // 任务行副信息（稿：`1920×1080 · 62.4 MB`）：探测结果随任务带走，列表不用再查。
+      const metaOf = (f: MediaInfo) => ({
+        __meta: { w: f.width ?? null, h: f.height ?? null, size: f.sizeBytes ?? 0 },
+      });
       // 分割：每段一个 JobSpec；一个文件 × 一个时间段 = 一个任务，失败能直接定位。
       const specs = isSplit
-        ? files
+        ? list
             .filter((f) => !f.error)
             .flatMap((f) =>
               (segments ?? []).map((segment, index) => ({
@@ -547,6 +608,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
                 outputDir,
                 params: {
                   ...jobParams,
+                  ...metaOf(f),
                   container: params.container,
                   split: {
                     mode: params.split.mode,
@@ -560,13 +622,13 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
                 conflict: naming.conflict,
               })),
             )
-        : files
+        : list
             .filter((f) => !f.error)
             .map((f) => ({
               kind: "video-mp4" as const,
               input: f.path,
               outputDir,
-              params: jobParams,
+              params: { ...jobParams, ...metaOf(f) },
               nameTemplate: naming.template.trim() || undefined,
               conflict: naming.conflict,
             }));
@@ -585,68 +647,109 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
     }
   };
 
+  /** v12 稿的入口是「加入文件」：选完立刻按当前参数入队，没有单独的「开始转换」。 */
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
+  // 底栏配置按钮：显示当前场景在配置里的字母（未套场景时显示 A）。
+  const cfgLetter = activeScene ? letterOf(activeScene.id) : "A";
+  const sourceBytes = files.reduce((sum, f) => sum + (f.sizeBytes ?? 0), 0);
+  const sizePct = estimate && sourceBytes > 0 ? Math.round((estimate.bytes / sourceBytes) * 100) : null;
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack} title="返回方法列表">
-            ← 方法列表
-          </button>
           <div>
             <h1>{methodId === "video-watermark" ? "添加水印" : methodId === "video-subtitle" ? "添加字幕" : methodId === "video-compress" ? "视频压缩" : methodId === "video-crop" ? "画面裁剪" : methodId === "video-split" ? "视频分割" : "视频转码"}</h1>
+            <p>{findMethod(methodId)?.desc}</p>
           </div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加文件">
-            <Icon name="plus" size={14} />
-            <span className="btn-label">{busy ? "读取中…" : "添加文件"}</span>
-          </button>
         </div>
-        {files.length ? null : <DropZone kind="video" busy={busy} onPick={pick} />}
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        <FileTable list={list} onNotify={toast} />
       </div>
 
       <aside className="inspector">
-        <div className="inspector-head">
-          <Icon name="settings" size={15} />
-          <b>输出参数</b>
-          <span className="sub">{files.length} 个文件</span>
-        </div>
         <div className="inspector-body">
-          <Group title="目标格式" icon="film">
+          <Group title="" icon="film">
             {probeNotice ? <div className={`note ${probeNotice.level === "warn" ? "warn" : ""}`}>{probeNotice.text}</div> : null}
-            <Field label="设备预设" tag="模板">
-              <select
-                className="select"
-                value={presetId}
-                onChange={(event) => {
-                  const id = event.target.value;
-                  setPresetId(id);
-                  const preset = devicePresets.find((item) => item.id === id);
-                  if (!preset) return;
-                  setParams((prev) => ({
-                    ...prev,
-                    container: preset.container as VideoParams["container"],
-                    codec: preset.codec as VideoParams["codec"],
-                    encoder: "auto",
-                    resolution: preset.resolution as VideoParams["resolution"],
-                    fps: preset.fps as VideoParams["fps"],
-                    audioMode: "aac",
-                    audioBitrateKbps: preset.audioBitrateKbps,
-                    audioRateMode: "bitrate",
-                    faststart: true,
-                  }));
-                  toast(`已应用「${preset.label}」模板`, "info");
+
+            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
+            <div className="sec">
+              <div className="sl">
+                场景<span className="sn">{scenes.length}</span>
+                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
+                  ＋
+                </button>
+              </div>
+              {scenes.length ? (
+                <div className="ps-list">
+                  {scenes.map((scene) => (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
+                      title={scene.why}
+                      onClick={() => applyScene(scene)}
+                    >
+                      <span className="pn">{scene.name}</span>
+                      {scenePct(scene) != null ? <span className="pv">≈{scenePct(scene)}%</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ph">
+                {activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
+              </div>
+            </div>
+
+            <div className="sl">参数</div>
+            <Field label="视频编码">
+              <Segmented
+                value={params.codec}
+                onChange={(value) => {
+                  set("codec", value);
+                  set("encoder", "auto");
                 }}
-              >
-                <option value="custom">不使用模板（手动设置）</option>
-                {devicePresets.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
+                options={codecOptions}
+              />
             </Field>
 
+          </Group>
+
+          <Group title="" icon="compress">
+            <Field label="码控方式">
+              <Segmented
+                value={params.rateMode}
+                onChange={(value) => set("rateMode", value)}
+                options={[
+                  { value: "quality", label: "质量档位" },
+                  { value: "bitrate", label: "自定义码率" },
+                  { value: "source", label: "保持原始" },
+                ]}
+              />
+            </Field>
+            {params.rateMode === "quality" ? (
+              <QualityTierField crf={params.quality} onChange={(crf) => set("quality", crf)} />
+            ) : null}
+            {params.rateMode === "bitrate" ? (
+              <VideoBitrateField kbps={params.bitrateKbps} onChange={(kbps) => set("bitrateKbps", kbps)} />
+            ) : null}
+            <Field label="分辨率">
+              <select className="select" value={params.resolution} onChange={(e) => set("resolution", e.target.value as VideoParams["resolution"])}>
+                <option value="source">保持原始</option>
+                <option value="2160">2160p</option>
+                <option value="1440">1440p</option>
+                <option value="1080">1080p</option>
+                <option value="720">720p</option>
+                <option value="480">480p</option>
+              </select>
+            </Field>
+          </Group>
+
+          <Group title="其余参数" icon="settings" count={8} collapsed open={!!isCrop}>
             <Field label="容器" tag={`输出 .${containerSpec.ext}`}>
               <Segmented
                 value={params.container}
@@ -670,20 +773,15 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
                 })}
               />
             </Field>
-            <Field label="视频编码">
-              <Segmented
-                value={params.codec}
-                onChange={(value) => {
-                  set("codec", value);
-                  set("encoder", "auto");
-                }}
-                options={codecOptions}
-              />
+            <Field label="帧率">
+              <select className="select" value={params.fps} onChange={(e) => set("fps", e.target.value as VideoParams["fps"])}>
+                <option value="source">保持原始</option>
+                <option value="30">30 fps</option>
+                <option value="60">60 fps</option>
+              </select>
             </Field>
+            <div className="sl">编码器</div>
 
-          </Group>
-
-          <Group title="编码器" icon="chip" collapsed>
             <Field label="选择方式" tag="硬编优先">
               <Segmented<string>
                 value={params.encoder === "auto" || params.encoder === "software" ? params.encoder : "manual"}
@@ -727,48 +825,27 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
                 ) : null
               ) : null}
             </div>
-          </Group>
+            <div className="sl">播放</div>
 
-          <Group title="画质与尺寸" icon="compress">
-            <Field label="码控方式">
-              <Segmented
-                value={params.rateMode}
-                onChange={(value) => set("rateMode", value)}
-                options={[
-                  { value: "quality", label: "质量档位" },
-                  { value: "bitrate", label: "自定义码率" },
-                  { value: "source", label: "保持原始" },
-                ]}
-              />
-            </Field>
-            {params.rateMode === "quality" ? (
-              <QualityTierField crf={params.quality} onChange={(crf) => set("quality", crf)} />
-            ) : null}
-            {params.rateMode === "bitrate" ? (
-              <VideoBitrateField kbps={params.bitrateKbps} onChange={(kbps) => set("bitrateKbps", kbps)} />
-            ) : null}
-            <div className="row2">
-              <Field label="分辨率">
-                <select className="select" value={params.resolution} onChange={(e) => set("resolution", e.target.value as VideoParams["resolution"])}>
-                  <option value="source">保持原始</option>
-                  <option value="2160">2160p</option>
-                  <option value="1440">1440p</option>
-                  <option value="1080">1080p</option>
-                  <option value="720">720p</option>
-                  <option value="480">480p</option>
-                </select>
-              </Field>
-              <Field label="帧率">
-                <select className="select" value={params.fps} onChange={(e) => set("fps", e.target.value as VideoParams["fps"])}>
-                  <option value="source">保持原始</option>
-                  <option value="30">30 fps</option>
-                  <option value="60">60 fps</option>
-                </select>
-              </Field>
-            </div>
-          </Group>
+            <SwitchRow
+              label="硬件解码"
+              hint={
+                caps?.decodeAccels.some((d) => d.available)
+                  ? `将使用 ${caps.decodeAccels.find((d) => d.available)?.label}（已用真实样本验证）`
+                  : "本机未验证到可用的硬件解码方法，将使用软件解码"
+              }
+              on={params.hwDecode}
+              onChange={(value) => set("hwDecode", value)}
+              disabled={!caps?.decodeAccels.some((d) => d.available)}
+            />
+            <SwitchRow label="faststart" hint="把 moov 前置，便于网页边下边播" on={params.faststart} onChange={(value) => set("faststart", value)} />
+            <div className="sl">输出命名</div>
+            <OutputNaming naming={naming} onChange={setNaming} bare />
 
-          <Group title="画面调整" icon="crop" collapsed={!isCrop}>
+            {/* v12 稿把非常用参数全部收在同一个「其余参数（n）」里，没有第二层折叠；
+                这里的画面调整 / 变速 / 音频 / 音量是小节标题，不是新的折叠。 */}
+            <div className="sl">画面调整</div>
+
             <Field label="旋转" tag="顺时针">
               <Segmented
                 value={params.rotation}
@@ -838,7 +915,142 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
               </Field>
             )}
 
+            <div className="sl">变速</div>
+
+            <Field label="倍速" tag={speedLabel(params.speed)}>
+              <Segmented
+                value={String(params.speed)}
+                onChange={(value) => set("speed", Number(value))}
+                options={SPEED_PRESETS.map((value) => ({
+                  value: String(value),
+                  label: speedLabel(value),
+                }))}
+              />
+            </Field>
+            <Field label="自定义倍速" tag="0.25–4.0">
+              <input
+                className="input"
+                type="number"
+                min={SPEED_MIN}
+                max={SPEED_MAX}
+                step={SPEED_STEP}
+                value={params.speed}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  // 越界时不写入，保留上一次合法值。
+                  if (next === 0 || (next >= SPEED_MIN && next <= SPEED_MAX)) set("speed", next);
+                }}
+              />
+            </Field>
+            <SwitchRow
+              label="保持音高"
+              hint={
+                params.keepPitch
+                  ? "用 atempo 链变速，音高不变（单次 0.5–2.0，超出自动链式串接）"
+                  : "关闭后音高随速度变化：会先把音频重采样到 48 kHz，输出采样率固定 48 kHz"
+              }
+              on={params.keepPitch}
+              onChange={(value) => set("keepPitch", value)}
+            />
+
+            <div className="sl">音频</div>
+
+            <Field label="音轨">
+              <Segmented
+                value={params.audioMode}
+                onChange={(value) => set("audioMode", value)}
+                options={[
+                  { value: "aac", label: "按容器转码" },
+                  {
+                    value: "copy",
+                    label: "原样复制",
+                    disabled: params.container === "webm" || params.speed !== 1 || params.volume.enabled,
+                    title:
+                      params.speed !== 1
+                        ? "变速会改变音轨时长，不能原样复制"
+                        : params.volume.enabled
+                          ? "音量增益需要对音轨做滤镜，原样复制无法应用滤镜"
+                          : params.container === "webm"
+                            ? "WebM 只能封装 Opus / Vorbis，源音轨通常不兼容"
+                            : undefined,
+                  },
+                  { value: "none", label: "移除" },
+                ]}
+              />
+            </Field>
+            {params.audioMode === "aac" ? (
+              <AudioBitrateField
+                mode={params.audioRateMode ?? "bitrate"}
+                kbps={params.audioBitrateKbps}
+                onChange={(mode, kbps) => {
+                  // 同一控件既改模式也改数值，必须一起写入，避免模式与数值脱节。
+                  setParams((prev) => ({
+                    ...prev,
+                    audioRateMode: mode === "" ? "bitrate" : mode,
+                    audioBitrateKbps: kbps,
+                  }));
+                }}
+              />
+            ) : null}
+            <div className="sl">音量</div>
+
+            <SwitchRow
+              label="启用音量增益"
+              hint="音量＝相对增益：整条音轨统一放大/衰减固定 dB，不改变动态范围；响度归一化（音频卡）＝把整体拉到 -16 LUFS，两者互斥"
+              on={params.volume.enabled}
+              onChange={(value) =>
+                setParams((prev) => ({
+                  ...prev,
+                  audioMode: value && prev.audioMode === "copy" ? "aac" : prev.audioMode,
+                  volume: { ...prev.volume, enabled: value },
+                }))
+              }
+            />
+            {params.volume.enabled ? (
+              <Field label={`增益 ${params.volume.gainDb > 0 ? "+" : ""}${params.volume.gainDb} dB`} tag="-20–20">
+                <input
+                  className="slider"
+                  type="range"
+                  min={-20}
+                  max={20}
+                  step={0.5}
+                  value={params.volume.gainDb}
+                  disabled={params.volume.mute}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (next >= -20 && next <= 20) {
+                      setParams((prev) => ({ ...prev, volume: { ...prev.volume, gainDb: next } }));
+                    }
+                  }}
+                />
+                <input
+                  className="input"
+                  type="number"
+                  min={-20}
+                  max={20}
+                  step={0.5}
+                  value={params.volume.gainDb}
+                  disabled={params.volume.mute}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (next >= -20 && next <= 20) {
+                      setParams((prev) => ({ ...prev, volume: { ...prev.volume, gainDb: next } }));
+                    }
+                  }}
+                />
+              </Field>
+            ) : null}
+            <SwitchRow
+              label="静音（移除音轨）"
+              hint="静音时忽略增益，直接以 -an 丢弃音轨"
+              on={params.volume.mute}
+              onChange={(value) =>
+                setParams((prev) => ({ ...prev, volume: { ...prev.volume, mute: value } }))
+              }
+            />
+
           </Group>
+
 
           {isWatermark ? (
             <Group title="水印" icon="watermark">
@@ -1278,142 +1490,11 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
             </Group>
           ) : null}
 
-          <Group title="变速" icon="gauge" collapsed>
-            <Field label="倍速" tag={speedLabel(params.speed)}>
-              <Segmented
-                value={String(params.speed)}
-                onChange={(value) => set("speed", Number(value))}
-                options={SPEED_PRESETS.map((value) => ({
-                  value: String(value),
-                  label: speedLabel(value),
-                }))}
-              />
-            </Field>
-            <Field label="自定义倍速" tag="0.25–4.0">
-              <input
-                className="input"
-                type="number"
-                min={SPEED_MIN}
-                max={SPEED_MAX}
-                step={SPEED_STEP}
-                value={params.speed}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  // 越界时不写入，保留上一次合法值。
-                  if (next === 0 || (next >= SPEED_MIN && next <= SPEED_MAX)) set("speed", next);
-                }}
-              />
-            </Field>
-            <SwitchRow
-              label="保持音高"
-              hint={
-                params.keepPitch
-                  ? "用 atempo 链变速，音高不变（单次 0.5–2.0，超出自动链式串接）"
-                  : "关闭后音高随速度变化：会先把音频重采样到 48 kHz，输出采样率固定 48 kHz"
-              }
-              on={params.keepPitch}
-              onChange={(value) => set("keepPitch", value)}
-            />
 
-          </Group>
 
-          <Group title="音频" icon="wave" collapsed>
-            <Field label="音轨">
-              <Segmented
-                value={params.audioMode}
-                onChange={(value) => set("audioMode", value)}
-                options={[
-                  { value: "aac", label: "按容器转码" },
-                  {
-                    value: "copy",
-                    label: "原样复制",
-                    disabled: params.container === "webm" || params.speed !== 1 || params.volume.enabled,
-                    title:
-                      params.speed !== 1
-                        ? "变速会改变音轨时长，不能原样复制"
-                        : params.volume.enabled
-                          ? "音量增益需要对音轨做滤镜，原样复制无法应用滤镜"
-                          : params.container === "webm"
-                            ? "WebM 只能封装 Opus / Vorbis，源音轨通常不兼容"
-                            : undefined,
-                  },
-                  { value: "none", label: "移除" },
-                ]}
-              />
-            </Field>
-            {params.audioMode === "aac" ? (
-              <AudioBitrateField
-                mode={params.audioRateMode ?? "bitrate"}
-                kbps={params.audioBitrateKbps}
-                onChange={(mode, kbps) => {
-                  // 同一控件既改模式也改数值，必须一起写入，避免模式与数值脱节。
-                  setParams((prev) => ({
-                    ...prev,
-                    audioRateMode: mode === "" ? "bitrate" : mode,
-                    audioBitrateKbps: kbps,
-                  }));
-                }}
-              />
-            ) : null}
-          </Group>
 
-          <Group title="音量" icon="wave" collapsed>
-            <SwitchRow
-              label="启用音量增益"
-              hint="音量＝相对增益：整条音轨统一放大/衰减固定 dB，不改变动态范围；响度归一化（音频卡）＝把整体拉到 -16 LUFS，两者互斥"
-              on={params.volume.enabled}
-              onChange={(value) =>
-                setParams((prev) => ({
-                  ...prev,
-                  audioMode: value && prev.audioMode === "copy" ? "aac" : prev.audioMode,
-                  volume: { ...prev.volume, enabled: value },
-                }))
-              }
-            />
-            {params.volume.enabled ? (
-              <Field label={`增益 ${params.volume.gainDb > 0 ? "+" : ""}${params.volume.gainDb} dB`} tag="-20–20">
-                <input
-                  className="slider"
-                  type="range"
-                  min={-20}
-                  max={20}
-                  step={0.5}
-                  value={params.volume.gainDb}
-                  disabled={params.volume.mute}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (next >= -20 && next <= 20) {
-                      setParams((prev) => ({ ...prev, volume: { ...prev.volume, gainDb: next } }));
-                    }
-                  }}
-                />
-                <input
-                  className="input"
-                  type="number"
-                  min={-20}
-                  max={20}
-                  step={0.5}
-                  value={params.volume.gainDb}
-                  disabled={params.volume.mute}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (next >= -20 && next <= 20) {
-                      setParams((prev) => ({ ...prev, volume: { ...prev.volume, gainDb: next } }));
-                    }
-                  }}
-                />
-              </Field>
-            ) : null}
-            <SwitchRow
-              label="静音（移除音轨）"
-              hint="静音时忽略增益，直接以 -an 丢弃音轨"
-              on={params.volume.mute}
-              onChange={(value) =>
-                setParams((prev) => ({ ...prev, volume: { ...prev.volume, mute: value } }))
-              }
-            />
 
-          </Group>
+
 
           {isSplit ? (
             <Group
@@ -1454,55 +1535,92 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, onChangeOutput
             </Group>
           ) : null}
 
-          <Group title="高级" icon="gpu" collapsed>
-            <SwitchRow
-              label="硬件解码"
-              hint={
-                caps?.decodeAccels.some((d) => d.available)
-                  ? `将使用 ${caps.decodeAccels.find((d) => d.available)?.label}（已用真实样本验证）`
-                  : "本机未验证到可用的硬件解码方法，将使用软件解码"
-              }
-              on={params.hwDecode}
-              onChange={(value) => set("hwDecode", value)}
-              disabled={!caps?.decodeAccels.some((d) => d.available)}
-            />
-            <SwitchRow label="faststart" hint="把 moov 前置，便于网页边下边播" on={params.faststart} onChange={(value) => set("faststart", value)} />
-          </Group>
 
-          <OutputNaming naming={naming} onChange={setNaming} />
+
+          {isSplit ? (
+            <CommandFold
+              kind="video-split"
+              input={firstFile?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={{
+                ...params,
+                split: {
+                  ...params.split,
+                  mode: params.split.mode,
+                  container: params.container,
+                  startSec: parseSegments(splitText)?.[0]?.startSec ?? 0,
+                  endSec: parseSegments(splitText)?.[0]?.endSec ?? 0,
+                },
+              }}
+            />
+          ) : (
+            <CommandFold
+              kind="video-mp4"
+              input={firstFile?.path}
+              inputs={list.files.map((f) => f.path)}
+              outputDir={outputDir}
+              params={params as unknown as Record<string, unknown>}
+            />
+          )}
+
+          <div className="ds-drop">{<DropZone kind="video" busy={busy} onPick={pick} />}</div>
         </div>
       </aside>
 
       <div className="bottombar">
-        <PresetBar methodId={methodId} title={findMethod(methodId)?.title ?? methodId} />
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>
-          {estimate ? (
+        {/* v12 稿的 .add：一个胶囊里左「加入文件」右「配置切换」，中间一条分隔线 */}
+        <div className="add">
+          <button
+            className="main"
+            onClick={addAndGo}
+            disabled={starting || busy || subtitleBlocked}
+            title={
+              subtitleSoftContainerBad
+                ? `容器 ${containerSpec.label} 不承载内嵌字幕轨，请改 MP4/MKV/MOV 或改用烧录`
+                : subtitleSpeedConflict
+                  ? "变速时不能烧录字幕"
+                  : subtitleBurnBlocked
+                    ? "当前 FFmpeg 未包含 libass，无法烧录字幕"
+                    : "选择文件后按当前参数立刻入队"
+            }
+          >
+            <Icon name="plus" size={13} />
+            {starting ? "正在入队…" : "加入文件"}
+          </button>
+          <label className="sw" title="这批文件用哪个配置">
+            <i className="cd">{cfgLetter}</i>
+            {activeScene?.short ?? "手动"}
+            <select
+              value={sceneId}
+              onChange={(event) => {
+                const scene = scenes.find((item) => item.id === event.target.value);
+                if (scene) applyScene(scene);
+                else setSceneId("custom");
+              }}
+            >
+              <option value="custom">不使用场景</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {scene.short} · {scene.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="fh">
+          {busyCount ? (
+            <>队列有 {busyCount} 个在跑，参数改动只影响之后加入的文件</>
+          ) : estimate ? (
             <>
-              粗估体积 <b style={{ color: "var(--ds-color-text-2)" }}>{formatBytes(estimate.bytes)}</b> · 时长{" "}
+              每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {formatBytes(estimate.bytes)} · 时长{" "}
               {formatDuration(estimate.duration)}
             </>
           ) : (
-            "添加文件后显示粗估体积"
+            "拖文件进来，或点「加入文件」，按当前参数生效"
           )}
         </div>
-        <button
-          className="btn primary"
-          onClick={start}
-          disabled={starting || !files.length || subtitleBlocked}
-          title={
-            subtitleSoftContainerBad
-              ? `容器 ${containerSpec.label} 不承载内嵌字幕轨，请改 MP4/MKV/MOV 或改用烧录`
-              : subtitleSpeedConflict
-                ? "变速时不能烧录字幕"
-                : subtitleBurnBlocked
-                  ? "当前 FFmpeg 未包含 libass，无法烧录字幕"
-                  : undefined
-          }
-        >
-          <Icon name="play" size={14} />
-          {starting ? "正在入队…" : isSplit ? "开始分割" : "开始转换"}
-        </button>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { createSettingsStore } from "@transmutio/settings";
 import { createI18n, mergeCatalogs, baseCatalogs, type MessageCatalogs } from "@transmutio/i18n";
-import type { Brightness, PaletteId, ThemeMode } from "@transmutio/design-tokens";
-import { applyTheme, isPaletteId, paletteColors, resolveMode } from "@transmutio/design-tokens";
+import type { Brightness, PaletteId, SkinId, ThemeMode } from "@transmutio/design-tokens";
+import { applyTheme, higColors, isPaletteId, isSkinId, paletteColors, resolveMode } from "@transmutio/design-tokens";
 import { invoke } from "@tauri-apps/api/core";
 import { createNamespacedStorage } from "./storage";
 
@@ -10,6 +10,8 @@ export interface Settings {
   brightness: Brightness;
   /** 配色方案：一套完整色板，和明暗可任意组合。 */
   palette: PaletteId;
+  /** 皮肤：决定数值出自哪套规范。brand = 项目自有配色；hig = Apple HIG 官方 kit。 */
+  skin: SkinId;
   concurrency: number;
   outputDir: string;
   ffmpegPath: string;
@@ -101,6 +103,7 @@ export const settingsStore = createSettingsStore<Settings>({
   defaults: {
     brightness: "dark",
     palette: "graphite",
+    skin: "hig",
     concurrency: 4,
     outputDir: "",
     ffmpegPath: "",
@@ -130,6 +133,8 @@ export const settingsStore = createSettingsStore<Settings>({
             ? "light"
             : "dark",
       palette: isPaletteId(value.palette) ? value.palette : "graphite",
+      // 旧版本没有 skin 字段：默认落到 hig，保证升级后直接看到官方规范界面。
+      skin: isSkinId(value.skin) ? value.skin : "hig",
     };
   },
 });
@@ -140,12 +145,13 @@ export function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-export function syncTheme(brightness: Brightness, palette: PaletteId): ThemeMode {
+export function syncTheme(brightness: Brightness, palette: PaletteId, skin: SkinId = "brand"): ThemeMode {
   const mode = resolveMode(brightness, systemPrefersDark());
-  applyTheme(palette, mode);
+  applyTheme(palette, mode, undefined, skin);
   // 只有 Tauri 内需要同步原生标题栏；浏览器预览与无头测试没有 __TAURI_INTERNALS__。
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return mode;
-  const { bg, bg2 } = paletteColors(palette, mode);
+  // 标题栏跟随皮肤取色：HIG 下窗口底与顶栏同色，避免出现渐变接缝。
+  const { bg, bg2 } = skin === "hig" ? higColors[mode] : paletteColors(palette, mode);
   // bg = 页面底色；bg2 = 顶栏渐变起点，用作标题栏颜色，避免内容区与标题栏出现色差线。
   void invoke("set_window_chrome", { theme: mode, bg, caption: bg2 }).catch(() => {
     /* 平台不支持标题栏配色时静默回退到 light/dark 标题栏，不影响使用 */

@@ -37,7 +37,7 @@ export interface MediaFilesController {
   duplicatePaths: string[];
   duplicateToken: number;
   addPaths: (paths: string[], at?: number) => Promise<void>;
-  pick: () => Promise<void>;
+  pick: () => Promise<MediaInfo[]>;
   remove: (path: string) => void;
   removeMany: (paths: string[]) => void;
   clear: () => void;
@@ -160,9 +160,11 @@ export function useMediaFiles(kind: FileKind | FileKind[]): MediaFilesController
   const pick = useCallback(async () => {
     const filters = kinds.flatMap((k) => FILTERS[k]);
     const picked = await open({ multiple: true, directory: false, filters });
-    if (!picked) return;
+    if (!picked) return [];
     const paths = Array.isArray(picked) ? picked : [picked];
     await addPaths(paths);
+    // 返回这次真正进列表的文件（跳过 / 重复的不算），供「加入文件」立刻入队。
+    return filesRef.current.filter((f) => paths.includes(f.path));
   }, [addPaths, kinds.join(",")]);
 
   const remove = useCallback(
@@ -342,16 +344,14 @@ export function DropZone({
   busy: boolean;
   onPick: () => void;
 }) {
+  // 稿（v12 1075–1079 / CSS 122–127）：图块 + 「拖文件到这里」+ 一行小字，竖直居中，flex 撑满剩余高度。
   return (
-    <div className="dropzone">
-      <Icon name="plus" size={16} />
-      <span>
-        拖入{kindLabel(kind)}文件，或
-        <button className="btn small ghost" style={{ marginLeft: 6 }} onClick={onPick} disabled={busy}>
-          {busy ? "读取中…" : "选择文件"}
-        </button>
-      </span>
-      <span style={{ marginLeft: "auto", fontSize: "var(--ds-type-role-caption)", color: "var(--ds-color-text-muted)" }}>支持批量 · 不覆盖已有文件</span>
+    <div className="dz" role="button" tabIndex={0} onClick={busy ? undefined : onPick}>
+      <div className="dz-ico">
+        <Icon name="plus" size={18} />
+      </div>
+      <b>{busy ? "读取中…" : `拖${kindLabel(kind)}到这里`}</b>
+      <em>或点下方「加入文件」，按当前参数生效</em>
     </div>
   );
 }
@@ -372,28 +372,25 @@ export function OutputDirBar({
   onChange: (dir: string) => void;
 }) {
   const isSource = !outputDir || outputDir === "@source";
+  const pickDir = async () => {
+    const picked = await open({ directory: true, multiple: false });
+    if (typeof picked === "string") onChange(picked);
+  };
+  // v12 稿的 .ofield：整条「输出 · 位置 ▾」，点 ▾ 才展开改位置，不占两行按钮。
   return (
-    <div className="outdir">
-      <Icon name="folder" size={14} />
-      <span className="outdir-label">输出到</span>
-      <code title={isSource ? "与源文件相同目录" : outputDir}>
-        {isSource ? "与源文件相同目录" : outputDir}
-      </code>
-      <button
-        className="btn small ghost"
-        onClick={async () => {
-          const picked = await open({ directory: true, multiple: false });
-          if (typeof picked === "string") onChange(picked);
-        }}
-      >
-        更改
-      </button>
-      {isSource ? null : (
-        <button className="btn small ghost" onClick={() => onChange("@source")}>
-          使用源文件夹
+    <details className="ofield">
+      <summary title={isSource ? "输出到源文件夹" : outputDir}>
+        <span className="k">输出</span>
+        <span className="v">{isSource ? "源文件夹" : outputDir}</span>
+        <span className="faint">▾</span>
+      </summary>
+      <div className="ofield-menu">
+        <button className={isSource ? "on" : undefined} onClick={() => onChange("@source")}>
+          源文件夹
         </button>
-      )}
-    </div>
+        <button onClick={pickDir}>选择文件夹…</button>
+      </div>
+    </details>
   );
 }
 
@@ -407,35 +404,116 @@ export function Group({
   children,
   collapsed,
   hint,
+  count,
+  open,
 }: {
   title: string;
   icon: string;
   children: ReactNode;
   collapsed?: boolean;
   hint?: string;
+  /** 折叠头尾部的项目数，按 v12 稿写成 `(n)`。 */
+  count?: number;
+  /** 首次渲染即展开（该组已有非默认参数时用）。 */
+  open?: boolean;
 }) {
   const head = (
     <span className="group-head" title={hint}>
       <Icon name={icon} size={14} />
       {title}
+      {count != null ? <em className="gcount">({count})</em> : null}
     </span>
   );
   if (collapsed) {
+    // v12 稿的「其余参数」只有左侧 8px 折叠箭头（.car，展开转 90°），没有图标也没有右侧箭头
+    const foldHead = (
+      <span className="group-head" title={hint}>
+        {title}
+        {count != null ? <em className="gcount">({count})</em> : null}
+      </span>
+    );
     return (
-      <details className="group fold">
+      <details className="group fold" open={open || undefined}>
         <summary>
-          {head}
-          <Icon name="chevron-right" size={13} className="chev" />
+          <Icon name="chevron-right" size={8} className="car" />
+          {foldHead}
         </summary>
         <div className="group-body">{children}</div>
       </details>
     );
   }
+  // title 为空：不画分组标题，参数直接平铺（v12 稿的中栏就是一条连续参数区）。
   return (
-    <section className="group">
-      <header>{head}</header>
+    <section className={`group ${title ? "" : "bare"}`}>
+      {title ? <header>{head}</header> : null}
       <div className="group-body">{children}</div>
     </section>
+  );
+}
+
+/**
+ * v12 稿（1069–1074）的「等效命令」折叠：与「其余参数」同一种折叠头，
+ * 展开后是一块等宽命令。命令由后端用执行期同一组 build_* 生成，
+ * 前端不做任何参数拼接；该方法没有可预览的命令时整块不出现。
+ */
+export function CommandFold({
+  kind,
+  input,
+  inputs,
+  outputDir,
+  params,
+  open,
+}: {
+  kind: string;
+  input?: string;
+  inputs?: string[];
+  outputDir?: string;
+  params: Record<string, unknown>;
+  /** 首次渲染即展开。 */
+  open?: boolean;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const signature = JSON.stringify({ kind, input, inputs, outputDir, params });
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .previewCommand({ kind, input, inputs, outputDir, params })
+        .then((next) => {
+          if (cancelled) return;
+          setText(next);
+          setFailed(null);
+          setReady(true);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setText(null);
+          setFailed(String(err));
+          setReady(true);
+        });
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // signature 已包含全部入参，避免每次渲染都重新请求。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+
+  if (!ready || (!text && !failed)) return null;
+  return (
+    <details className="group fold cmdfold" open={open || undefined}>
+      <summary>
+        <Icon name="chevron-right" size={8} className="car" />
+        <span className="group-head">等效命令</span>
+      </summary>
+      <div className="group-body">
+        <pre className="cmd">{text ?? failed}</pre>
+      </div>
+    </details>
   );
 }
 
@@ -479,8 +557,9 @@ export function Segmented<T extends string>({
 }
 
 /**
- * 恒定质量档位控件：默认只显示「档位名 + 一句人话说明」，
- * CRF 数字收进「高级」展开区。内部仍以 CRF 数值保存与传递。
+ * 恒定质量档位控件：档位名给人看，CRF 数值给人微调。
+ * v12 稿的中栏只允许「参数 + 其余参数 / 效果」两层，所以 CRF 不再单独藏一层折叠，
+ * 直接跟档位排在同一行（右侧窄数字框）。
  */
 export function QualityTierField({
   crf,
@@ -493,13 +572,15 @@ export function QualityTierField({
 }) {
   const tier = tierForCrf(crf);
   return (
-    <>
-      <Field
-        label={label}
-        hint={`${tier.hint} 当前档位「${tier.name}」对应 CRF ${tier.min}–${tier.max}；数值越小越清晰、体积越大。`}
-      >
+    <Field
+      label={label}
+      tag={`CRF ${crf}`}
+      hint={`${tier.hint} 当前档位「${tier.name}」对应 CRF ${tier.min}–${tier.max}；数值越小越清晰、体积越大。`}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <select
           className="select"
+          style={{ flex: 1, minWidth: 0 }}
           value={tier.id}
           onChange={(event) => {
             const next = CRF_TIERS.find((item) => item.id === event.target.value);
@@ -512,29 +593,23 @@ export function QualityTierField({
             </option>
           ))}
         </select>
-      </Field>
-      <details className="advanced">
-        <summary>高级：手动微调 CRF</summary>
-        <div className="advanced-body">
-          <input
-            className="input"
-            type="number"
-            min={CRF_MIN}
-            max={CRF_MAX}
-            value={crf}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              if (Number.isFinite(next) && next > 0) {
-                onChange(Math.min(CRF_MAX, Math.max(CRF_MIN, Math.round(next))));
-              }
-            }}
-          />
-          <span className="note">
-            当前档位「{tier.name}」对应 CRF {tier.min}–{tier.max}；数值越小越清晰、体积越大。
-          </span>
-        </div>
-      </details>
-    </>
+        <input
+          className="input"
+          style={{ width: 60 }}
+          type="number"
+          min={CRF_MIN}
+          max={CRF_MAX}
+          aria-label="手动 CRF"
+          value={crf}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            if (Number.isFinite(next) && next > 0) {
+              onChange(Math.min(CRF_MAX, Math.max(CRF_MIN, Math.round(next))));
+            }
+          }}
+        />
+      </div>
+    </Field>
   );
 }
 
@@ -659,12 +734,15 @@ export interface NamingPrefs {
 export function OutputNaming({
   naming,
   onChange,
+  bare,
 }: {
   naming: NamingPrefs;
   onChange: (next: NamingPrefs) => void;
+  /** 嵌在别的分组里时用：不画自己的分组标题。 */
+  bare?: boolean;
 }) {
   return (
-    <Group title="输出命名" icon="folder">
+    <Group title={bare ? "" : "输出命名"} icon="folder">
       <Field label="命名模板" tag="{name} {date} {index} {ext}">
         <input
           className="input"

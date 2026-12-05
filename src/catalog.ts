@@ -43,7 +43,7 @@ export const sections: SectionDef[] = [
     icon: "video",
     hint: "转封装、压缩、编辑",
     methods: [
-      m("video", "video-mp4", "视频转码", "MP4 / MKV / WebM / MOV / TS / AVI，编码器按容器联动", "film", true, "video"),
+      m("video", "video-mp4", "视频转码", "MP4 / MKV / WebM / MOV / TS · 编码器联动", "video", true, "video"),
       m("video", "video-compress", "视频压缩", "目标码率或恒定质量压缩，默认 4 Mbps", "compress", true, "video"),
       m("video", "video-crop", "画面裁剪", "16:9 / 1:1 / 9:16 居中裁剪，可配合旋转", "crop", true, "video"),
       m("video", "video-merge", "视频合并", "多文件按顺序拼接；同参直接复制流", "merge", true, "video"),
@@ -52,8 +52,8 @@ export const sections: SectionDef[] = [
       m("video", "video-mux", "音视频混流", "替换 / 追加音轨，视频流原样复制", "mux", true, "video"),
       m("video", "video-gif", "转 GIF", "区间截取 + 调色板优化", "gif", true, "video"),
       m("video", "video-split", "视频分割", "按时间点切分，流复制或重编码", "split", true, "video"),
-      m("video", "image-seq-video", "图片序列转视频", "帧率 / 尺寸统一 / 编码器（编号按文件名自动推导）", "film", true, "sequence"),
-      m("video", "video-frames", "视频转图片序列", "按 fps 抽帧，PNG / JPG", "camera", true, "frames"),
+      m("video", "image-seq-video", "图片序列转视频", "帧率 / 尺寸统一 / 编码器（编号按文件名自动推导）", "sequence", true, "sequence"),
+      m("video", "video-frames", "视频转图片序列", "按 fps 抽帧，PNG / JPG", "frames", true, "frames"),
     ],
   },
   {

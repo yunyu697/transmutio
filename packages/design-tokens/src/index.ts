@@ -8,6 +8,11 @@ export type ThemeMode = "dark" | "light";
 /** 明暗偏好：「跟随系统」在运行时解析成 ThemeMode，只决定亮度基调。 */
 export type Brightness = ThemeMode | "system";
 export type PaletteId = "graphite" | "ocean" | "amber" | "forest";
+/**
+ * 皮肤：与「明暗」「配色」正交的第三条轴，决定数值出自哪套官方规范。
+ * brand = 项目自有配色（四色板）；hig = Apple HIG，数值取自官方 macOS UI Kit。
+ */
+export type SkinId = "brand" | "hig";
 
 export interface ColorTokens {
   bg: string;
@@ -253,7 +258,58 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
   },
 };
 
+/**
+ * HIG 皮肤色值。逐项来源见 design-system/tools/hig-metrics/hig-spec.json，
+ * 括号内标注取值出处，未标注 = custom（kit 未覆盖，按 §8 记为偏离）。
+ * kit：Apple macOS 27 Design Resources（hig-macos，2026-03 版）。
+ */
+export const higColors: Record<ThemeMode, ColorTokens> = {
+  light: {
+    bg: "#F6F6F6", // custom：kit 只给窗口底 #FFFFFF，内容区底色无出处
+    bg2: "#F6F6F6", // custom：顶栏与内容区同色，HIG 标题栏不使用渐变
+    surf: "#FFFFFF", // kit Window Backgrounds/Light
+    surf2: "#F6F6F6", // custom：侧栏底
+    surf3: "#DCDCDC", // custom：控件填充（近似 Fills/Light/2，kit 为 0.08 白/黑叠加）
+    line: "rgba(0,0,0,0.10)", // kit Fills/Light/1 Primary
+    lineStrong: "rgba(60,60,67,0.29)", // kit Separators/Light
+    fg: "rgba(0,0,0,0.85)", // kit Labels/Light/1
+    fg2: "rgba(0,0,0,0.50)", // kit Labels/Light/2
+    fg3: "rgba(0,0,0,0.25)", // kit Labels/Light/3
+    accent: "#007AFF", // custom：kit 无 accent swatch，取系统蓝
+    accentSoft: "rgba(0,122,255,0.12)", // custom：选中弱底，取 HIG 蓝 12%（kit 无对应 swatch）
+    accent2: "#0064E1", // custom：选中实底
+    ok: "#34C759", // kit System Colors/Light/4 Green
+    warn: "#FF8D28", // kit System Colors/Light/2 Orange
+    danger: "#FF383C", // kit System Colors/Light/1 Red
+    shadow: "0 4px 16px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.08)", // custom
+  },
+  dark: {
+    bg: "#1E1E1E", // kit Window Backgrounds/Dark
+    bg2: "#1E1E1E",
+    surf: "#1E1E1E",
+    surf2: "#282828", // custom
+    surf3: "#464646", // custom
+    line: "rgba(255,255,255,0.10)", // kit Fills/Dark/1 Primary
+    lineStrong: "rgba(255,255,255,0.14)", // custom：kit 无暗色 Separators
+    fg: "#FFFFFF", // kit Labels/Dark/1
+    fg2: "rgba(255,255,255,0.55)", // kit Labels/Dark/2
+    fg3: "rgba(255,255,255,0.25)", // kit Labels/Dark/3
+    accent: "#007AFF", // custom
+    accentSoft: "rgba(0,122,255,0.22)", // custom：暗色下蓝 22%，保证选中行可辨
+    accent2: "#0059D1", // custom
+    ok: "#30D158", // kit System Colors/Dark/4 Green
+    warn: "#FF9230", // kit System Colors/Dark/2 Orange
+    danger: "#FF4245", // kit System Colors/Dark/1 Red
+    shadow: "0 8px 26px rgba(0,0,0,0.55), 0 0 0 0.5px rgba(255,255,255,0.10)", // custom
+  },
+};
+
 export const paletteIds = Object.keys(palettes) as PaletteId[];
+export const skinIds: SkinId[] = ["brand", "hig"];
+
+export function isSkinId(value: unknown): value is SkinId {
+  return value === "brand" || value === "hig";
+}
 
 export function isPaletteId(value: unknown): value is PaletteId {
   return typeof value === "string" && value in palettes;
@@ -289,10 +345,15 @@ const CSS_VAR_MAP: Array<[keyof ColorTokens, string]> = [
   ["shadow", "--ff-shadow"],
 ];
 
+/** 一组色值 → CSS 变量声明文本。 */
+export function colorsToCss(colors: ColorTokens): string {
+  return CSS_VAR_MAP.map(([key, cssVar]) => `${cssVar}: ${colors[key]};`).join("\n");
+}
+
 /** 输出 CSS 变量声明文本，宿主工程可直接注入 :root。 */
 export function themeToCss(mode: ThemeMode, palette: PaletteId = "graphite"): string {
   const colors = paletteColors(palette, mode);
-  const lines = CSS_VAR_MAP.map(([key, cssVar]) => `${cssVar}: ${colors[key]};`);
+  const lines = [colorsToCss(colors)];
   lines.push(`--ff-font: ${typography.fontFamily};`);
   lines.push(`--ff-font-mono: ${typography.monoFamily};`);
   return lines.join("\n");
@@ -302,6 +363,7 @@ export function themeToCss(mode: ThemeMode, palette: PaletteId = "graphite"): st
  * 全部配色的 CSS：亮度由 [data-theme] 决定，色板由 [data-palette] 决定，两者正交。
  * 深色是默认（html 规则），浅色覆盖在 [data-theme="light"]；每套配色再各自覆盖，
  * 组合选择器优先级更高，保证「深色 + 任意配色」与「浅色 + 任意配色」都成立。
+ * 皮肤（[data-skin]）最后输出，优先级高于配色：选了 HIG 时配色让位，只保留明暗。
  */
 export function allThemeCss(): string {
   const parts = [`html{${themeToCss("dark", "graphite")}}`, `html[data-theme="light"]{${themeToCss("light", "graphite")}}`];
@@ -310,15 +372,18 @@ export function allThemeCss(): string {
     parts.push(`html[data-palette="${id}"]{${themeToCss("dark", id)}}`);
     parts.push(`html[data-palette="${id}"][data-theme="light"]{${themeToCss("light", id)}}`);
   }
+  parts.push(`html[data-skin="hig"]{${colorsToCss(higColors.dark)}}`);
+  parts.push(`html[data-skin="hig"][data-theme="light"]{${colorsToCss(higColors.light)}}`);
   return parts.join("\n");
 }
 
-/** 运行时切换：亮度写 data-theme，配色写 data-palette，样式全部由 CSS 变量接管。 */
-export function applyTheme(palette: PaletteId, mode: ThemeMode, root?: HTMLElement): void {
+/** 运行时切换：亮度写 data-theme，配色写 data-palette，皮肤写 data-skin，样式全部由 CSS 变量接管。 */
+export function applyTheme(palette: PaletteId, mode: ThemeMode, root?: HTMLElement, skin: SkinId = "brand"): void {
   const el = root ?? (typeof document !== "undefined" ? document.documentElement : undefined);
   if (!el) return;
   el.setAttribute("data-theme", mode);
   el.setAttribute("data-palette", palette);
+  el.setAttribute("data-skin", skin);
   el.style.colorScheme = mode === "dark" ? "dark" : "light";
 }
 

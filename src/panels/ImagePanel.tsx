@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
-import { api, type CompressParams, type ImageGifParams, type ImageParams, type Job, type WatermarkParams } from "../lib/api";
-import { DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
-import { loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
+import { api, type CompressParams, type ImageGifParams, type ImageParams, type Job, type MediaInfo, type WatermarkParams } from "../lib/api";
+import {
+  CommandFold,
+  DropZone,
+  Field,
+  Group,
+  OutputDirBar,
+  OutputNaming,
+  Segmented,
+  SwitchRow,
+  useMediaFiles,
+  type NamingPrefs,
+} from "./shared";
+import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { findMethod } from "../catalog";
 import { WATERMARK_DEFAULTS, normalizeWatermark, pickWatermarkImage } from "../lib/watermark";
 import { Icon } from "../components/Icon";
-import { PresetBar } from "../components/PresetBar";
+import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 const DEFAULT_PARAMS: ImageParams = {
   format: "jpg",
@@ -93,7 +104,12 @@ export function ImagePanel({
   };
   // 参数持久化：EXIF 自动校正、手动旋转、质量、尺寸等重启后恢复。
   const [params, setParams] = useState<ImageParams>(() => {
-    const loaded = loadPanelPrefs(`image:${methodId}`, defaults);
+    // 首次进入（本地没有参数）就套第一条场景：稿进入方法即选中一条目标场景。
+    const loaded = applyFirstScene(
+      `image:${methodId}`,
+      loadPanelPrefs(`image:${methodId}`, defaults),
+      scenesFor(methodId)[0],
+    );
     return {
       ...loaded,
       watermark: normalizeWatermark(loaded.watermark),
@@ -109,17 +125,76 @@ export function ImagePanel({
     loadPanelPrefs(`image:${methodId}:gif`, { fps: 10, loopCount: 0, maxWidth: 0, dither: true }),
   );
   useEffect(() => savePanelPrefs(`image:${methodId}:gif`, gif), [methodId, gif]);
-  const setGifField = <K extends keyof ImageGifParams>(key: K, value: ImageGifParams[K]) =>
+  const setGifField = <K extends keyof ImageGifParams>(key: K, value: ImageGifParams[K]) => {
+    setSceneId("custom");
     setGif((prev) => ({ ...prev, [key]: value }));
+  };
 
   const isGif = methodId === "image-gif";
 
-  const set = <K extends keyof ImageParams>(key: K, value: ImageParams[K]) =>
+  // 场景（稿的「网页图 / 1920 / 头像 / 竖图 / 动图」）：一行 chips，点一下换整套参数。
+  const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes(methodId));
+  useEffect(() => setCustomScenes(loadCustomScenes(methodId)), [methodId]);
+  const scenes = [...scenesFor(methodId), ...customScenes];
+  const [sceneId, setSceneId] = useState(() => initialSceneId(`image:${methodId}`, scenesFor(methodId), params));
+  const activeScene = scenes.find((scene) => scene.id === sceneId) ?? null;
+  const applyScene = (scene: Scene) => {
+    setSceneId(scene.id);
+    if (isGif) {
+      // image-gif 的参数在独立的 gif state 里，不进 ImageParams。
+      setGif((prev) => ({ ...prev, ...(scene.params as Partial<ImageGifParams>) }));
+    } else {
+      setParams((prev) => ({ ...prev, ...(scene.params as Partial<ImageParams>) }));
+    }
+    toast(`已套用「${scene.name}」`, "info");
+  };
+  /** 稿的「＋」：把当前参数存成一条场景，下次一点就回来。 */
+  const addScene = () => {
+    const scene: Scene = {
+      id: `c${Date.now()}`,
+      methodIds: [methodId],
+      short: "自定",
+      name: `自定义 ${customScenes.length + 1}`,
+      why: "按当前参数保存的场景",
+      params: isGif ? { ...gif } : { ...params },
+    };
+    const next = [...customScenes, scene];
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    setSceneId(scene.id);
+    toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  const letterOf = (id: string) =>
+    String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  /** chip 的「≈N%」：只有「压到目标体积/目标百分比」这种场景才算得出真实比例，裁剪/缩放不编数字。 */
+  const scenePct = (scene: Scene) => {
+    const srcBytes = files[0]?.sizeBytes ?? 0;
+    if (!srcBytes) return null;
+    const merged = { ...params, ...(scene.params as Partial<ImageParams>) };
+    const compress = { ...params.compress, ...(merged.compress ?? {}) };
+    const srcKb = srcBytes / 1024;
+    const targetKb =
+      compress.targetMode === "absolute"
+        ? compress.targetKb
+        : compress.targetPercent
+          ? srcKb * (compress.targetPercent / 100)
+          : 0;
+    if (!targetKb) return null;
+    const pct = Math.round((targetKb / srcKb) * 100);
+    return pct >= 1 && pct < 100 ? pct : null;
+  };
+
+  const set = <K extends keyof ImageParams>(key: K, value: ImageParams[K]) => {
+    // 手改过参数就不再挂着场景的选中态，否则 chip 显示的和实际参数不一致。
+    setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
   const setWatermark = <K extends keyof WatermarkParams>(key: K, value: WatermarkParams[K]) =>
     setParams((prev) => ({ ...prev, watermark: { ...prev.watermark, [key]: value } }));
-  const setCompress = <K extends keyof CompressParams>(key: K, value: CompressParams[K]) =>
+  const setCompress = <K extends keyof CompressParams>(key: K, value: CompressParams[K]) => {
+    setSceneId("custom");
     setParams((prev) => ({ ...prev, compress: { ...prev.compress, [key]: value } }));
+  };
 
   const isWatermark = methodId === "image-watermark";
   const isCompress = methodId === "image-compress";
@@ -137,8 +212,10 @@ export function ImagePanel({
 
   const qualityRelevant = params.format === "jpg" || params.format === "webp";
 
-  const start = async () => {
-    if (!files.length) {
+  const start = async (extra?: MediaInfo[]) => {
+    // 「加入文件」时新文件刚进 state，闭包里的 files 还是旧的，所以允许把这一批直接传进来。
+    const picks = extra && extra.length ? extra : files;
+    if (!picks.length) {
       toast("请先添加至少一张图片", "error");
       return;
     }
@@ -164,9 +241,18 @@ export function ImagePanel({
     }
     setStarting(true);
     try {
+      // 任务行只显示「配置字母 + 短名」：配置就是入队时套用的场景。
+      const cfg = {
+        __cfg: {
+          letter: activeScene ? letterOf(activeScene.id) : "A",
+          name: activeScene?.short ?? "转换",
+          // 图片四个方法共用 kind="image"：把方法名带进配置标记，批量换配置才知道该列哪套场景。
+          method: methodId,
+        },
+      };
       if (isGif) {
         // 多张图合并成一个任务：按文件名自然排序（img2 < img10），input=第一张，其余走 inputs。
-        const sorted = files
+        const sorted = picks
           .filter((file) => !file.error)
           .slice()
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
@@ -175,7 +261,16 @@ export function ImagePanel({
           input: sorted[0].path,
           inputs: sorted.slice(1).map((file) => file.path),
           outputDir,
-          params: { ...gif },
+          params: {
+            ...gif,
+            ...cfg,
+            // 任务行副信息：整组合成一张 GIF，取首图尺寸 + 整组大小。
+            __meta: {
+              w: sorted[0].width ?? null,
+              h: sorted[0].height ?? null,
+              size: sorted.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0),
+            },
+          },
           nameTemplate: naming.template.trim() || undefined,
           conflict: naming.conflict,
         };
@@ -187,7 +282,7 @@ export function ImagePanel({
       }
       // 水印关闭时不携带 watermark；非压缩方法不携带 compress，保持原逻辑完全一致。
       const { watermark, compress, ...paramsWithoutOptional } = params;
-      const specs = files
+      const specs = picks
         .filter((file) => !file.error)
         .map((file) => ({
           kind: isCompress ? ("image-compress" as const) : ("image" as const),
@@ -195,6 +290,8 @@ export function ImagePanel({
           outputDir,
           params: {
             ...paramsWithoutOptional,
+            ...cfg,
+            __meta: { w: file.width ?? null, h: file.height ?? null, size: file.sizeBytes ?? 0 },
             ...(watermark.enabled ? { watermark } : {}),
             ...(isCompress ? { compress } : {}),
           },
@@ -216,37 +313,69 @@ export function ImagePanel({
     }
   };
 
+  const title =
+    methodId === "image-watermark" ? "图片加水印"
+      : methodId === "image-resize" ? "图片批量缩放"
+        : methodId === "image-crop" ? "图片批量裁剪"
+          : methodId === "image-compress" ? "图片压缩"
+            : methodId === "image-gif" ? "图片转 GIF"
+              : "图片批量转换";
+  const addAndGo = async () => {
+    const added = await pick();
+    if (!added.length) return;
+    await start(added);
+  };
+
   return (
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <button className="btn small ghost" onClick={onBack} title="返回方法列表">
-            ← 方法列表
-          </button>
           <div>
-            <h1>{methodId === "image-watermark" ? "图片加水印" : methodId === "image-resize" ? "图片批量缩放" : methodId === "image-crop" ? "图片批量裁剪" : methodId === "image-compress" ? "图片压缩" : methodId === "image-gif" ? "图片转 GIF" : "图片批量转换"}</h1>
+            <h1>{title}</h1>
+            <p>{findMethod(methodId)?.desc}</p>
           </div>
-          <button className="btn" style={{ marginLeft: "auto" }} onClick={pick} disabled={busy} title="添加图片">
-            <Icon name="plus" size={14} />
-            <span className="btn-label">{busy ? "读取中…" : "添加图片"}</span>
-          </button>
         </div>
-        {files.length ? null : <DropZone kind="image" busy={busy} onPick={pick} />}
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
           </div>
         ) : null}
-        <FileTable list={list} onNotify={toast} />
       </div>
 
       <aside className="inspector">
-        <div className="inspector-head">
-          <Icon name="settings" size={15} />
-          <b>输出参数</b>
-          <span className="sub">{files.length} 张图片</span>
-        </div>
         <div className="inspector-body">
+          <Group title="" icon="image">
+            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
+            <div className="sec">
+              <div className="sl">
+                场景<span className="sn">{scenes.length}</span>
+                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
+                  ＋
+                </button>
+              </div>
+              {scenes.length ? (
+                <div className="ps-list">
+                  {scenes.map((scene) => (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
+                      title={scene.why}
+                      onClick={() => applyScene(scene)}
+                    >
+                      <span className="pn">{scene.name}</span>
+                      {scenePct(scene) != null ? <span className="pv">≈{scenePct(scene)}%</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ph">
+                {activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
+              </div>
+            </div>
+
+            <div className="sl">参数</div>
+          </Group>
           {isGif ? (
             <Group title="GIF" icon="gif">
               <Field label="帧率（fps）" tag="1–30">
@@ -301,7 +430,7 @@ export function ImagePanel({
             </Group>
           ) : null}
 
-          {!isGif ? <Group title="目标格式" icon="image">
+          {!isGif ? <Group title="" icon="image">
             <Field label="格式">
               <Segmented
                 value={params.format}
@@ -455,9 +584,15 @@ export function ImagePanel({
           ) : null}
 
           <Group
+            title="其余参数"
+            icon="sliders"
+            count={4}
+            collapsed
+            open={methodId === "image-crop" || methodId === "image-watermark" || methodId === "image-resize"}
+          >
+          <Group
             title="裁剪"
             icon="crop"
-            collapsed={methodId !== "image-crop"}
             hint="宽 / 高必须大于 0，且矩形必须完整落在源图内；越界会在入队阶段被拒绝并指出「矩形 @ 源图尺寸」，不会输出黑边。"
           >
             <Field label="模式" tag="裁剪在旋转与缩放之前">
@@ -695,7 +830,7 @@ export function ImagePanel({
             </Group>
           ) : null}
 
-          <Group title="方向" icon="crop" collapsed>
+          <Group title="方向" icon="crop">
             <SwitchRow
               label="按 EXIF 自动校正"
               hint="读取照片的 EXIF Orientation；开启后会关闭 FFmpeg 的隐式 autorotate，保证只校正一次"
@@ -717,32 +852,63 @@ export function ImagePanel({
 
           </Group>
 
-          <OutputNaming naming={naming} onChange={setNaming} />
+          <OutputNaming naming={naming} onChange={setNaming} bare />
+          </Group>
+
+          <CommandFold
+            kind={isGif ? "image-gif" : isCompress ? "image-compress" : "image"}
+            input={list.files[0]?.path}
+            inputs={list.files.map((f) => f.path)}
+            outputDir={outputDir}
+            params={params as unknown as Record<string, unknown>}
+          />
+
+          <div className="ds-drop">{<DropZone kind="image" busy={busy} onPick={pick} />}</div>
         </div>
       </aside>
 
       <div className="bottombar">
-        <PresetBar methodId={methodId} title={findMethod(methodId)?.title ?? methodId} />
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
-        <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>
+        <div className="add">
+          <button
+            className="main"
+            onClick={addAndGo}
+            disabled={starting || busy || compressUnsupported}
+            title={compressUnsupported ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始" : "选择图片后按当前参数立刻入队"}
+          >
+            <Icon name="plus" size={13} />
+            {starting ? "正在入队…" : "加入文件"}
+          </button>
+          <label className="sw" title="这批图片用哪个配置">
+            <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
+            {activeScene?.short ?? "手动"}
+            <select
+              value={sceneId}
+              onChange={(event) => {
+                const scene = scenes.find((item) => item.id === event.target.value);
+                if (scene) applyScene(scene);
+                else setSceneId("custom");
+              }}
+            >
+              <option value="custom">不使用场景</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {scene.short} · {scene.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="fh">
           {totals.count ? (
             <>
-              共 <b style={{ color: "var(--ds-color-text-2)" }}>{totals.count}</b> 张 · 源文件 {formatBytes(totals.bytes)}
+              共 <b>{totals.count}</b> 张 · 源文件 {formatBytes(totals.bytes)}
               {totals.duration ? ` · 时长 ${formatDuration(totals.duration)}` : ""}
             </>
           ) : (
-            "添加图片后显示统计"
+            "拖图片进来，或点「加入文件」，按当前参数生效"
           )}
         </div>
-        <button
-          className="btn primary"
-          onClick={start}
-          disabled={starting || !files.length || compressUnsupported}
-          title={compressUnsupported ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始" : undefined}
-        >
-          <Icon name="play" size={14} />
-          {starting ? "正在入队…" : isGif ? "生成 GIF" : isCompress ? "开始压缩" : "开始转换"}
-        </button>
       </div>
     </div>
   );

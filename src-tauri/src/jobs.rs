@@ -227,7 +227,7 @@ async fn get_job(ctx: &Ctx, id: &str) -> Option<Job> {
 }
 
 /// 从任务参数里读出分割参数（前端把 split 对象嵌在 VideoParams 内）。
-fn split_params(params: &Value) -> args::SplitParams {
+pub(crate) fn split_params(params: &Value) -> args::SplitParams {
     params
         .get("split")
         .and_then(|value| serde_json::from_value::<args::SplitParams>(value.clone()).ok())
@@ -245,7 +245,7 @@ fn fmt_sec_short(value: f64) -> String {
     }
 }
 
-fn kind_ext(kind: &str, params: &Value) -> String {
+pub(crate) fn kind_ext(kind: &str, params: &Value) -> String {
     match kind {
         // 音频格式由 params.format 决定；kind 仅用于任务分类（历史 id 保持兼容）。
         "audio-mp3" | "audio-aac" | "audio-merge" | "audio-mix" | "audio-trim" => {
@@ -1012,6 +1012,117 @@ pub async fn retry(ctx: &Ctx, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 批量换配置的结果：改了几行、跳过几行、为什么跳过。
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecfgReport {
+    pub changed: usize,
+    pub skipped_kind: usize,
+    pub skipped_running: usize,
+    pub skipped_missing: usize,
+}
+
+/// 批量换配置（v12 稿的「把 N 行换成哪套配置」）。
+/// 只改参数与配置标记，不动源文件、不自动重跑；正在跑的行一律跳过——改了也赶不上这一遍。
+pub async fn recfg(
+    ctx: &Ctx,
+    ids: &[String],
+    kind: &str,
+    letter: &str,
+    name: &str,
+    patch: &serde_json::Map<String, Value>,
+) -> RecfgReport {
+    let state = &ctx.state;
+    let mut report = RecfgReport::default();
+    let mut touched: Vec<Job> = Vec::new();
+    {
+        let mut inner = state.inner.lock().await;
+        for id in ids {
+            let Some(job) = inner.jobs.iter_mut().find(|j| &j.id == id) else {
+                report.skipped_missing += 1;
+                continue;
+            };
+            if job.kind != kind {
+                report.skipped_kind += 1;
+                continue;
+            }
+            if job.status == "running" {
+                report.skipped_running += 1;
+                continue;
+            }
+            let mut params = match std::mem::take(&mut job.params) {
+                Value::Object(map) => map,
+                _ => serde_json::Map::new(),
+            };
+            for (key, value) in patch {
+                params.insert(key.clone(), value.clone());
+            }
+            params.insert(
+                "__cfg".into(),
+                {
+                    // 保留旧的 __cfg（method 是图片/多方法行定位配置的唯一线索），
+                    // 只换 letter / name / tone：tone 跟着字母走，A=0 … D=3。
+                    let mut mark = match params.get("__cfg") {
+                        Some(Value::Object(map)) => map.clone(),
+                        _ => serde_json::Map::new(),
+                    };
+                    let tone = letter
+                        .chars()
+                        .next()
+                        .map(|ch| (ch as u32).saturating_sub('A' as u32) % 4)
+                        .unwrap_or(0);
+                    mark.insert("letter".into(), Value::String(letter.to_string()));
+                    mark.insert("name".into(), Value::String(name.to_string()));
+                    mark.insert("tone".into(), Value::from(tone));
+                    Value::Object(mark)
+                },
+            );
+            job.params = Value::Object(params);
+            report.changed += 1;
+            touched.push(job.clone());
+        }
+    }
+    for job in &touched {
+        emit_job(ctx, job);
+    }
+    report
+}
+
+/// 批量移除任务（v12 稿的多选「移除」）。正在跑的行不删，返回实际删掉的 id。
+pub async fn remove(ctx: &Ctx, ids: &[String]) -> Vec<String> {
+    let state = &ctx.state;
+    let (removed, temps): (Vec<String>, Vec<PathBuf>) = {
+        let mut inner = state.inner.lock().await;
+        let mut keep: Vec<Job> = Vec::new();
+        let mut removed: Vec<String> = Vec::new();
+        let mut temps: Vec<PathBuf> = Vec::new();
+        for job in inner.jobs.drain(..) {
+            let hit = job.status != "running" && ids.iter().any(|id| id == &job.id);
+            if hit {
+                if let (Some(dir), Some(ext)) = (
+                    Path::new(&job.output).parent(),
+                    Path::new(&job.output).extension(),
+                ) {
+                    temps.push(temp_path(dir, &job.id, &ext.to_string_lossy()));
+                }
+                removed.push(job.id.clone());
+            } else {
+                keep.push(job);
+            }
+        }
+        inner.jobs = keep;
+        inner.queue.retain(|id| !removed.contains(id));
+        (removed, temps)
+    };
+    for temp in &temps {
+        remove_temp_file(temp).await;
+    }
+    for id in &removed {
+        ctx.publish_removed(id);
+    }
+    removed
+}
+
 pub async fn remove_finished(ctx: &Ctx) -> Vec<String> {
     let state = &ctx.state;
     let (removed, stale_temps): (Vec<String>, Vec<PathBuf>) = {
@@ -1100,7 +1211,7 @@ pub async fn start_scheduler(ctx: Ctx) {
 
 /// 图片序列默认使用当前 FFmpeg 真实可用的软件 H.264 编码器：
 /// LGPL 包通常只有 libopenh264，GPL 包才有 libx264，不能硬编码 libx264。
-fn pick_sequence_encoder(caps: Option<&probe::Capabilities>) -> String {
+pub(crate) fn pick_sequence_encoder(caps: Option<&probe::Capabilities>) -> String {
     if let Some(caps) = caps {
         for preferred in ["libx264", "libopenh264"] {
             if caps
@@ -1314,7 +1425,7 @@ fn is_hardware_encoder(id: &str) -> bool {
         || id.ends_with("_mf")
 }
 
-fn encoder_chain(
+pub(crate) fn encoder_chain(
     caps: Option<&probe::Capabilities>,
     codec: &str,
     mode: &str,
@@ -1374,7 +1485,7 @@ fn encoder_chain(
     chain
 }
 
-fn best_decode_accel(caps: Option<&probe::Capabilities>) -> Option<String> {
+pub(crate) fn best_decode_accel(caps: Option<&probe::Capabilities>) -> Option<String> {
     caps.and_then(|c| {
         c.decode_accels
             .iter()

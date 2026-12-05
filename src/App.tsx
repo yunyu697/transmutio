@@ -7,8 +7,9 @@ import { createTauriTransport } from "./lib/tauriTransport";
 import { crashReporter, logger } from "./lib/telemetry";
 import { findMethod, sections, type MethodDef, type SectionDef } from "./catalog";
 import { SideNav } from "./components/SideNav";
+import { Icon } from "./components/Icon";
 import { MethodGrid } from "./components/MethodGrid";
-import { TaskCenter, QueueBar } from "./components/TaskCenter";
+import { TaskList } from "./components/TaskList";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { SetupWizard } from "./components/SetupWizard";
 import { VideoPanel } from "./panels/VideoPanel";
@@ -37,9 +38,11 @@ export default function App() {
   const [activeMethod, setActiveMethod] = useState<MethodDef | null>(null);
   const [search, setSearch] = useState("");
   const [tasksOpen, setTasksOpen] = useState(() => settingsStore.get().taskDrawerOpen);
+  /** 右侧任务列表的当前行（单选用）。批量动作走独立弹层，不在行内堆按钮。 */
+  const [selectedTask, setSelectedTask] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 解析后的亮度（「跟随系统」已折算成 light/dark），只用于图标方向，配色由 data-palette 决定。 */
-  const [resolvedDark, setResolvedDark] = useState(() => syncTheme(settingsStore.get().brightness, settingsStore.get().palette) === "dark");
+  const [resolvedDark, setResolvedDark] = useState(() => syncTheme(settingsStore.get().brightness, settingsStore.get().palette, settingsStore.get().skin) === "dark");
   const [tools, setTools] = useState<ToolsInfo | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [flavor, setFlavor] = useState<FlavorInfo | null>(null);
@@ -77,23 +80,33 @@ export default function App() {
     setSettings(settingsStore.get());
   }, []);
 
-  // 主题：明暗与配色方案分开持久化，运行时解析成 data-theme + data-palette
+  // 主题：明暗、配色、皮肤三者分开持久化，运行时解析成 data-theme + data-palette + data-skin
   useEffect(() => {
-    setResolvedDark(syncTheme(settings.brightness, settings.palette) === "dark");
-  }, [settings.brightness, settings.palette]);
+    setResolvedDark(syncTheme(settings.brightness, settings.palette, settings.skin) === "dark");
+  }, [settings.brightness, settings.palette, settings.skin]);
 
   // 「跟随系统」时监听系统配色变化，只影响亮度，配色方案保持不变
   useEffect(() => {
     if (settings.brightness !== "system" || typeof window.matchMedia !== "function") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => setResolvedDark(syncTheme("system", settings.palette) === "dark");
+    const onChange = () => setResolvedDark(syncTheme("system", settings.palette, settings.skin) === "dark");
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
-  }, [settings.brightness, settings.palette]);
+  }, [settings.brightness, settings.palette, settings.skin]);
 
   const toggleBrightness = useCallback(() => {
     patchSettings({ brightness: resolvedDark ? "light" : "dark" });
   }, [patchSettings, resolvedDark]);
+
+  /** 顶栏「全部功能」：展开侧栏并把焦点送进搜索框，键盘 ⌘K 同路径。 */
+  const openAllMethods = useCallback(() => {
+    if (settingsStore.get().navCollapsed) patchSettings({ navCollapsed: false });
+    window.setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>(".searchbox input");
+      input?.focus();
+      input?.select();
+    }, 80);
+  }, [patchSettings]);
 
   useEffect(() => {
     const unsubscribe = settingsStore.subscribe((value) => setSettings(value));
@@ -201,12 +214,6 @@ export default function App() {
     patchSettings({ lastSection: section.id });
   };
 
-  /** 点品牌名 / 图标：回到当前分区的方法列表（入口已合并，不再有独立首页）。 */
-  const goRoot = () => {
-    setActiveMethod(null);
-    setSearch("");
-  };
-
   const pickMethod = (method: MethodDef) => {
     if (!method.implemented) {
       toast(`「${method.title}」本版尚未实现，已保留入口但不会执行转换。`, "info");
@@ -241,10 +248,9 @@ export default function App() {
     void taskQueue.refresh();
   };
 
+  // 任务列表已常驻右栏，这里只切换侧栏入口的高亮态，不再控制抽屉开合。
   const toggleTasks = () => {
-    const next = !tasksOpen;
-    setTasksOpen(next);
-    patchSettings({ taskDrawerOpen: next });
+    setTasksOpen(!tasksOpen);
   };
 
   const ffmpegReady = Boolean(tools?.ffmpeg?.exists);
@@ -262,34 +268,34 @@ export default function App() {
   const outputDir = settings.outputDirMode === "custom" ? settings.outputDir : "@source";
 
   // 视图标识：变化时重建容器并重放一次入场动画（搜索输入不参与，避免每敲一个字闪一次）。
-  const viewKey = activeMethod ? `method:${activeMethod.id}` : query ? "search" : `section:${activeSection}`;
+  const shownMethod =
+    activeMethod ?? currentSection.methods.find((method) => method.implemented) ?? currentSection.methods[0] ?? null;
+  const viewKey = activeMethod
+    ? `method:${activeMethod.id}`
+    : query
+      ? "search"
+      : `method:${shownMethod?.id ?? "none"}`;
 
   const renderPanel = () => {
-    if (!activeMethod) {
-      if (query) {
-        return (
-          <MethodGrid
-            title={`搜索：${search}`}
-            subtitle={`在所有分区中找到 ${visibleMethods.length} 个方法`}
-            methods={visibleMethods}
-            onPick={pickMethod}
-            onUnimplemented={pickMethod}
-          />
-        );
-      }
+    // 搜索态才出结果列表；常态下中栏永远是「当前方法」的参数面板，
+    // 方法入口只在左栏，与设计稿一致。
+    if (!activeMethod && query) {
       return (
         <MethodGrid
-          title={currentSection.name}
-          subtitle={currentSection.hint}
-          methods={currentSection.methods}
+          title={`搜索：${search}`}
+          subtitle={`在所有分区中找到 ${visibleMethods.length} 个方法`}
+          methods={visibleMethods}
           onPick={pickMethod}
           onUnimplemented={pickMethod}
         />
       );
     }
+    if (!shownMethod) return null;
     const common = {
       outputDir,
       ffmpegReady,
+      // 队列里有任务在跑时，中栏底栏改说「参数改动只影响之后加入的文件」（v12 稿的提示）。
+      busyCount: running,
       // "@source" 是「使用源文件夹」的哨兵值：只切模式，不清掉上次记住的自定义目录。
       onChangeOutputDir: (dir: string) =>
         dir === "@source"
@@ -299,19 +305,19 @@ export default function App() {
       toast,
       onBack: () => setActiveMethod(null),
     };
-    const panelKey = `${activeMethod.id}:${presetNonce}`;
-    if (activeMethod.panel === "video")
-      return <VideoPanel key={panelKey} methodId={activeMethod.id} caps={caps} {...common} />;
-    if (activeMethod.panel === "audio")
-      return <AudioPanel key={panelKey} methodId={activeMethod.id} caps={caps} {...common} />;
-    if (activeMethod.panel === "image") return <ImagePanel key={panelKey} methodId={activeMethod.id} {...common} />;
-    if (activeMethod.panel === "sequence")
-      return <SequencePanel key={panelKey} methodId={activeMethod.id} {...common} />;
-    if (activeMethod.panel === "frames") return <FramesPanel key={panelKey} methodId={activeMethod.id} {...common} />;
-    if (activeMethod.panel === "collage")
-      return <CollagePanel key={panelKey} methodId={activeMethod.id} {...common} />;
-    if (activeMethod.panel === "exif") return <ExifPanel key={panelKey} methodId={activeMethod.id} {...common} />;
-    if (activeMethod.panel === "avif") return <AvifPanel key={panelKey} methodId={activeMethod.id} {...common} />;
+    const panelKey = `${shownMethod.id}:${presetNonce}`;
+    if (shownMethod.panel === "video")
+      return <VideoPanel key={panelKey} methodId={shownMethod.id} caps={caps} {...common} />;
+    if (shownMethod.panel === "audio")
+      return <AudioPanel key={panelKey} methodId={shownMethod.id} caps={caps} {...common} />;
+    if (shownMethod.panel === "image") return <ImagePanel key={panelKey} methodId={shownMethod.id} {...common} />;
+    if (shownMethod.panel === "sequence")
+      return <SequencePanel key={panelKey} methodId={shownMethod.id} {...common} />;
+    if (shownMethod.panel === "frames") return <FramesPanel key={panelKey} methodId={shownMethod.id} {...common} />;
+    if (shownMethod.panel === "collage")
+      return <CollagePanel key={panelKey} methodId={shownMethod.id} {...common} />;
+    if (shownMethod.panel === "exif") return <ExifPanel key={panelKey} methodId={shownMethod.id} {...common} />;
+    if (shownMethod.panel === "avif") return <AvifPanel key={panelKey} methodId={shownMethod.id} {...common} />;
     return null;
   };
 
@@ -327,7 +333,53 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="body">
+      {bootDone && !needsSetup ? (
+        <header className="top">
+          <button
+            type="button"
+            className="ibtn"
+            title={settings.navCollapsed ? "显示侧栏" : "隐藏侧栏"}
+            aria-label={settings.navCollapsed ? "显示侧栏" : "隐藏侧栏"}
+            aria-pressed={!settings.navCollapsed}
+            onClick={() => patchSettings({ navCollapsed: !settings.navCollapsed })}
+          >
+            <Icon name="sidebar" size={16} />
+          </button>
+          <div className="brand">
+            <span className="mk">T</span>Transmutio
+          </div>
+          <span className="sp" />
+          <button
+            type="button"
+            className="pill"
+            title={`引擎：FFmpeg ${tools?.ffmpegVersion ?? "未检测"} · ${
+              caps?.videoEncoders.filter((item) => item.available && item.allowed && item.hardware).length ?? 0
+            } 个硬件编码器可用`}
+          >
+            <span className="eng" data-ok={ffmpegReady ? "1" : "0"}>
+              <i />
+            </span>
+            <span>{ffmpegReady ? "就绪" : "未就绪"}</span>
+          </button>
+          <button type="button" className="pill" onClick={openAllMethods} title="搜索全部功能（⌘K）">
+            <Icon name="grid" size={13} />
+            全部功能
+            <kbd className="kbd">⌘K</kbd>
+          </button>
+          <button
+            type="button"
+            className="ibtn"
+            title={resolvedDark ? "切换到浅色模式" : "切换到深色模式"}
+            aria-label={resolvedDark ? "切换到浅色模式" : "切换到深色模式"}
+            onClick={toggleBrightness}
+          >
+            <Icon name={resolvedDark ? "sun" : "moon"} size={16} />
+          </button>
+        </header>
+      ) : null}
+      <div
+        className={`body ${settings.navCollapsed ? "rail" : ""} ${!bootDone || needsSetup ? "plain" : ""}`}
+      >
         {!bootDone ? (
           // 首次探测未完成：只铺应用底色，不渲染引导页（否则每次启动都会先闪一下引导页再跳主界面）。
           <div className="app-boot" aria-hidden="true" />
@@ -354,39 +406,30 @@ export default function App() {
           <>
             <SideNav
               activeSection={activeSection}
-              activeMethodId={activeMethod?.id ?? null}
+              activeMethodId={shownMethod?.id ?? null}
               collapsed={settings.navCollapsed}
               search={search}
               taskCount={running}
               tasksOpen={tasksOpen}
               dark={resolvedDark}
               onSelectSection={selectSection}
-              onGoRoot={goRoot}
+              onPickMethod={pickMethod}
               onSearch={setSearch}
               onToggleCollapsed={() => patchSettings({ navCollapsed: !settings.navCollapsed })}
               onToggleTasks={toggleTasks}
               onToggleTheme={toggleBrightness}
               onOpenSettings={() => setSettingsOpen(true)}
             />
-            <main className="main">
+            <section className="mid" aria-label="配置">
               <div className="view" key={viewKey}>
                 {renderPanel()}
               </div>
-            </main>
-          </>
-        )}
-      </div>
-
-      {bootDone && !needsSetup ? (
-        <div className="queue-slot">
-          {tasksOpen ? (
-            <TaskCenter
+            </section>
+            <TaskList
               tasks={taskState.tasks}
               stats={taskState.stats}
-              concurrency={settings.concurrency}
-              onConcurrency={(value) => patchSettings({ concurrency: value })}
-              paused={settings.queuePaused}
-              onPause={(value) => patchSettings({ queuePaused: value })}
+              selected={selectedTask}
+              onSelect={setSelectedTask}
               onCancel={(id) => {
                 void taskQueue.cancel(id).catch((error) => toast(`取消失败：${error}`, "error"));
               }}
@@ -405,22 +448,50 @@ export default function App() {
                   .then(() => taskQueue.refresh())
                   .catch((error) => toast(`清理失败：${error}`, "error"));
               }}
-              onClose={() => {
-                setTasksOpen(false);
-                patchSettings({ taskDrawerOpen: false });
+              concurrency={settings.concurrency}
+              onConcurrency={(value) => patchSettings({ concurrency: value })}
+              paused={settings.queuePaused}
+              onPause={(value) => patchSettings({ queuePaused: value })}
+              onRecfg={async (target) => {
+                try {
+                  const report = await api.recfgJobs({
+                    ids: target.ids,
+                    kind: target.kind,
+                    letter: target.letter,
+                    name: target.name,
+                    params: target.params,
+                  });
+                  await taskQueue.refresh();
+                  const skipped =
+                    report.skippedKind + report.skippedRunning + report.skippedMissing;
+                  toast(
+                    skipped
+                      ? `已把 ${report.changed} 行换成 ${target.label}，${skipped} 行跳过`
+                      : `已把 ${report.changed} 行换成 ${target.label}`,
+                    skipped ? "info" : "ok",
+                  );
+                } catch (error) {
+                  toast(`换配置失败：${error}`, "error");
+                }
+              }}
+              onRemove={async (ids) => {
+                try {
+                  const kept = await api.removeJobs(ids);
+                  await taskQueue.refresh();
+                  if (kept.length) {
+                    toast(
+                      `已移除 ${ids.length - kept.length} 行，${kept.length} 行正在跑未移除`,
+                      "info",
+                    );
+                  }
+                } catch (error) {
+                  toast(`移除失败：${error}`, "error");
+                }
               }}
             />
-          ) : null}
-          <QueueBar
-            stats={taskState.stats}
-            tasks={taskState.tasks}
-            paused={settings.queuePaused}
-            open={tasksOpen}
-            onToggle={toggleTasks}
-            onPause={(value) => patchSettings({ queuePaused: value })}
-          />
-        </div>
-      ) : null}
+          </>
+        )}
+      </div>
 
       <div className="statusbar">
         <span>
