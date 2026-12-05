@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type CompressParams, type ImageGifParams, type ImageParams, type Job, type MediaInfo, type WatermarkParams } from "../lib/api";
+import { CompressBudget } from "../components/CompressBudget";
 import {
   CommandFold,
   DropZone,
@@ -82,6 +83,7 @@ export function ImagePanel({
   methodId,
   outputDir,
   ffmpegReady,
+  editing,
   onChangeOutputDir,
   onEnqueued,
   toast,
@@ -90,6 +92,8 @@ export function ImagePanel({
   methodId: string;
   outputDir: string;
   ffmpegReady: boolean;
+  /** 编辑态才画预览；队列态中栏窄回 312，预览在这里没有位置 */
+  editing: boolean;
   onChangeOutputDir: (dir: string) => void;
   onEnqueued: (jobs: Job[]) => void;
   toast: (text: string, kind?: "ok" | "error" | "info") => void;
@@ -325,9 +329,15 @@ export function ImagePanel({
     if (!added.length) return;
     await start(added);
   };
+  /** 压缩先停在预算表：加文件只进清单，目标与缩放看完再点「开始压缩」。 */
+  const compressUsable = isCompress ? files.filter((file) => !file.error && (file.sizeBytes ?? 0) > 0) : [];
+  const compressPreview = isCompress && editing && compressUsable.length > 0;
+  const addFiles = async () => {
+    await pick();
+  };
 
   return (
-    <div className="workbench">
+    <div className={`workbench${compressPreview ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -338,6 +348,11 @@ export function ImagePanel({
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
+          </div>
+        ) : null}
+        {compressPreview ? (
+          <div className="wb-stage budget">
+            <CompressBudget files={compressUsable} params={params} onRemove={remove} />
           </div>
         ) : null}
       </div>
@@ -588,7 +603,7 @@ export function ImagePanel({
             icon="sliders"
             count={4}
             collapsed
-            open={methodId === "image-crop" || methodId === "image-watermark" || methodId === "image-resize"}
+            open={methodId === "image-crop" || methodId === "image-watermark" || methodId === "image-resize" || methodId === "image-compress"}
           >
           <Group
             title="裁剪"
@@ -872,12 +887,32 @@ export function ImagePanel({
         <div className="add">
           <button
             className="main"
-            onClick={addAndGo}
+            onClick={
+              isCompress
+                ? compressUsable.length
+                  ? () => void start()
+                  : addFiles
+                : addAndGo
+            }
             disabled={starting || busy || compressUnsupported}
-            title={compressUnsupported ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始" : "选择图片后按当前参数立刻入队"}
+            title={
+              compressUnsupported
+                ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始"
+                : isCompress
+                  ? compressUsable.length
+                    ? `按当前目标压缩 ${compressUsable.length} 张`
+                    : "选择图片后先放进预算表"
+                  : "选择图片后按当前参数立刻入队"
+            }
           >
-            <Icon name="plus" size={13} />
-            {starting ? "正在入队…" : "加入文件"}
+            <Icon name={isCompress && compressUsable.length ? "play" : "plus"} size={13} />
+            {starting
+              ? "正在入队…"
+              : isCompress
+                ? compressUsable.length
+                  ? "开始压缩"
+                  : "加入文件"
+                : "加入文件"}
           </button>
           <label className="sw" title="这批图片用哪个配置">
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
@@ -904,6 +939,7 @@ export function ImagePanel({
             <>
               共 <b>{totals.count}</b> 张 · 源文件 {formatBytes(totals.bytes)}
               {totals.duration ? ` · 时长 ${formatDuration(totals.duration)}` : ""}
+              {compressPreview ? " · 确认预算后点「开始压缩」" : ""}
             </>
           ) : (
             "拖图片进来，或点「加入文件」，按当前参数生效"

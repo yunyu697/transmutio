@@ -4466,6 +4466,189 @@ body.fl-marquee {
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.4);
 }
+
+/* ---------- 压缩预算（图片压缩）：图片没有读图通道，不画画面，只算体积 ---------- */
+.wb-stage.budget {
+  flex: 0 0 auto;
+  align-items: flex-start;
+  padding-bottom: var(--ds-space-5);
+}
+.cb {
+  /* .pv-stage 的 height:100% 连父级内边距一起算，底注会被切；行数少时也别拉成一大片空卡 */
+  height: auto;
+  flex: 0 0 auto;
+  /* 横向 flex 里 flex-basis:auto 会按 max-content 撑宽（1129 > 880），必须显式占满 */
+  width: 100%;
+  min-width: 0;
+}
+.cb-cols,
+.cb-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px minmax(70px, 1fr) 54px 72px 18px;
+  align-items: center;
+  gap: 10px;
+}
+.cb-cols {
+  padding: 6px var(--ds-space-5) 4px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.35);
+}
+.cb-cols span:nth-child(2),
+.cb-cols span:nth-child(4),
+.cb-cols span:nth-child(5) {
+  text-align: right;
+}
+.cb-cols .cb-cols-unk {
+  grid-column: span 2;
+  text-align: left;
+}
+.cb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--ds-space-5);
+  padding: var(--ds-space-4) var(--ds-space-5) 10px;
+  border-bottom: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.08);
+}
+.cb-title b {
+  display: block;
+  font-size: var(--ds-font-size-13);
+  font-weight: var(--ds-font-weight-600);
+  color: rgba(255, 255, 255, 0.92);
+}
+.cb-title span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.cb-sum {
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+.cb-sum b {
+  color: rgba(255, 255, 255, 0.95);
+}
+.cb-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 46vh;
+  margin: 0;
+  padding: 2px var(--ds-space-5) 0;
+  list-style: none;
+  overflow: auto;
+}
+.cb-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px minmax(70px, 1fr) 54px 72px 18px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.06);
+}
+.cb-row:last-child {
+  border-bottom: none;
+}
+.cb-name b {
+  display: block;
+  font-size: 12px;
+  font-weight: var(--ds-font-weight-600);
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cb-dim {
+  display: block;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+.cb-why {
+  display: block;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.42);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cb-src,
+.cb-dst {
+  font-size: 11.5px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.78);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cb-dst {
+  color: rgba(255, 255, 255, 0.95);
+}
+.cb-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.cb-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.cb-bar.over i {
+  background: #e0a04a;
+}
+.cb-pct {
+  font-size: 11px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.66);
+  font-variant-numeric: tabular-nums;
+}
+.cb-pct.over {
+  color: #e0a04a;
+}
+.cb-unk {
+  grid-column: span 2;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.42);
+}
+.cb-row .rm {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cb-row .rm:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+}
+.cb-warn {
+  margin: 10px var(--ds-space-5) 0;
+  padding: 8px 10px;
+  border: var(--ds-border-hairline) solid rgba(224, 160, 74, 0.45);
+  border-radius: var(--ds-radius-role-card);
+  background: rgba(224, 160, 74, 0.1);
+  font-size: 11px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.85);
+}
+.cb-note {
+  padding: 10px var(--ds-space-5) 12px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.4);
+}
+
 .wb-inputs {
   /* 吃掉舞台下方的剩余高度：清单越长越该用这块地，而不是让列表在 176px 里滚 */
   flex: 1 1 auto;
