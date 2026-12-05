@@ -2950,6 +2950,10 @@ body.fl-marquee {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--ds-space-4);
 }
+/* 编辑台模式：参数栏只剩数值，4 列在 320 宽里放不下，改 2×2 */
+.rect-crop.compact .rect-crop-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .rect-crop-field {
   display: flex;
   align-items: center;
@@ -4126,6 +4130,29 @@ body.fl-marquee {
 .pv-clip.target {
   outline: 1px dashed var(--ds-color-accent);
   outline-offset: -1px;
+}
+/* 编辑台画面上的取景框：框外压暗，框内留亮，左上角标当前百分比 */
+.pv-crop {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.pv-crop.ro {
+  cursor: default;
+}
+.pv-crop-tag {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-tag);
+  background: var(--ds-color-accent);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .pv-sel {
   position: absolute;

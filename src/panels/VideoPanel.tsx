@@ -163,8 +163,10 @@ function RectCropEditor(props: {
   sourceHeight?: number | null;
   value: RectValue;
   onChange: (next: RectValue) => void;
+  /** 编辑台已经把画面放到中栏了，这里只留数值与像素读数，不再挤一个小画布。 */
+  compact?: boolean;
 }) {
-  const { url, loading, error, aspect, sourceWidth, sourceHeight, value, onChange } = props;
+  const { url, loading, error, aspect, sourceWidth, sourceHeight, value, onChange, compact } = props;
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<{ sx: number; sy: number; cx: number; cy: number } | null>(null);
 
@@ -189,7 +191,8 @@ function RectCropEditor(props: {
       : null;
 
   return (
-    <div className="rect-crop">
+    <div className={`rect-crop${compact ? " compact" : ""}`}>
+      {compact ? null : (
       <div
         className={`rect-crop-box${drag ? " dragging" : ""}`}
         ref={boxRef}
@@ -245,6 +248,7 @@ function RectCropEditor(props: {
           </>
         ) : null}
       </div>
+      )}
       <div className="rect-crop-readout">
         {pxWidth && pxHeight
           ? `裁剪后约 ${pxWidth} × ${pxHeight} px（宽高自动取偶）`
@@ -282,6 +286,98 @@ function RectCropEditor(props: {
       </div>
     </div>
   );
+}
+
+/**
+ * 编辑台画面上的取景框：和参数栏那 4 个数值框共用同一个 value。
+ * 框选类方法的预览目的就是「裁在画面的哪儿、裁掉多少」，所以这件事必须在画面本身上做，
+ * 而不是在参数栏里挤一个 300 宽的小画布。
+ */
+function CropBox({
+  value,
+  onChange,
+  readOnly,
+}: {
+  value: RectValue;
+  onChange?: (next: RectValue) => void;
+  readOnly?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [drag, setDrag] = useState<{ sx: number; sy: number; cx: number; cy: number } | null>(null);
+
+  const locate = (event: React.PointerEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    return {
+      x: clampPct(((event.clientX - rect.left) / Math.max(1, rect.width)) * 100),
+      y: clampPct(((event.clientY - rect.top) / Math.max(1, rect.height)) * 100),
+    };
+  };
+
+  const active = drag ? dragRect(drag) : value;
+
+  return (
+    <div
+      className={`pv-crop${drag ? " dragging" : ""}${readOnly ? " ro" : ""}`}
+      ref={ref}
+      onPointerDown={
+        readOnly
+          ? undefined
+          : (event) => {
+              event.stopPropagation();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              const point = locate(event);
+              setDrag({ sx: point.x, sy: point.y, cx: point.x, cy: point.y });
+            }
+      }
+      onPointerMove={
+        readOnly
+          ? undefined
+          : (event) => {
+              if (!drag) return;
+              const point = locate(event);
+              setDrag((prev) => (prev ? { ...prev, cx: point.x, cy: point.y } : prev));
+            }
+      }
+      onPointerUp={
+        readOnly
+          ? undefined
+          : () => {
+              if (drag) onChange?.(dragRect(drag));
+              setDrag(null);
+            }
+      }
+      onPointerCancel={readOnly ? undefined : () => setDrag(null)}
+    >
+      <div className="rect-crop-dim" style={{ left: 0, top: 0, right: 0, height: `${active.y}%` }} />
+      <div className="rect-crop-dim" style={{ left: 0, top: `${active.y + active.h}%`, right: 0, bottom: 0 }} />
+      <div className="rect-crop-dim" style={{ left: 0, top: `${active.y}%`, width: `${active.x}%`, height: `${active.h}%` }} />
+      <div
+        className="rect-crop-dim"
+        style={{ left: `${active.x + active.w}%`, top: `${active.y}%`, right: 0, height: `${active.h}%` }}
+      />
+      <div
+        className="rect-crop-selection"
+        style={{ left: `${active.x}%`, top: `${active.y}%`, width: `${active.w}%`, height: `${active.h}%` }}
+      >
+        <span className="pv-crop-tag">
+          {Math.round(active.w)}% × {Math.round(active.h)}%
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** 目标比例在画面里能放多大（内接、居中），返回百分比矩形。 */
+function ratioRect(target: number, source: number): RectValue {
+  if (!(target > 0) || !(source > 0)) return { x: 0, y: 0, w: 100, h: 100 };
+  if (target >= source) {
+    const h = (source / target) * 100;
+    return { x: 0, y: (100 - h) / 2, w: 100, h };
+  }
+  const w = (target / source) * 100;
+  return { x: (100 - w) / 2, y: 0, w, h: 100 };
 }
 
 function qualityHintKbps(resolution: string, quality: number): number {
@@ -436,7 +532,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
   useEffect(() => {
-    if (!isCrop || !rectCrop || !firstFile || !ffmpegReady) {
+    if (!isCrop || !rectCrop || !firstFile || !ffmpegReady || editing) {
       setFramePreview({ url: null, loading: false, error: null });
       return;
     }
@@ -778,7 +874,74 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     };
   }, [editing, isSplit, firstFile, splitText]);
 
-  const stageSpec = subtitleSpec ?? splitSpec;
+  /**
+   * 取景类的预览目的：裁的是画面的哪一块、裁掉多少。
+   * 自定义矩形直接在画面上框；按比例则给一个居中的内接框，先让人看见会切掉哪两条边。
+   */
+  const cropSpec = useMemo<StageSpec | null>(() => {
+    if (!editing || !isCrop || !firstFile) return null;
+    const durationSec = firstFile.durationSec ?? 0;
+    if (durationSec <= 0) return null;
+    const srcAspect = firstFile.width && firstFile.height ? firstFile.width / firstFile.height : 16 / 9;
+    const targetRatio =
+      params.crop === "16:9" ? 16 / 9 : params.crop === "1:1" ? 1 : params.crop === "9:16" ? 9 / 16 : 0;
+    const box: RectValue = rectCrop
+      ? {
+          x: params.cropXPct ?? 5,
+          y: params.cropYPct ?? 5,
+          w: params.cropWPct ?? 90,
+          h: params.cropHPct ?? 90,
+        }
+      : targetRatio
+        ? ratioRect(targetRatio, srcAspect)
+        : { x: 0, y: 0, w: 100, h: 100 };
+    const pxW = firstFile.width ? Math.max(2, Math.floor((firstFile.width * box.w) / 100 / 2) * 2) : null;
+    const pxH = firstFile.height ? Math.max(2, Math.floor((firstFile.height * box.h) / 100 / 2) * 2) : null;
+    return {
+      durationSec,
+      caption: rectCrop ? "框选 → 裁剪" : "比例 → 裁剪",
+      media: { path: firstFile.path, aspect: srcAspect },
+      overlay:
+        rectCrop || targetRatio ? (
+          <CropBox
+            value={box}
+            readOnly={!rectCrop}
+            onChange={
+              rectCrop
+                ? (next) =>
+                    setParams((prev) => ({
+                      ...prev,
+                      cropXPct: next.x,
+                      cropYPct: next.y,
+                      cropWPct: next.w,
+                      cropHPct: next.h,
+                    }))
+                : undefined
+            }
+          />
+        ) : undefined,
+      tracks: [{ name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: firstFile.name }] }],
+      note: rectCrop
+        ? pxW && pxH
+          ? `裁剪后约 ${pxW} × ${pxH} px · 宽高自动取偶`
+          : "按源画面百分比裁剪 · 宽高自动取偶"
+        : params.crop === "source"
+          ? "保持原始画面：整幅保留，不裁边"
+          : `居中裁成 ${params.crop}${pxW && pxH ? ` · 约 ${pxW} × ${pxH} px` : " · 宽高自动取偶"}`,
+    };
+  }, [
+    editing,
+    isCrop,
+    rectCrop,
+    firstFile,
+    params.crop,
+    params.cropXPct,
+    params.cropYPct,
+    params.cropWPct,
+    params.cropHPct,
+  ]);
+
+  const stageSpec = subtitleSpec ?? splitSpec ?? cropSpec;
 
   return (
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
@@ -1012,6 +1175,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             ) : (
               <Field label="框选裁剪区域" tag="百分比">
                 <RectCropEditor
+                  compact={Boolean(stageSpec)}
                   url={framePreview.url}
                   loading={framePreview.loading}
                   error={framePreview.error}
