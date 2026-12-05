@@ -725,6 +725,13 @@ export interface CommandPreviewSpec {
   params: Record<string, unknown>;
 }
 
+/** 音频波形：后端按桶给幅值（0..1），前端只负责画，不搬 PCM。 */
+export interface AudioPeaks {
+  durationSec: number;
+  buckets: number[];
+  cached: boolean;
+}
+
 export const api = {
   flavorInfo: () => invoke<FlavorInfo>("flavor_info"),
   /** 中栏「等效命令」：后端用执行期同一组 build_* 生成 argv，返回 null 表示该方法不支持预览。 */
@@ -743,6 +750,8 @@ export const api = {
       timeSec: timeSec ?? null,
       maxEdge: maxEdge ?? null,
     }),
+  audioPeaks: (path: string, buckets?: number) =>
+    invoke<AudioPeaks>("audio_peaks", { path, buckets: buckets ?? null }),
   enqueue: (specs: JobSpec[]) => invoke<Job[]>("enqueue_jobs", { specs }),
   listJobs: () => invoke<Job[]>("list_jobs"),
   cancelJob: (id: string) => invoke<void>("cancel_job", { id }),

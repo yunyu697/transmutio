@@ -23,6 +23,7 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
+import { EditStage, fmtTC, type StageSpec } from "../components/EditStage";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -43,6 +44,8 @@ interface AudioPanelProps {
   caps: Capabilities | null;
   outputDir: string;
   ffmpegReady: boolean;
+  /** 编辑态才画编辑台；队列态中栏只有 312 宽，编辑台在那里没有位置。缺省按编辑态处理。 */
+  editing?: boolean;
   onChangeOutputDir: (dir: string) => void;
   onEnqueued: (jobs: Job[]) => void;
   toast: (text: string, kind?: "ok" | "error" | "info") => void;
@@ -871,6 +874,7 @@ function AudioTrimPanel({
   caps,
   outputDir,
   ffmpegReady,
+  editing = true,
   onChangeOutputDir,
   onEnqueued,
   toast,
@@ -937,6 +941,64 @@ function AudioTrimPanel({
       ? { duration: rangeLength * usable.length, bytes: (kbps * 1000 * rangeLength * usable.length) / 8 }
       : null;
 
+  // —— 编辑台：波形来自后端分桶峰值，选区在时间轴上拖，松手写回 startSec / endSec ——
+  const previewFile = usable[0] ?? null;
+  const previewPath = previewFile?.path ?? "";
+  const previewDur = previewFile?.durationSec && previewFile.durationSec > 0 ? previewFile.durationSec : 0;
+  const previewName = previewFile?.name ?? "";
+  const [wave, setWave] = useState<number[] | null>(null);
+  useEffect(() => {
+    if (!previewPath) {
+      setWave(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .audioPeaks(previewPath, 900)
+      .then((res) => {
+        if (!cancelled) setWave(res.buckets);
+      })
+      .catch(() => {
+        // 没有音轨 / 网络盘超时：退回只有时间轴，不编造波形
+        if (!cancelled) setWave(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewPath]);
+
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!editing || !previewFile || !previewPath) return null;
+    const dur = previewDur > 0 ? previewDur : Math.max(params.endSec, 30);
+    const from = Math.min(1, Math.max(0, params.startSec / dur));
+    const to = Math.min(1, Math.max(from + 0.005, params.endSec / dur));
+    const clipLength = Math.max(0, params.endSec - params.startSec);
+    const outOfRange = previewDur > 0 && params.endSec > previewDur + 0.05;
+    return {
+      durationSec: dur,
+      caption: "截取区间",
+      media: { path: previewPath, audioOnly: true, title: previewName, meta: formatDuration(dur) },
+      tracks: [
+        {
+          name: "音频",
+          icon: "wave",
+          audio: true,
+          clips: [{ from: 0, to: 1, label: previewName }],
+          wave,
+        },
+      ],
+      selection: { from, to },
+      onSelection: (nextFrom, nextTo) => {
+        const startSec = Math.max(0, Math.round(nextFrom * dur * 10) / 10);
+        const endSec = Math.min(dur, Math.round(nextTo * dur * 10) / 10);
+        if (endSec > startSec) patch({ startSec, endSec });
+      },
+      note: outOfRange
+        ? `区间终点超出源时长 ${formatDuration(previewDur)}，入队会被拒绝`
+        : `从 ${fmtTC(params.startSec)} 截到 ${fmtTC(params.endSec)} · 共 ${formatDuration(clipLength)}${previewDur > 0 ? ` · 源 ${formatDuration(previewDur)}` : ""}`,
+    };
+  }, [editing, previewFile, previewPath, previewDur, previewName, params.startSec, params.endSec, wave]);
+
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
     if (!picks.length) {
@@ -996,7 +1058,7 @@ function AudioTrimPanel({
   };
 
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -1007,6 +1069,11 @@ function AudioTrimPanel({
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
+          </div>
+        ) : null}
+        {stageSpec ? (
+          <div className="wb-stage">
+            <EditStage spec={stageSpec} />
           </div>
         ) : null}
       </div>

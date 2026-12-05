@@ -11,6 +11,7 @@ pub mod flavor;
 pub mod flavor_check;
 pub mod headless;
 mod jobs;
+pub mod peaks;
 pub mod preset;
 pub mod preview;
 pub mod probe;
@@ -138,6 +139,23 @@ async fn preview_frame(
         max_edge.unwrap_or(960),
     )
     .await
+}
+
+/// 编辑台波形：只给分桶幅值，前端自己画。不返回 PCM。
+#[tauri::command]
+async fn audio_peaks(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+    buckets: Option<u32>,
+) -> Result<peaks::AudioPeaks, String> {
+    let ffmpeg = {
+        let tools = state.tools.lock().await;
+        tools
+            .as_ref()
+            .and_then(|t| t.ffmpeg.as_ref().map(|p| p.path.clone()))
+    };
+    let ffmpeg = ffmpeg.ok_or_else(|| "未找到 ffmpeg，无法读取波形".to_string())?;
+    peaks::audio_peaks(&ffmpeg, &path, buckets.unwrap_or(1000)).await
 }
 
 /// 中栏「等效命令」：把面板当前参数交给执行期同一组 build_* 生成 argv（只读预览）。
@@ -462,6 +480,7 @@ pub fn run() {
             probe_files,
             list_device_presets,
             preview_frame,
+            audio_peaks,
             preview_command,
             enqueue_jobs,
             list_jobs,

@@ -28,6 +28,11 @@ export interface StageTrack {
   empty?: string;
   /** 块可拖动换序（合并的拼接顺序就靠这个改）；要配 onReorder 才生效。 */
   reorder?: boolean;
+  /**
+   * 波形包络：0..1 的幅值数组，由后端 `audio_peaks` 给出。
+   * 只按轨道宽度拉伸，不做时间对齐计算 —— 轨道本来就代表整段时长。
+   */
+  wave?: number[] | null;
 }
 
 export interface StageMedia {
@@ -38,6 +43,8 @@ export interface StageMedia {
   audioOnly?: boolean;
   title?: string;
   meta?: string;
+  /** 卡片右侧那句灰色小字（缺省说明看时间轴）。 */
+  hint?: string;
 }
 
 export interface StageSpec {
@@ -104,6 +111,23 @@ function usePreviewFrame(path: string | undefined, sec: number, enabled: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
   return state;
+}
+
+/** 把幅值数组折成一条上下对称的闭合包络；viewBox 固定 1000×100，靠 preserveAspectRatio 拉伸。 */
+function wavePath(peaks: number[]): string {
+  const count = peaks.length;
+  if (count < 2) return "";
+  const step = 1000 / (count - 1);
+  const top: string[] = [];
+  const bottom: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const x = (i * step).toFixed(1);
+    // 静音段留一条 1px 级的底线，否则整段没有痕迹，看着像没读到文件
+    const h = Math.max(0.012, Math.min(1, peaks[i] || 0)) * 47;
+    top.push(`${x},${(50 - h).toFixed(1)}`);
+    bottom.push(`${x},${(50 + h).toFixed(1)}`);
+  }
+  return `M${top.join("L")}L${bottom.reverse().join("L")}Z`;
 }
 
 export function EditStage({ spec }: { spec: StageSpec }) {
@@ -294,7 +318,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
               <b>{spec.media.title ?? "音频"}</b>
               <span>{spec.media.meta ?? ""}</span>
             </div>
-            <em>波形需要后端波形接口，这里先只标时间</em>
+            <em>{spec.media.hint ?? "音频文件没有画面 · 看下方时间轴"}</em>
           </div>
         ) : (
           <div
@@ -361,6 +385,11 @@ export function EditStage({ spec }: { spec: StageSpec }) {
                 </div>
               ))}
               {track.empty ? <span className="pv-empty">{track.empty}</span> : null}
+              {track.wave && track.wave.length > 1 ? (
+                <svg className="pv-wave" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                  <path d={wavePath(track.wave)} />
+                </svg>
+              ) : null}
               {index === 0
                 ? (spec.cuts ?? []).map((c, ci) => {
                     const at = cutDrag?.index === ci ? cutDrag.at : c;
