@@ -117,7 +117,7 @@ function usePreviewFrame(path: string | undefined, sec: number, enabled: boolean
 }
 
 /** 把幅值数组折成一条上下对称的闭合包络；viewBox 固定 1000×100，靠 preserveAspectRatio 拉伸。 */
-function wavePath(peaks: number[]): string {
+export function wavePath(peaks: number[]): string {
   const count = peaks.length;
   if (count < 2) return "";
   const step = 1000 / (count - 1);

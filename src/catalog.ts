@@ -66,7 +66,7 @@ export const sections: SectionDef[] = [
       m("audio", "audio-merge", "音频合并", "多文件顺序拼接 · 统一采样率与声道", "merge", true, "audio"),
       m("audio", "audio-mix", "音频混音", "多路同时混合 · 等权衰减防削波 · 取最长时长", "mux", true, "audio"),
       m("audio", "audio-trim", "音频截取", "按时间区间截取并重编码", "scissors", true, "audio"),
-      m("audio", "audio-speed", "变速与变调", "不改变音高的速度调整", "speed", false),
+      m("audio", "audio-speed", "变速与变调", "不改变音高的速度调整", "speed", true, "audio"),
       m("audio", "audio-volume", "音量标准化", "EBU R128（-16 LUFS），输出 MP3/AAC", "volume", true, "audio"),
     ],
   },

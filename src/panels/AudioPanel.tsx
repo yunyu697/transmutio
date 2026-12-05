@@ -23,7 +23,7 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
-import { EditStage, fmtTC, type StageSpec } from "../components/EditStage";
+import { EditStage, fmtTC, wavePath, type StageSpec } from "../components/EditStage";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -65,6 +65,7 @@ function AudioTranscode({
   caps,
   outputDir,
   ffmpegReady,
+  editing = true,
   onChangeOutputDir,
   onEnqueued,
   toast,
@@ -155,6 +156,56 @@ function AudioTranscode({
   const probeNotice = formatProbeNotice(ffmpegReady, caps);
   const lossy = formatSpec.lossy;
 
+  // —— 编辑台：变速的预览目的不是顺序也不是叠加，而是「变完还有多长」——
+  const usable = files.filter((file) => !file.error && (file.durationSec ?? 0) > 0);
+  const speedPreview = methodId === "audio-speed" && editing;
+  const waves = useAudioPeaks(
+    speedPreview ? usable.map((file) => file.path) : [],
+    speedPreview,
+  );
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!speedPreview) return null;
+    const first = usable[0];
+    const orig = first?.durationSec ?? 0;
+    if (!first || orig <= 0) return null;
+    const speed = params.speed || 1;
+    const next = orig / speed;
+    const total = Math.max(orig, next);
+    const wave = waves[first.path] ?? null;
+    return {
+      durationSec: total,
+      caption: "原长与变速后",
+      media: {
+        path: `speed:${speed}:${Math.round(orig)}`,
+        audioOnly: true,
+        title: `以第 1 个文件为例 · ${speedLabel(speed)}`,
+        meta: `${fmtTC(orig)} → ${fmtTC(next)}`,
+        hint: "上条原长，下条变速后；波形按块宽压缩，只示意长度",
+      },
+      tracks: [
+        {
+          name: "原长",
+          icon: "wave",
+          audio: true,
+          clips: [{ from: 0, to: orig / total, label: `原长 ${fmtTC(orig)}`, wave }],
+        },
+        {
+          name: "变速后",
+          icon: "wave",
+          audio: true,
+          clips: [
+            { from: 0, to: next / total, label: `${speedLabel(speed)} · ${fmtTC(next)}`, wave },
+          ],
+        },
+      ],
+      note: `倍速 ${speedLabel(speed)} · ${fmtTC(orig)} → ${fmtTC(next)} · ${
+        params.keepPitch ? "atempo 链式变速，音高不变" : "重采样变速，音高随速度变化"
+      }${usable.length > 1 ? ` · 其余 ${usable.length - 1} 个文件同样处理` : ""}`,
+    };
+    // usable 每次渲染都是新数组，但它只影响「第几个文件/还有几个」，随 files 走即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speedPreview, files, params.speed, params.keepPitch, waves]);
+
   const estimate = useMemo(() => {
     const rawDuration = files.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
     if (!rawDuration || !lossy) return null;
@@ -236,10 +287,14 @@ function AudioTranscode({
   };
 
   const title =
-    methodId === "audio-volume" ? "音量标准化" : `音频转 ${formatSpec.label}`;
+    methodId === "audio-volume"
+      ? "音量标准化"
+      : methodId === "audio-speed"
+        ? "变速与变调"
+        : `音频转 ${formatSpec.label}`;
 
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -251,6 +306,20 @@ function AudioTranscode({
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
           </div>
+        ) : null}
+        {stageSpec ? (
+          <div className="wb-stage audio">
+            <EditStage spec={stageSpec} />
+          </div>
+        ) : null}
+        {stageSpec && usable.length ? (
+          <StageInputs
+            files={usable}
+            waves={waves}
+            hint="每个文件各自变速，时长列为 原长 → 变速后"
+            onRemove={remove}
+            speed={params.speed || 1}
+          />
         ) : null}
       </div>
 
@@ -328,7 +397,7 @@ function AudioTranscode({
             icon="sliders"
             count={5}
             collapsed
-            open={params.speed !== 1 || params.normalize || params.volume.enabled}
+            open={params.speed !== 1 || params.normalize || params.volume.enabled || methodId === "audio-speed"}
           >
             <Field label="采样率">
               <Segmented
@@ -543,6 +612,100 @@ const DEFAULT_OUTPUT: AudioMergeParams = {
   normalize: false,
 };
 
+/**
+ * 峰值只问一次、按路径存：舞台里的块和下方清单的缩略波形用的是同一份数据，
+ * 免得同一个文件被 ffmpeg 解两遍。600 桶按秒算约 10 点/秒，够看出哪段有声。
+ */
+function useAudioPeaks(paths: string[], enabled: boolean) {
+  const key = paths.join("|");
+  const [waves, setWaves] = useState<Record<string, number[] | null>>({});
+  useEffect(() => {
+    if (!enabled || !key) return;
+    let cancelled = false;
+    paths.forEach((path) => {
+      api
+        .audioPeaks(path, 600)
+        .then((res) => {
+          if (!cancelled) setWaves((prev) => ({ ...prev, [path]: res.buckets }));
+        })
+        .catch(() => {
+          // 无音轨 / 网络盘超时：留空，由调用方画一条基线，不编造波形
+          if (!cancelled) setWaves((prev) => ({ ...prev, [path]: null }));
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // key 已覆盖全部路径；数组每次渲染都是新身份，不能进依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, key]);
+  return waves;
+}
+
+/**
+ * 舞台下方的输入清单：既回答「加了哪些、各多长」，也是唯一能撤掉加错文件的地方。
+ * 铺满剩余高度，行内带缩略波形；没有峰值时画基线而不是画一条假波形。
+ */
+function StageInputs({
+  files,
+  waves,
+  hint,
+  onRemove,
+  speed,
+}: {
+  files: MediaInfo[];
+  waves: Record<string, number[] | null>;
+  hint: string;
+  onRemove?: (path: string) => void;
+  speed?: number;
+}) {
+  return (
+    <div className="wb-inputs">
+      <div className="wb-inputs-h">
+        输入
+        <span>
+          {files.length} 个 · {hint}
+        </span>
+      </div>
+      <ul>
+        {files.map((file, index) => {
+          const sec = file.durationSec ?? 0;
+          const wave = waves[file.path];
+          return (
+            <li key={file.path}>
+              <i className="ord">{index + 1}</i>
+              <b title={file.path}>{file.name}</b>
+              <span className="dur">
+                {speed && speed !== 1 ? `${fmtTC(sec)} → ${fmtTC(sec / speed)}` : formatDuration(sec)}
+              </span>
+              {onRemove ? (
+                <button
+                  type="button"
+                  className="rm"
+                  onClick={() => onRemove(file.path)}
+                  title={`移出 ${file.name}`}
+                  aria-label={`移出 ${file.name}`}
+                >
+                  ×
+                </button>
+              ) : (
+                <i className="gap" aria-hidden="true" />
+              )}
+              <svg className="thumb" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                {wave && wave.length > 1 ? (
+                  <path d={wavePath(wave)} />
+                ) : (
+                  <line x1="0" y1="50" x2="1000" y2="50" />
+                )}
+              </svg>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function AudioOutputSettings({
   params,
   patch,
@@ -695,29 +858,10 @@ function AudioMergePanel({
       : null;
 
   // —— 编辑台：每路各取一份峰值，按各自时长画在自己的块里 ——
-  const wavePaths = usable.filter((file) => (file.durationSec ?? 0) > 0).map((file) => file.path);
-  const waveKey = wavePaths.join("|");
-  const [waves, setWaves] = useState<Record<string, number[] | null>>({});
-  useEffect(() => {
-    if (!editing || !waveKey) return;
-    let cancelled = false;
-    wavePaths.forEach((path) => {
-      api
-        .audioPeaks(path, 600)
-        .then((res) => {
-          if (!cancelled) setWaves((prev) => ({ ...prev, [path]: res.buckets }));
-        })
-        .catch(() => {
-          // 无音轨 / 网络盘超时：只画块本身，不编造波形
-          if (!cancelled) setWaves((prev) => ({ ...prev, [path]: null }));
-        });
-    });
-    return () => {
-      cancelled = true;
-    };
-    // waveKey 已经覆盖全部路径；数组每次渲染都是新身份，不能进依赖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, waveKey]);
+  const waves = useAudioPeaks(
+    usable.filter((file) => (file.durationSec ?? 0) > 0).map((file) => file.path),
+    editing,
+  );
 
   /**
    * 两个方法的预览目的不一样，所以不是一副骨架：
@@ -765,13 +909,14 @@ function AudioMergePanel({
     }
 
     let at = 0;
-    const clips = picks.map((file, index) => {
+    const clips = picks.map((file) => {
       const from = at / total;
       at += file.durationSec ?? 0;
       return {
         from,
         to: Math.min(1, at / total),
-        label: `${index + 1}. ${file.name}`,
+        // 顺序已经由块的左右位置表达，块内再写序号会和波形抢地方
+        label: file.name,
         wave: waveOf(file.path),
       };
     });
@@ -878,33 +1023,14 @@ function AudioMergePanel({
           </div>
         ) : null}
         {editing && usable.length ? (
-          // 轨道上能看顺序、能拖块，但「撤掉一个加错的文件」只能在这里做；顺带把舞台下方的空白用起来
-          <div className="wb-inputs">
-            <div className="wb-inputs-h">
-              输入
-              <span>
-                {usable.length} 个 · {mix ? "同时混合，顺序不影响结果" : "顺序即拼接顺序"}
-              </span>
-            </div>
-            <ul>
-              {usable.map((file, index) => (
-                <li key={file.path}>
-                  <i className="ord">{index + 1}</i>
-                  <b title={file.path}>{file.name}</b>
-                  <span>{formatDuration(file.durationSec ?? 0)}</span>
-                  <button
-                    type="button"
-                    className="rm"
-                    onClick={() => remove(file.path)}
-                    title={`移出 ${file.name}`}
-                    aria-label={`移出 ${file.name}`}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          // 轨道上能看顺序、能拖块，但「撤掉一个加错的文件」只能在这里做；
+          // 列表撑满舞台下方的空白，长清单也不必再挤在 176px 里滚
+          <StageInputs
+            files={usable}
+            waves={waves}
+            hint={mix ? "同时混合，顺序不影响结果" : "顺序即拼接顺序"}
+            onRemove={remove}
+          />
         ) : null}
       </div>
 
