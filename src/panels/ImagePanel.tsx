@@ -3,6 +3,7 @@ import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type CompressParams, type ImageGifParams, type ImageParams, type Job, type MediaInfo, type WatermarkParams } from "../lib/api";
 import { CompressBudget } from "../components/CompressBudget";
 import { ResizeFrames } from "../components/ResizeFrames";
+import { ImageWatermark } from "../components/ImageWatermark";
 import {
   CommandFold,
   DropZone,
@@ -337,11 +338,25 @@ export function ImagePanel({
   const isResize = methodId === "image-resize";
   const resizeUsable = isResize ? files.filter((file) => !file.error) : [];
   const resizePreview = isResize && editing && resizeUsable.length > 0;
-  /** 两步走的两个方法：都不在加文件时立刻入队。 */
-  const stagedPreview = compressPreview || resizePreview;
-  /** 清单里有几张可以进队（压缩要求有体积，缩放只要尺寸读得到）。 */
-  const stagedCount = isCompress ? compressUsable.length : isResize ? resizeUsable.length : 0;
-  const stagedVerb = isCompress ? "开始压缩" : "开始缩放";
+  /** 水印看落点：加入只进清单，锚点 / 大小 / 留白确认后再点「开始加水印」。 */
+  const watermarkUsable = isWatermark ? files.filter((file) => !file.error) : [];
+  const watermarkPreview = isWatermark && editing && watermarkUsable.length > 0;
+  /** 水印没开或没选到素材时，「开始加水印」只是一次空转的转码，不给这个按钮。 */
+  const watermarkReady = params.watermark.enabled && params.watermark.path !== "";
+  /** 两步走的方法：都不在加文件时立刻入队。 */
+  const twoStep = isCompress || isResize || isWatermark;
+  const stagedPreview = compressPreview || resizePreview || watermarkPreview;
+  /** 清单里有几张可以进队（压缩要求有体积，缩放与水印只要文件读得到）。 */
+  const stagedCount = isCompress
+    ? compressUsable.length
+    : isResize
+      ? resizeUsable.length
+      : isWatermark
+        ? watermarkReady
+          ? watermarkUsable.length
+          : 0
+        : 0;
+  const stagedVerb = isCompress ? "开始压缩" : isResize ? "开始缩放" : "开始加水印";
   const addFiles = async () => {
     await pick();
   };
@@ -368,6 +383,16 @@ export function ImagePanel({
         {resizePreview ? (
           <div className="wb-stage budget">
             <ResizeFrames files={resizeUsable} params={params} onRemove={remove} />
+          </div>
+        ) : null}
+        {watermarkPreview ? (
+          <div className="wb-stage budget">
+            <ImageWatermark
+              files={watermarkUsable}
+              params={params}
+              onRemove={remove}
+              onAnchor={(position) => setWatermark("position", position)}
+            />
           </div>
         ) : null}
       </div>
@@ -903,7 +928,7 @@ export function ImagePanel({
           <button
             className="main"
             onClick={
-              isCompress || isResize
+              twoStep
                 ? stagedCount
                   ? () => void start()
                   : addFiles
@@ -913,17 +938,19 @@ export function ImagePanel({
             title={
               compressUnsupported
                 ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始"
-                : isCompress || isResize
-                  ? stagedCount
-                    ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
-                    : "选择图片后先放进清单"
+                : twoStep
+                  ? isWatermark && !watermarkReady
+                    ? "水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」"
+                    : stagedCount
+                      ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
+                      : "选择图片后先放进清单"
                   : "选择图片后按当前参数立刻入队"
             }
           >
             <Icon name={stagedCount ? "play" : "plus"} size={13} />
             {starting
               ? "正在入队…"
-              : isCompress || isResize
+              : twoStep
                 ? stagedCount
                   ? stagedVerb
                   : "加入文件"
@@ -956,6 +983,7 @@ export function ImagePanel({
               {totals.duration ? ` · 时长 ${formatDuration(totals.duration)}` : ""}
               {compressPreview ? " · 确认预算后点「开始压缩」" : ""}
               {resizePreview ? " · 确认画幅后点「开始缩放」" : ""}
+              {watermarkPreview ? " · 确认落点后点「开始加水印」" : ""}
             </>
           ) : (
             "拖图片进来，或点「加入文件」，按当前参数生效"

@@ -1,33 +1,13 @@
 import type { ImageParams, MediaInfo } from "../lib/api";
+import { imageFinalDims } from "../lib/imageGeometry";
 
 /**
  * 图片缩放的预览目的：不是「画面好不好看」（图片读不到像素，画不出来就不画），
  * 而是「缩成多大、按哪条边缩、会不会根本不缩」。
  *
  * 画幅框按真实宽高比画、两框共用同一比例尺，所以「新框比原框小多少」是可以直接看出来的；
- * 数字只用确定几何：后端 image_base_dims 是 裁 → 旋 → min(1, 最长边/上限) 等比缩，只缩不放。
+ * 尺寸一律由 `imageFinalDims` 给（与后端同序），不在这里另写一套公式。
  */
-
-/** 与后端 crop_dimensions 同口径：比例裁剪取内接矩形，宽高取偶。 */
-function ratioDims(ratio: string, w: number, h: number): [number, number] {
-  let cw = w;
-  let ch = h;
-  if (ratio === "16:9") {
-    cw = Math.min(w, Math.floor((h * 16) / 9));
-    ch = Math.min(h, Math.floor((w * 9) / 16));
-  } else if (ratio === "1:1") {
-    const side = Math.min(w, h);
-    cw = side;
-    ch = side;
-  } else if (ratio === "9:16") {
-    cw = Math.min(w, Math.floor((h * 9) / 16));
-    ch = Math.min(h, Math.floor((w * 16) / 9));
-  } else if (ratio === "4:3") {
-    cw = Math.min(w, Math.floor((h * 4) / 3));
-    ch = Math.min(h, Math.floor((w * 3) / 4));
-  }
-  return [Math.max(2, Math.min(w, Math.floor(cw / 2) * 2 || 2)), Math.max(2, Math.min(h, Math.floor(ch / 2) * 2 || 2))];
-}
 
 export function ResizeFrames({
   files,
@@ -43,31 +23,12 @@ export function ResizeFrames({
   const rows = files.map((file) => {
     const w0 = file.width ?? 0;
     const h0 = file.height ?? 0;
-    const known = w0 > 0 && h0 > 0;
-    // 裁 → 旋 → 缩，与后端 filters 的顺序一致；EXIF 摆正读不到，这里按入口尺寸算。
-    let w = w0;
-    let h = h0;
-    let cropped = false;
-    if (known && params.cropMode === "ratio") {
-      const [cw, ch] = ratioDims(params.cropRatio, w, h);
-      cropped = cw !== w || ch !== h;
-      w = cw;
-      h = ch;
-    } else if (known && params.cropMode === "custom") {
-      const cw = Math.max(2, Math.min(w, params.cropW || w));
-      const ch = Math.max(2, Math.min(h, params.cropH || h));
-      cropped = cw !== w || ch !== h;
-      w = cw;
-      h = ch;
-    }
-    const rotated = params.rotation === "90" || params.rotation === "270";
-    if (rotated) [w, h] = [h, w];
-    const long = Math.max(w, h);
-    const factor = known && edge && long > 0 ? Math.min(1, edge / long) : 1;
-    const outW = known ? Math.max(1, Math.round(w * factor)) : null;
-    const outH = known ? Math.max(1, Math.round(h * factor)) : null;
+    const dims = imageFinalDims(params, w0, h0);
+    const { known, w, h, cropped, rotated, factor } = dims;
+    const outW = known ? dims.w : null;
+    const outH = known ? dims.h : null;
     const before = known ? w * h : 0;
-    const after = known && outW && outH ? outW * outH : 0;
+    const after = known ? dims.w * dims.h : 0;
     return {
       file,
       known,
