@@ -757,8 +757,23 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
       },
       tracks,
       cuts,
+      // 切点可直接拖：只动相邻两段的边界，松手才写回分段文本
+      onCutMove: segments
+        ? (index, at) => {
+            const target = segments[index];
+            if (!target) return;
+            const t = Math.round(at * durationSec * 10) / 10;
+            const min = Math.round((target.startSec + 0.1) * 10) / 10;
+            const max = Math.round(((segments[index + 1]?.endSec ?? durationSec) - 0.1) * 10) / 10;
+            if (t < min || t > max) return;
+            const next = segments.map((seg, i) =>
+              i === index ? { ...seg, endSec: t } : i === index + 1 ? { ...seg, startSec: t } : seg,
+            );
+            setSplitText(next.map((seg) => `${Math.round(seg.startSec * 10) / 10}-${Math.round(seg.endSec * 10) / 10}`).join("\n"));
+          }
+        : undefined,
       note: segments
-        ? `共 ${segments.length} 段 · 最长 ${fmtTC(longest)} · 切点已在轨道标出`
+        ? `共 ${segments.length} 段 · 最长 ${fmtTC(longest)} · 切点可拖动微调`
         : "还没填分段：按「开始-结束」逐行写，切点会立刻画在轨道上",
     };
   }, [editing, isSplit, firstFile, splitText]);

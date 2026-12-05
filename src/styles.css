@@ -4087,6 +4087,46 @@ body.fl-marquee {
   background: rgba(255, 255, 255, 0.62);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+/* 可拖的切点：加宽成 7px 的隐形手柄，视觉仍是一根线 + 小旗标 */
+.pv-cut.can-drag {
+  width: 7px;
+  margin-left: -3px;
+  background: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.pv-cut.can-drag::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-left: 1px solid color-mix(in srgb, var(--ds-color-accent) 72%, transparent);
+  transition: background 120ms;
+}
+.pv-cut.can-drag:hover::before,
+.pv-cut.can-drag.drag::before {
+  background: color-mix(in srgb, var(--ds-color-accent) 18%, transparent);
+}
+.pv-cut.can-drag::after {
+  left: -1px;
+  width: 9px;
+  height: 7px;
+  background: color-mix(in srgb, var(--ds-color-accent) 85%, transparent);
+}
+.pv-clip.movable {
+  cursor: grab;
+  touch-action: none;
+}
+.pv-clip.movable:active,
+.pv-clip.drag {
+  cursor: grabbing;
+}
+.pv-clip.drag {
+  opacity: 0.4;
+}
+.pv-clip.target {
+  outline: 1px dashed var(--ds-color-accent);
+  outline-offset: -1px;
+}
 .pv-sel {
   position: absolute;
   top: 2px;

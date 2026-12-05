@@ -56,7 +56,7 @@ function namingSpec(naming: Naming) {
 
 export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack, editing = true }: CompositePanelProps) {
   const list = useMediaFiles("video");
-  const { files, busy, notice, pick, remove, clear } = list;
+  const { files, busy, notice, pick, remove, clear, move } = list;
   const defaults: MergeParams = {
     mode: "auto",
     resolution: "source",
@@ -172,12 +172,21 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
     const head = usable[0];
     return {
       durationSec: total,
-      caption: "按列表顺序拼接",
+      caption: "按加入顺序拼接",
       media: { path: head.path, aspect: head.width && head.height ? head.width / head.height : 16 / 9 },
-      tracks: [{ name: "视频", icon: "film", clips }],
-      note: `${usable.length} 个文件 · 合计 ${fmtTC(total)} · 按加入顺序拼接`,
+      tracks: [{ name: "视频", icon: "film", clips, reorder: true }],
+      // 轨道上拖块换序：合并的顺序问题就在轨道上解决，不必再去别处找列表
+      onReorder: (from, to) => {
+        const moving = usable[from];
+        const anchor = usable[to];
+        if (!moving || !anchor || from === to) return;
+        const anchorIndex = files.findIndex((file) => file.path === anchor.path);
+        if (anchorIndex < 0) return;
+        move([moving.path], to > from ? anchorIndex + 1 : anchorIndex);
+      },
+      note: `${usable.length} 个文件 · 合计 ${fmtTC(total)} · 拖动块可改拼接顺序`,
     };
-  }, [editing, files]);
+  }, [editing, files, move]);
 
   return (
     <div className={`workbench${stageSpec ? " staged" : ""}`}>

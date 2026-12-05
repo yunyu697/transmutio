@@ -26,6 +26,8 @@ export interface StageTrack {
   clips: StageClip[];
   /** 空轨说明：例如字幕还没挂文件时写「未选择字幕文件」。 */
   empty?: string;
+  /** 块可拖动换序（合并的拼接顺序就靠这个改）；要配 onReorder 才生效。 */
+  reorder?: boolean;
 }
 
 export interface StageMedia {
@@ -47,8 +49,11 @@ export interface StageSpec {
   /** 可选区间（比例）；给了 onSelection 才能拖。 */
   selection?: { from: number; to: number } | null;
   onSelection?: (from: number, to: number) => void;
-  /** 只读切点（比例）。 */
+  /** 切点（比例）。给了 onCutMove 才能拖，拖动松手才回调一次。 */
   cuts?: number[];
+  onCutMove?: (index: number, at: number) => void;
+  /** 块拖动换序：from/to 是该轨 clips 里的下标，松手时回调一次。 */
+  onReorder?: (from: number, to: number) => void;
   /** 右下角「参数 → 结果」的因果注脚。 */
   note?: string;
   /** 预览头标签。 */
@@ -206,6 +211,77 @@ export function EditStage({ spec }: { spec: StageSpec }) {
     }
   };
 
+  /** 落点在哪个块：按块的横向中点判，落在哪个块就算插到它位置上。 */
+  const dropIndex = (clips: StageClip[], t: number) => {
+    for (let i = 0; i < clips.length; i += 1) {
+      if (t < (clips[i].from + clips[i].to) / 2) return i;
+    }
+    return Math.max(0, clips.length - 1);
+  };
+
+  // —— 块拖动换序：按下先记着，移动超过 5px 才算拖，否则当成普通 seek ——
+  const clipDrag = useRef<{ track: number; index: number; x0: number; live: boolean } | null>(null);
+  const [clipDrop, setClipDrop] = useState<{ track: number; from: number; at: number } | null>(null);
+
+  const onClipDown = (event: React.PointerEvent<HTMLDivElement>, trackIndex: number, ci: number) => {
+    const track = spec.tracks[trackIndex];
+    if (!track?.reorder || !spec.onReorder) return;
+    event.stopPropagation();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    clipDrag.current = { track: trackIndex, index: ci, x0: event.clientX, live: false };
+  };
+
+  const onClipMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = clipDrag.current;
+    if (!drag) return;
+    if (!drag.live) {
+      if (Math.abs(event.clientX - drag.x0) < 5) return;
+      drag.live = true;
+    }
+    const clips = spec.tracks[drag.track].clips;
+    setClipDrop({ track: drag.track, from: drag.index, at: dropIndex(clips, fracOf(event.clientX)) });
+  };
+
+  const onClipUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = clipDrag.current;
+    clipDrag.current = null;
+    setClipDrop(null);
+    if (!drag) return;
+    const el = event.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    if (!drag.live) {
+      // 没拖动：沿用手势的老意思，把播放头移到这里
+      commitPos(fracOf(event.clientX));
+      return;
+    }
+    const clips = spec.tracks[drag.track].clips;
+    const to = dropIndex(clips, fracOf(event.clientX));
+    if (to !== drag.index) spec.onReorder?.(drag.index, to);
+  };
+
+  // —— 切点拖动：拖动中先本地预览位置，松手才回调 ——
+  const [cutDrag, setCutDrag] = useState<{ index: number; at: number } | null>(null);
+
+  const onCutDown = (event: React.PointerEvent<HTMLElement>, ci: number) => {
+    if (!spec.onCutMove) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setCutDrag({ index: ci, at: spec.cuts?.[ci] ?? 0 });
+  };
+
+  const onCutMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (!cutDrag) return;
+    setCutDrag({ index: cutDrag.index, at: fracOf(event.clientX) });
+  };
+
+  const onCutUp = (event: React.PointerEvent<HTMLElement>) => {
+    if (!cutDrag) return;
+    const el = event.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    spec.onCutMove?.(cutDrag.index, fracOf(event.clientX));
+    setCutDrag(null);
+  };
+
   const marks = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, text: fmtTC(t * dur) }));
 
   return (
@@ -265,19 +341,41 @@ export function EditStage({ spec }: { spec: StageSpec }) {
             >
               {track.clips.map((clip, ci) => (
                 <div
-                  className={`pv-clip${track.audio ? " audio" : ""}`}
+                  className={[
+                    "pv-clip",
+                    track.audio ? "audio" : "",
+                    track.reorder && spec.onReorder ? "movable" : "",
+                    clipDrop && clipDrop.track === index && clipDrop.from === ci ? "drag" : "",
+                    clipDrop && clipDrop.track === index && clipDrop.at === ci && clipDrop.from !== ci ? "target" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   key={ci}
                   style={{ left: `${clip.from * 100}%`, width: `${(clip.to - clip.from) * 100}%` }}
-                  title={clip.label}
+                  title={track.reorder ? `${clip.label}（拖动可换顺序）` : clip.label}
+                  onPointerDown={(event) => onClipDown(event, index, ci)}
+                  onPointerMove={onClipMove}
+                  onPointerUp={onClipUp}
                 >
                   {clip.label}
                 </div>
               ))}
               {track.empty ? <span className="pv-empty">{track.empty}</span> : null}
               {index === 0
-                ? (spec.cuts ?? []).map((c, ci) => (
-                    <i className="pv-cut" key={ci} style={{ left: `${c * 100}%` }} aria-hidden="true" />
-                  ))
+                ? (spec.cuts ?? []).map((c, ci) => {
+                    const at = cutDrag?.index === ci ? cutDrag.at : c;
+                    return (
+                      <i
+                        className={`pv-cut${spec.onCutMove ? " can-drag" : ""}${cutDrag?.index === ci ? " drag" : ""}`}
+                        key={ci}
+                        style={{ left: `${at * 100}%` }}
+                        aria-hidden="true"
+                        onPointerDown={spec.onCutMove ? (event) => onCutDown(event, ci) : undefined}
+                        onPointerMove={spec.onCutMove ? onCutMove : undefined}
+                        onPointerUp={spec.onCutMove ? onCutUp : undefined}
+                      />
+                    );
+                  })
                 : null}
               {index === 0 && sel ? (
                 <div
