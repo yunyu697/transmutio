@@ -16,7 +16,7 @@ import {
 } from "./shared";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { Icon } from "../components/Icon";
-import { EditStage, fmtTC, type StageSpec } from "../components/EditStage";
+import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
 import { findMethod } from "../catalog";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -54,7 +54,7 @@ function namingSpec(naming: Naming) {
 
 // ---------------------------------------------------------------------------
 
-export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CompositePanelProps) {
+export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack, editing = true }: CompositePanelProps) {
   const list = useMediaFiles("video");
   const { files, busy, notice, pick, remove, clear } = list;
   const defaults: MergeParams = {
@@ -153,8 +153,34 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
     await start(added);
   };
 
+  /**
+   * 合并的预览目的：不是看某一帧，而是「顺序对不对、合起来多长」。
+   * 一条视频轨按各文件真实时长排成首尾相接的块，块宽就是它的占比；
+   * 拼错顺序、混进一个超长文件，在轨道上一眼能看出来。
+   */
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!editing) return null;
+    const usable = files.filter((file) => !file.error && (file.durationSec ?? 0) > 0);
+    const total = usable.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
+    if (!usable.length || total <= 0) return null;
+    let at = 0;
+    const clips = usable.map((file, index) => {
+      const from = at / total;
+      at += file.durationSec ?? 0;
+      return { from, to: Math.min(1, at / total), label: `${index + 1}. ${file.name}` };
+    });
+    const head = usable[0];
+    return {
+      durationSec: total,
+      caption: "按列表顺序拼接",
+      media: { path: head.path, aspect: head.width && head.height ? head.width / head.height : 16 / 9 },
+      tracks: [{ name: "视频", icon: "film", clips }],
+      note: `${usable.length} 个文件 · 合计 ${fmtTC(total)} · 按加入顺序拼接`,
+    };
+  }, [editing, files]);
+
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -163,6 +189,11 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {stageSpec ? (
+          <div className="wb-stage">
+            <EditStage spec={stageSpec} />
+          </div>
+        ) : null}
       </div>
 
       <aside className="inspector">
@@ -307,7 +338,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
 
 // ---------------------------------------------------------------------------
 
-export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CompositePanelProps) {
+export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack, editing = true }: CompositePanelProps) {
   const video = useMediaFiles("video");
   const audio = useMediaFiles("audio");
   const defaults: MuxParams = { mode: "replace", audioMode: "aac", audioBitrateKbps: 192, audioRateMode: "bitrate" };
@@ -417,8 +448,46 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     await start(videoFile, okAudio);
   };
 
+  /**
+   * 混流的预览目的：谁盖谁、两路各多长、输出按谁算。
+   * 后端是 -t 视频时长（args.rs build_mux），所以音频短了要静音补齐、长了会被截掉，
+   * 这两句结论直接写在注脚上，比让人自己推 -t 更省事。
+   */
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!editing) return null;
+    const v = videoFile;
+    const a = audioFile;
+    if (!v) return null;
+    const vd = v.durationSec ?? 0;
+    if (vd <= 0) return null;
+    const ad = a?.durationSec ?? 0;
+    const tracks: StageTrack[] = [
+      { name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: v.name }] },
+      a
+        ? {
+            name: "音频",
+            icon: "wave",
+            audio: true,
+            clips: [{ from: 0, to: Math.max(0.02, Math.min(1, ad / vd)), label: `${a.name}${ad ? " · " + fmtTC(ad) : ""}` }],
+          }
+        : { name: "音频", icon: "wave", audio: true, clips: [], empty: "还没选音频" },
+    ];
+    const note = !a
+      ? `视频 ${fmtTC(vd)} · 选好音频后这里按真实时长画出来`
+      : ad <= vd
+        ? `视频 ${fmtTC(vd)} · 音频 ${fmtTC(ad)} → 输出 ${fmtTC(vd)}，音频不够的 ${fmtTC(vd - ad)} 静音补齐`
+        : `视频 ${fmtTC(vd)} · 音频 ${fmtTC(ad)} → 输出 ${fmtTC(vd)}，音频多出的 ${fmtTC(ad - vd)} 被截掉`;
+    return {
+      durationSec: vd,
+      caption: params.mode === "add" ? "追加音轨" : "换掉音轨",
+      media: { path: v.path, aspect: v.width && v.height ? v.width / v.height : 16 / 9 },
+      tracks,
+      note,
+    };
+  }, [editing, videoFile, audioFile, params.mode]);
+
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -428,6 +497,11 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         </div>
         {video.notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{video.notice}</div> : null}
         {audio.notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{audio.notice}</div> : null}
+        {stageSpec ? (
+          <div className="wb-stage">
+            <EditStage spec={stageSpec} />
+          </div>
+        ) : null}
       </div>
 
       <aside className="inspector">
