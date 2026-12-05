@@ -16,6 +16,12 @@ export interface StageClip {
   from: number;
   to: number;
   label: string;
+  /**
+   * 这一块自己的波形包络（0..1 幅值，后端 `audio_peaks` 给）。
+   * 画在块内部、只按块的宽度拉伸 —— 多块拼接时每块一条，不能整轨铺一条：
+   * 合并/混音里三个文件接成一条轨，铺满整轨的波形会把三段的峰画到彼此头上。
+   */
+  wave?: number[] | null;
 }
 
 export interface StageTrack {
@@ -28,11 +34,6 @@ export interface StageTrack {
   empty?: string;
   /** 块可拖动换序（合并的拼接顺序就靠这个改）；要配 onReorder 才生效。 */
   reorder?: boolean;
-  /**
-   * 波形包络：0..1 的幅值数组，由后端 `audio_peaks` 给出。
-   * 只按轨道宽度拉伸，不做时间对齐计算 —— 轨道本来就代表整段时长。
-   */
-  wave?: number[] | null;
 }
 
 export interface StageMedia {
@@ -65,6 +66,8 @@ export interface StageSpec {
   note?: string;
   /** 预览头标签。 */
   caption?: string;
+  /** 画面左上角的时间码要不要藏起来（水印落在同一个角上时让位）。 */
+  hideTimecode?: boolean;
   onSeek?: (sec: number) => void;
 }
 
@@ -309,7 +312,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
   const marks = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, text: fmtTC(t * dur) }));
 
   return (
-    <div className="pv-stage tmedit">
+    <div className={`pv-stage tmedit${spec.media?.audioOnly ? " audio" : ""}`}>
       <div className="pv-view">
         {spec.media?.audioOnly ? (
           <div className="pv-audioface">
@@ -329,7 +332,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
             {frame.loading ? <span className="pv-wait">正在取帧…</span> : null}
             {frame.error ? <span className="pv-wait err">{frame.error}</span> : null}
             {spec.overlay}
-            <span className="pv-tc">{fmtTC(pos * dur)}</span>
+            {spec.hideTimecode ? null : <span className="pv-tc">{fmtTC(pos * dur)}</span>}
           </div>
         )}
       </div>
@@ -345,7 +348,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
 
         {spec.tracks.map((track, index) => (
           <div className="pv-trow" key={`${track.name}-${index}`}>
-            <span className="pv-tname">
+            <span className="pv-tname" title={track.name}>
               <Icon name={track.icon} size={11} />
               {track.name}
             </span>
@@ -381,15 +384,15 @@ export function EditStage({ spec }: { spec: StageSpec }) {
                   onPointerMove={onClipMove}
                   onPointerUp={onClipUp}
                 >
-                  {clip.label}
+                  {clip.wave && clip.wave.length > 1 ? (
+                    <svg className="pv-wave" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                      <path d={wavePath(clip.wave)} />
+                    </svg>
+                  ) : null}
+                  <span className="pv-clip-t">{clip.label}</span>
                 </div>
               ))}
               {track.empty ? <span className="pv-empty">{track.empty}</span> : null}
-              {track.wave && track.wave.length > 1 ? (
-                <svg className="pv-wave" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-                  <path d={wavePath(track.wave)} />
-                </svg>
-              ) : null}
               {index === 0
                 ? (spec.cuts ?? []).map((c, ci) => {
                     const at = cutDrag?.index === ci ? cutDrag.at : c;

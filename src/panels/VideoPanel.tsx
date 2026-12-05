@@ -1094,10 +1094,38 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         : ({ nw: "左上", n: "上", ne: "右上", w: "左", c: "居中", e: "右", sw: "左下", s: "下", se: "右下" } as Record<string, string>)[
             wm.position
           ] ?? wm.position;
+    // 预览左上角那个时间码和「左上/自定义偏左上的水印」会叠在一起：算一下水印左上角落在
+    // 画面的哪一格，落进时间码那块就让时间码让位（只算边，不算宽高 —— 只要起点进入了就必然压住）。
+    const leftEdge =
+      wm.position === "custom"
+        ? fw > 0
+          ? wm.x / fw
+          : 1
+        : wm.position.includes("w")
+          ? fw > 0
+            ? wm.margin / fw
+            : 0
+          : wm.position.includes("e")
+            ? 1
+            : 0.5;
+    const topEdge =
+      wm.position === "custom"
+        ? fh > 0
+          ? wm.y / fh
+          : 1
+        : wm.position.includes("n")
+          ? fh > 0
+            ? wm.margin / fh
+            : 0
+          : wm.position.includes("s")
+            ? 1
+            : 0.5;
+    const hideTimecode = leftEdge < 0.09 && topEdge < 0.07;
     return {
       durationSec,
       caption: wm.mode === "text" ? "文字水印落点" : "图片水印落点",
       media: { path: firstFile.path, aspect: fw && fh ? fw / fh : 16 / 9 },
+      hideTimecode,
       overlay: (
         <WatermarkLayer
           mode={wm.mode}

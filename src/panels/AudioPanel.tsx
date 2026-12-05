@@ -629,6 +629,7 @@ function AudioMergePanel({
   caps,
   outputDir,
   ffmpegReady,
+  editing = true,
   onChangeOutputDir,
   onEnqueued,
   toast,
@@ -637,7 +638,7 @@ function AudioMergePanel({
   const key = mix ? "audio-mix" : "audio-merge";
   const action = mix ? "混音" : "合并";
   const list = useMediaFiles(["audio", "video"]);
-  const { files, busy, notice, pick, remove, clear } = list;
+  const { files, busy, notice, pick, remove, clear, move } = list;
   const [params, setParams] = useState<AudioMergeParams>(() =>
     applyFirstScene(`audio:${key}`, loadPanelPrefs(`audio:${key}`, DEFAULT_OUTPUT), scenesFor(key)[0]),
   );
@@ -693,6 +694,113 @@ function AudioMergePanel({
       ? { duration, bytes: (kbps * 1000 * duration) / 8 }
       : null;
 
+  // —— 编辑台：每路各取一份峰值，按各自时长画在自己的块里 ——
+  const wavePaths = usable.filter((file) => (file.durationSec ?? 0) > 0).map((file) => file.path);
+  const waveKey = wavePaths.join("|");
+  const [waves, setWaves] = useState<Record<string, number[] | null>>({});
+  useEffect(() => {
+    if (!editing || !waveKey) return;
+    let cancelled = false;
+    wavePaths.forEach((path) => {
+      api
+        .audioPeaks(path, 600)
+        .then((res) => {
+          if (!cancelled) setWaves((prev) => ({ ...prev, [path]: res.buckets }));
+        })
+        .catch(() => {
+          // 无音轨 / 网络盘超时：只画块本身，不编造波形
+          if (!cancelled) setWaves((prev) => ({ ...prev, [path]: null }));
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // waveKey 已经覆盖全部路径；数组每次渲染都是新身份，不能进依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, waveKey]);
+
+  /**
+   * 两个方法的预览目的不一样，所以不是一副骨架：
+   * 合并看的是「顺序对不对、合起来多长」——一条轨、按时长占比切块、拖块换序；
+   * 混音看的是「谁盖住了谁、谁先结束」——每路一条轨，块长就是它自己有多长。
+   */
+  const stageSpec = useMemo<StageSpec | null>(() => {
+    if (!editing) return null;
+    const picks = files.filter((file) => !file.error && (file.durationSec ?? 0) > 0);
+    if (!picks.length) return null;
+    const longest = Math.max(...picks.map((file) => file.durationSec ?? 0));
+    const total = mix ? longest : picks.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
+    if (total <= 0) return null;
+    const waveOf = (path: string) => waves[path] ?? null;
+
+    if (mix) {
+      return {
+        durationSec: total,
+        caption: "各路相对长度",
+        media: {
+          path: `mix:${picks.length}:${Math.round(total)}`,
+          audioOnly: true,
+          title: `${picks.length} 路同时混合`,
+          meta: `最长一路 ${fmtTC(total)}`,
+          hint: "每路一条轨 · 看谁先结束、谁盖住谁",
+        },
+        tracks: picks.map((file) => ({
+          // 轨名只放主名（一条轨 68px 宽，带扩展名会被切掉半个字），完整名在 title 里
+          name: file.name.replace(/\.[^.]+$/, ""),
+          icon: "wave",
+          audio: true,
+          clips: [
+            {
+              from: 0,
+              to: Math.min(1, (file.durationSec ?? 0) / total),
+              label: file.name,
+              wave: waveOf(file.path),
+            },
+          ],
+        })),
+        note: `${picks.length} 路同时混合 · 按路数等权衰减防削波 · ${
+          params.normalize ? "输出再做 -16 LUFS 响度归一" : "不做响度归一"
+        } · 成片 ${fmtTC(total)}`,
+      };
+    }
+
+    let at = 0;
+    const clips = picks.map((file, index) => {
+      const from = at / total;
+      at += file.durationSec ?? 0;
+      return {
+        from,
+        to: Math.min(1, at / total),
+        label: `${index + 1}. ${file.name}`,
+        wave: waveOf(file.path),
+      };
+    });
+    return {
+      durationSec: total,
+      caption: "按列表顺序拼接",
+      media: {
+        path: `merge:${picks.length}:${Math.round(total)}`,
+        audioOnly: true,
+        title: `${picks.length} 段首尾相接`,
+        meta: `合计 ${fmtTC(total)}`,
+        hint: "块宽即时长占比 · 拖动块可改拼接顺序",
+      },
+      tracks: [{ name: "音频", icon: "wave", audio: true, clips, reorder: true }],
+      onReorder: (from, to) => {
+        const moving = picks[from];
+        const anchor = picks[to];
+        if (!moving || !anchor || from === to) return;
+        const anchorIndex = files.findIndex((file) => file.path === anchor.path);
+        if (anchorIndex < 0) return;
+        move([moving.path], to > from ? anchorIndex + 1 : anchorIndex);
+      },
+      note:
+        picks.length <= 4
+          ? `${picks.length} 段相加 · ${picks.map((file) => fmtTC(file.durationSec ?? 0)).join(" + ")} = ${fmtTC(total)}`
+          : `${picks.length} 段相加 · 合计 ${fmtTC(total)}`,
+    };
+  }, [editing, mix, files, waves, params.normalize, move]);
+
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
     if (picks.length < 2) {
@@ -747,7 +855,7 @@ function AudioMergePanel({
   };
 
   return (
-    <div className="workbench">
+    <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
           <div>
@@ -762,6 +870,40 @@ function AudioMergePanel({
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
             {notice}
+          </div>
+        ) : null}
+        {stageSpec ? (
+          <div className={`wb-stage${stageSpec.media?.audioOnly ? " audio" : ""}`}>
+            <EditStage spec={stageSpec} />
+          </div>
+        ) : null}
+        {editing && usable.length ? (
+          // 轨道上能看顺序、能拖块，但「撤掉一个加错的文件」只能在这里做；顺带把舞台下方的空白用起来
+          <div className="wb-inputs">
+            <div className="wb-inputs-h">
+              输入
+              <span>
+                {usable.length} 个 · {mix ? "同时混合，顺序不影响结果" : "顺序即拼接顺序"}
+              </span>
+            </div>
+            <ul>
+              {usable.map((file, index) => (
+                <li key={file.path}>
+                  <i className="ord">{index + 1}</i>
+                  <b title={file.path}>{file.name}</b>
+                  <span>{formatDuration(file.durationSec ?? 0)}</span>
+                  <button
+                    type="button"
+                    className="rm"
+                    onClick={() => remove(file.path)}
+                    title={`移出 ${file.name}`}
+                    aria-label={`移出 ${file.name}`}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
       </div>
@@ -983,8 +1125,7 @@ function AudioTrimPanel({
           name: "音频",
           icon: "wave",
           audio: true,
-          clips: [{ from: 0, to: 1, label: previewName }],
-          wave,
+          clips: [{ from: 0, to: 1, label: previewName, wave }],
         },
       ],
       selection: { from, to },
