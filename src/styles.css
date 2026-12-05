@@ -5010,6 +5010,121 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* 图片批量转换「格式去向」 */
+.fp {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+.fp-warn {
+  margin: 10px var(--ds-space-5) 0;
+  padding: 8px 10px;
+  border: var(--ds-border-hairline) solid rgba(224, 160, 74, 0.45);
+  border-radius: var(--ds-radius-role-card);
+  background: rgba(224, 160, 74, 0.08);
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.72);
+}
+.fp .cb-sum {
+  text-align: right;
+}
+.fp-also {
+  margin: 10px var(--ds-space-5) 0;
+  padding: 7px 10px;
+  border: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--ds-radius-role-card);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.66);
+}
+.fp-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 46vh;
+  margin: 0;
+  padding: 2px var(--ds-space-5) 0;
+  list-style: none;
+  overflow: auto;
+}
+.fp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 18px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.06);
+}
+.fp-row:last-child {
+  border-bottom: none;
+}
+.fp-name b {
+  display: block;
+  font-size: 12px;
+  font-weight: var(--ds-font-weight-600);
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-why {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+}
+.fp-dim {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.38);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-tag {
+  justify-self: end;
+  font-style: normal;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  border: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+}
+.fp-tag.down {
+  border-color: rgba(255, 255, 255, 0.24);
+  color: rgba(255, 255, 255, 0.88);
+}
+.fp-tag.up {
+  border-color: rgba(224, 160, 74, 0.45);
+  color: #e0a04a;
+}
+.fp-tag.same {
+  border-style: dashed;
+  color: rgba(255, 255, 255, 0.5);
+}
+.fp-row .rm {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-role-control);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fp-row .rm:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+}
+
 .wb-inputs {
   /* 吃掉舞台下方的剩余高度：清单越长越该用这块地，而不是让列表在 176px 里滚 */
   flex: 1 1 auto;

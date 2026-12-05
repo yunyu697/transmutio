@@ -5,6 +5,7 @@ import { CompressBudget } from "../components/CompressBudget";
 import { ResizeFrames } from "../components/ResizeFrames";
 import { ImageWatermark } from "../components/ImageWatermark";
 import { ImageCrop } from "../components/ImageCrop";
+import { FormatPlan } from "../components/FormatPlan";
 import { cropWindow } from "../lib/imageGeometry";
 import {
   CommandFold,
@@ -364,9 +365,13 @@ export function ImagePanel({
     set("cropW", first.width ?? 0);
     set("cropH", first.height ?? 0);
   }, [isCrop, params.cropMode, params.cropW, cropUsable, set]);
+  /** 转换看格式去向：换过去体积往哪走、透明会不会丢、质量档有没有用。 */
+  const isConvert = methodId === "image-convert";
+  const convertUsable = isConvert ? files.filter((file) => !file.error) : [];
+  const convertPreview = isConvert && editing && convertUsable.length > 0;
   /** 两步走的方法：都不在加文件时立刻入队。 */
-  const twoStep = isCompress || isResize || isWatermark || isCrop;
-  const stagedPreview = compressPreview || resizePreview || watermarkPreview || cropPreview;
+  const twoStep = isCompress || isResize || isWatermark || isCrop || isConvert;
+  const stagedPreview = compressPreview || resizePreview || watermarkPreview || cropPreview || convertPreview;
   /** 清单里有几张可以进队（压缩要求有体积，其余只要文件读得到）。 */
   const stagedCount = isCompress
     ? compressUsable.length
@@ -376,18 +381,22 @@ export function ImagePanel({
         ? cropReady
           ? cropUsable.length
           : 0
-        : isWatermark
-          ? watermarkReady
-            ? watermarkUsable.length
-            : 0
-          : 0;
+        : isConvert
+          ? convertUsable.length
+          : isWatermark
+            ? watermarkReady
+              ? watermarkUsable.length
+              : 0
+            : 0;
   const stagedVerb = isCompress
     ? "开始压缩"
     : isResize
       ? "开始缩放"
       : isCrop
         ? "开始裁剪"
-        : "开始加水印";
+        : isConvert
+          ? "开始转换"
+          : "开始加水印";
   const addFiles = async () => {
     await pick();
   };
@@ -429,6 +438,11 @@ export function ImagePanel({
         {cropPreview ? (
           <div className="wb-stage budget">
             <ImageCrop files={cropUsable} params={params} onRemove={remove} />
+          </div>
+        ) : null}
+        {convertPreview ? (
+          <div className="wb-stage budget">
+            <FormatPlan files={convertUsable} params={params} onRemove={remove} />
           </div>
         ) : null}
       </div>
@@ -1035,6 +1049,7 @@ export function ImagePanel({
               {resizePreview ? " · 确认画幅后点「开始缩放」" : ""}
               {watermarkPreview ? " · 确认落点后点「开始加水印」" : ""}
               {cropPreview ? " · 确认裁剪窗后点「开始裁剪」" : ""}
+              {convertPreview ? " · 确认格式去向再点「开始转换」" : ""}
             </>
           ) : (
             "拖图片进来，或点「加入文件」，按当前参数生效"
