@@ -4131,6 +4131,47 @@ body.fl-marquee {
   outline: 1px dashed var(--ds-color-accent);
   outline-offset: -1px;
 }
+.pv-wm-layer {
+  position: absolute;
+  inset: 0;
+  /* 层本身不拦事件，只有水印本体可拖，免得挡住画面的其它操作 */
+  pointer-events: none;
+}
+.pv-wm {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  color: #fff;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+.pv-wm.drag {
+  cursor: grabbing;
+  outline: 1px dashed rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.pv-wm.img {
+  display: grid;
+  place-items: center;
+  border: 1px dashed rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  text-shadow: none;
+  font-weight: 500;
+}
+.pv-wm-ph {
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  padding: 0 2px;
+}
 /* 编辑台画面上的取景框：框外压暗，框内留亮，左上角标当前百分比 */
 .pv-crop {
   position: absolute;

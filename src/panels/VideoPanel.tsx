@@ -380,6 +380,141 @@ function ratioRect(target: number, source: number): RectValue {
   return { x: (100 - w) / 2, y: 0, w, h: 100 };
 }
 
+/**
+ * 水印落点：在画面上直接拖。
+ * 文字按画高百分比真实渲染（和后端 drawtext 的 fontsize 同口径），
+ * 图片拿不到尺寸，就按「短边百分比」画一个等边占位框，并在注脚里说清楚是估算。
+ * 松手写回 custom 像素坐标，右栏九宫格与 X/Y 仍然可以精确改。
+ */
+function WatermarkLayer(props: {
+  mode: "image" | "text";
+  text: string;
+  opacity: number;
+  rotation: number;
+  fontSizePercent: number;
+  scalePercent: number;
+  position: string;
+  x: number;
+  y: number;
+  marginPx: number;
+  fontColor: string;
+  withStroke: boolean;
+  frameWidth: number;
+  frameHeight: number;
+  onMove: (x: number, y: number) => void;
+}) {
+  const { mode, text, opacity, rotation, fontSizePercent, scalePercent, position, x, y, marginPx, fontColor, withStroke, frameWidth, frameHeight, onMove } =
+    props;
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  // 拖动态放 ref：指针每动一帧都从「按下时的左上角」重算，不依赖上一帧 state，
+  // 松手也用最后一次指针坐标算，避免 state 批处理把位移吃掉。
+  const dragRef = useRef<{ left: number; top: number; ox: number; oy: number; w: number; h: number } | null>(null);
+  const [drag, setDrag] = useState<{ left: number; top: number } | null>(null);
+
+  const fw = frameWidth > 0 ? frameWidth : 1920;
+  const fh = frameHeight > 0 ? frameHeight : 1080;
+  const marginX = Math.min(40, (marginPx / fw) * 100);
+  const marginY = Math.min(40, (marginPx / fh) * 100);
+
+  // nw / n / ne … 里取水平与垂直参照：含 w 靠左、含 e 靠右，其余居中。
+  const alignX = position === "custom" ? "start" : position.includes("w") ? "start" : position.includes("e") ? "end" : "center";
+  const alignY = position === "custom" ? "start" : position.includes("n") ? "start" : position.includes("s") ? "end" : "center";
+
+  const clampPct = (value: number) => Math.min(100, Math.max(0, value));
+
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = boxRef.current;
+    const host = box?.parentElement;
+    if (!box || !host) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const br = box.getBoundingClientRect();
+    const hr = host.getBoundingClientRect();
+    dragRef.current = {
+      left: ((br.left - hr.left) / Math.max(1, hr.width)) * 100,
+      top: ((br.top - hr.top) / Math.max(1, hr.height)) * 100,
+      ox: event.clientX,
+      oy: event.clientY,
+      w: Math.max(1, hr.width),
+      h: Math.max(1, hr.height),
+    };
+    setDrag({ left: dragRef.current.left, top: dragRef.current.top });
+  };
+
+  const trackDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    setDrag({
+      left: clampPct(d.left + ((event.clientX - d.ox) / d.w) * 100),
+      top: clampPct(d.top + ((event.clientY - d.oy) / d.h) * 100),
+    });
+  };
+
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const el = event.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    dragRef.current = null;
+    setDrag(null);
+    const left = clampPct(d.left + ((event.clientX - d.ox) / d.w) * 100);
+    const top = clampPct(d.top + ((event.clientY - d.oy) / d.h) * 100);
+    onMove(Math.round((left / 100) * fw), Math.round((top / 100) * fh));
+  };
+
+  const leftPct = drag
+    ? drag.left
+    : position === "custom"
+      ? Math.min(100, Math.max(0, (x / fw) * 100))
+      : alignX === "start"
+        ? marginX
+        : alignX === "end"
+          ? 100 - marginX
+          : 50;
+  const topPct = drag
+    ? drag.top
+    : position === "custom"
+      ? Math.min(100, Math.max(0, (y / fh) * 100))
+      : alignY === "start"
+        ? marginY
+        : alignY === "end"
+          ? 100 - marginY
+          : 50;
+  // 拖动中一律按「左上角」定位；九宫格靠 translate 对齐到边或居中。
+  const shiftX = drag ? "0" : alignX === "center" ? "-50%" : alignX === "end" ? "-100%" : "0";
+  const shiftY = drag ? "0" : alignY === "center" ? "-50%" : alignY === "end" ? "-100%" : "0";
+
+  return (
+    <div className="pv-wm-layer">
+      <div
+        className={`pv-wm${mode === "image" ? " img" : ""}${drag ? " drag" : ""}`}
+        ref={boxRef}
+        data-align={drag ? "free" : position}
+        style={{
+          opacity,
+          color: mode === "text" ? fontColor : undefined,
+          WebkitTextStroke: mode === "text" && withStroke ? "1px rgba(0,0,0,.75)" : undefined,
+          fontSize: mode === "text" ? `${fontSizePercent}cqh` : undefined,
+          width: mode === "image" ? `calc(min(100cqw, 100cqh) * ${scalePercent / 100})` : undefined,
+          height: mode === "image" ? `calc(min(100cqw, 100cqh) * ${scalePercent / 100})` : undefined,
+          left: `${leftPct}%`,
+          top: `${topPct}%`,
+          transform: `translate(${shiftX}, ${shiftY})${rotation ? ` rotate(${rotation}deg)` : ""}`,
+        }}
+        onPointerDown={startDrag}
+        onPointerMove={trackDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={() => {
+          dragRef.current = null;
+          setDrag(null);
+        }}
+      >
+        {mode === "text" ? text.trim() || "水印文字" : <span className="pv-wm-ph">图片 {Math.round(scalePercent)}%</span>}
+      </div>
+    </div>
+  );
+}
+
 function qualityHintKbps(resolution: string, quality: number): number {
   const base = resolution === "2160" ? 16000 : resolution === "1440" ? 8000 : resolution === "720" ? 1800 : resolution === "480" ? 900 : 4200;
   const scale = Math.pow(2, (23 - quality) / 6);
@@ -941,7 +1076,75 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     params.cropHPct,
   ]);
 
-  const stageSpec = subtitleSpec ?? splitSpec ?? cropSpec;
+  /**
+   * 水印的预览目的：它压在画面哪儿、多大、多透。
+   * 文字按画高百分比 1:1 复现（与后端 drawtext 同一口径），图片拿不到尺寸只给短边占比的占位框；
+   * 直接在画面上拖即切到 custom 像素坐标，九宫格仍在右栏可一键对齐。
+   */
+  const watermarkSpec = useMemo<StageSpec | null>(() => {
+    if (!editing || !isWatermark || !params.watermark.enabled || !firstFile) return null;
+    const durationSec = firstFile.durationSec ?? 0;
+    if (durationSec <= 0) return null;
+    const wm = params.watermark;
+    const fw = firstFile.width ?? 0;
+    const fh = firstFile.height ?? 0;
+    const where =
+      wm.position === "custom"
+        ? `自定义 ${Math.round(wm.x)}, ${Math.round(wm.y)}`
+        : ({ nw: "左上", n: "上", ne: "右上", w: "左", c: "居中", e: "右", sw: "左下", s: "下", se: "右下" } as Record<string, string>)[
+            wm.position
+          ] ?? wm.position;
+    return {
+      durationSec,
+      caption: wm.mode === "text" ? "文字水印落点" : "图片水印落点",
+      media: { path: firstFile.path, aspect: fw && fh ? fw / fh : 16 / 9 },
+      overlay: (
+        <WatermarkLayer
+          mode={wm.mode}
+          text={wm.text}
+          opacity={wm.opacity}
+          rotation={wm.rotation}
+          fontSizePercent={wm.fontSizePercent}
+          scalePercent={wm.scalePercent}
+          position={wm.position}
+          x={wm.x}
+          y={wm.y}
+          marginPx={wm.margin}
+          fontColor={wm.fontColor}
+          withStroke={wm.borderWidth > 0}
+          frameWidth={fw}
+          frameHeight={fh}
+          onMove={(x, y) => {
+            setWatermark("position", "custom");
+            setWatermark("x", x);
+            setWatermark("y", y);
+          }}
+        />
+      ),
+      tracks: [{ name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: firstFile.name }] }],
+      note:
+        wm.mode === "text"
+          ? `${wm.text.trim() ? `「${wm.text.trim()}」` : "还没填文字"} · 字号 ${wm.fontSizePercent}% 画高 · ${where} · 不透明度 ${wm.opacity.toFixed(2)}`
+          : `图片按短边 ${wm.scalePercent}% 缩放（占位框为估算，实际以图片比例为准）· ${where} · 不透明度 ${wm.opacity.toFixed(2)}`,
+    };
+  }, [
+    editing,
+    isWatermark,
+    firstFile,
+    params.watermark.enabled,
+    params.watermark.mode,
+    params.watermark.text,
+    params.watermark.position,
+    params.watermark.x,
+    params.watermark.y,
+    params.watermark.fontSizePercent,
+    params.watermark.scalePercent,
+    params.watermark.opacity,
+    params.watermark.rotation,
+    params.watermark.margin,
+  ]);
+
+  const stageSpec = subtitleSpec ?? splitSpec ?? cropSpec ?? watermarkSpec;
 
   return (
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
