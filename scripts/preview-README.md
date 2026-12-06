@@ -164,6 +164,8 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 CI 也登记，是因为它挡的正是钩子挡不住的场景：`git push --no-verify` 之后，钩子里删掉的那道门不会红，但 CI 里少一步同样不会红——除非有人替 CI 数一遍。`smoke.yml` 不登记：它只有一步、且用 `node @a` 数组拼参数，没有字面 `node scripts/…` 行可数；它问的是「干净克隆从零能不能跑」，不是「跑了几道门」。
 
+顺带修一个同源的洞：`smoke.yml` 的 `push.paths` 原来只匹配 `scripts/preview-*`，而 `check-preview-*.mjs` 与 `selftest-*.mjs` 一个都不在里面——「门禁脚本一改就自己跑冒烟」这条承诺，对 `check-preview-*` 实际是空话（`5f8f7bc` 加 `check-preview-docs.mjs` 时冒烟就没触发）。现在补上 `check-preview-*`、`selftest-*`、`run-parallel.mjs`。
+
 ```
 node scripts/check-preview-gates.mjs                         # 对账（约 0.1 s）
 node scripts/check-preview-gates.mjs --write --note "理由"    # 改完清单/判据后盖新快照
