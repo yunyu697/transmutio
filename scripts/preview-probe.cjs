@@ -259,12 +259,43 @@ function finish(captureLines, errs, env = RUN_ENV) {
     say("状态色必须取自 token（--pv-ok-dot / --ds-color-warn / --pv-danger-ink），自己写个近似的 hex 会被这条拦下。");
   }
   process.exitCode = errs.length || drift || regIssues.length || roleIssues.length ? 1 : 0;
+  // 一次干净的全量采集（逐字段都一致、无报错）本身就证明了结构：13 张卡都渲染了、行一行不少。
+  // 所以顺手落戳，npm run ship 之后钩子不必再等一遍 --structure；--update / --accept 不落，
+  // 那两条是「认了漂移」，结构对不对没被独立验证。
+  if (!process.exitCode && !ARGS.has("--update") && !ARGS.has("--accept")) {
+    stampStructure(captureLines.length, Object.keys(captures).length, env);
+  }
 }
 
 /**
  * --structure 的收尾：只比行名集合，不比值，也不写报告、不碰基线。
  * 能落地的判断就三条：页面没报错、注册表齐全、该采到的行一行不少也不多。
  */
+/**
+ * 落「这一版 dist 的结构比对过了」的戳，钩子靠它 0 ms 判断。
+ * 记 dist 的 mtime 而不是自己的时间——重建 dist 就等于旧戳作废，不用人记。
+ * 两条路都会调它：--structure（只比结构）与一次干净的全量采集（逐字段一致，结构自然成立）。
+ */
+function stampStructure(lineCount, objectCount, env) {
+  const stampPath = path.join(ROOT, "samples", "preview-structure.json");
+  const distMs = fs.existsSync(path.join(DIST, "index.html"))
+    ? Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs)
+    : 0;
+  let stamp = { version: 1, dist: 0, modes: {} };
+  if (fs.existsSync(stampPath)) {
+    try { stamp = JSON.parse(fs.readFileSync(stampPath, "utf8")); } catch { /* 戳坏了就当没有 */ }
+  }
+  if (stamp.dist !== distMs) {
+    stamp = { version: 1, dist: distMs, modes: {} };
+    say("[structure] 这是一版新的 dist，旧的结构记录作废。");
+  }
+  stamp.modes ??= {};
+  stamp.modes[MODE] = { at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null };
+  fs.mkdirSync(path.dirname(stampPath), { recursive: true });
+  fs.writeFileSync(stampPath, JSON.stringify(stamp, null, 2) + "\n", "utf8");
+  say(`[structure] 已记录：${stampPath}  ${Object.keys(stamp.modes).join(" + ")}`);
+}
+
 function finishStructure(captures, lineCount, errs, env) {
   const names = Object.keys(captures);
   console.log(`[structure] mode=${MODE}  行 ${lineCount}  采集 ${names.length} 对象  报错 ${errs.length}`);
@@ -299,6 +330,7 @@ function finishStructure(captures, lineCount, errs, env) {
     process.exit(structural ? 8 : 1);
   }
   console.log(`[structure] 通过：${expected.length} 行在、13 张卡齐全、无页面报错。换机器只证结构，不证几何。`);
+  stampStructure(lineCount, names.length, env);
   process.exit(0);
 }
 
