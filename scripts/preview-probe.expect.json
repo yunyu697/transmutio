@@ -2927,6 +2927,23 @@
           ]
         ],
         "overflowX": 0
+      },
+      "卡片注册": {
+        "cards": [
+          "avif",
+          "cb",
+          "cl",
+          "conv",
+          "crop",
+          "exif",
+          "fm",
+          "gf",
+          "iw",
+          "lv",
+          "pc",
+          "rf",
+          "sq"
+        ]
       }
     },
     "default": {
@@ -5619,8 +5636,25 @@
             }
           }
         ]
+      },
+      "卡片注册": {
+        "cards": [
+          "avif",
+          "cb",
+          "cl",
+          "conv",
+          "crop",
+          "exif",
+          "fm",
+          "gf",
+          "iw",
+          "lv",
+          "pc",
+          "rf",
+          "sq"
+        ]
       }
     }
   },
-  "updatedAt": "2026-12-06T09:05:47.750Z"
+  "updatedAt": "2026-12-06T09:55:54.795Z"
 }

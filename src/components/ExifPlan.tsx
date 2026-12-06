@@ -111,7 +111,7 @@ export function ExifPlan({
   const dateBroken = dateRaw.trim().length > 0 && !fields.dateTimeOriginal;
 
   return (
-    <div className="pv-stage fp">
+    <div data-pv="exif" className="pv-stage fp">
       <div className="cb-head">
         <div className="cb-title">
           <b>EXIF 写入单</b>

@@ -53,7 +53,7 @@ export function LoudnessMeter({
       : 0;
 
   return (
-    <div className="pv-stage lv">
+    <div data-pv="lv" className="pv-stage lv">
       <div className="lv-head">
         <div className="lv-title">
           <b>{normalize ? `统一到 ${TARGET_LUFS} LUFS` : "不做响度归一"}</b>

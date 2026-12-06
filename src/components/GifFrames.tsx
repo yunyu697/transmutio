@@ -99,7 +99,7 @@ export function GifFrames({
     gif.loopCount === 0 ? "循环 0（无限）" : `循环 ${gif.loopCount}（共 ${gif.loopCount + 1} 遍 · ${seconds(total * (gif.loopCount + 1))}）`;
 
   return (
-    <div className="pv-stage gf">
+    <div data-pv="gf" className="pv-stage gf">
       <div className="cb-head">
         <div className="cb-title">
           <b>帧序</b>

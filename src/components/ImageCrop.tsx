@@ -51,7 +51,7 @@ export function ImageCrop({
     : null;
 
   return (
-    <div className="pv-stage fc">
+    <div data-pv="crop" className="pv-stage fc">
       <div className="cb-head">
         <div className="cb-title">
           <b>裁剪窗口</b>

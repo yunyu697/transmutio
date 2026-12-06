@@ -65,7 +65,7 @@ export function ImageWatermark({
     : 0;
 
   return (
-    <div className="pv-stage iw">
+    <div data-pv="iw" className="pv-stage iw">
       <div className="cb-head">
         <div className="cb-title">
           <b>水印落点</b>

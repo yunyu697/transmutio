@@ -84,7 +84,7 @@ export function FormatPlan({
   const allSame = rows.length > 0 && changed === 0;
 
   return (
-    <div className="pv-stage fp">
+    <div data-pv="conv" className="pv-stage fp">
       <div className="cb-head">
         <div className="cb-title">
           <b>格式去向</b>

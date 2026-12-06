@@ -59,6 +59,23 @@ const shot = async (page, name) => {
   await page.screenshot({ path: path.join(SHOTS, name) });
 };
 
+// —— 预览卡注册表 ——
+// 每张预览卡的根节点带 data-pv，用 MutationObserver 记下「这一整轮里渲染过得」的 id。
+// 目的是堵一个盲区：新加一张卡却不写采集，基线里没有这个键，两段照样全绿。
+// 之所以用观察器而不是最后扫一遍 DOM：卡只在对应面板打开时存在，跑完时大半已经不在了。
+const CARD_SEEN = new Set();
+const armCards = async (page) => {
+  await page.evaluate(() => {
+    window.__cardSeen = new Set();
+    const scan = () => document.querySelectorAll("[data-pv]").forEach((el) => window.__cardSeen.add(el.dataset.pv));
+    new MutationObserver(scan).observe(document.documentElement, { subtree: true, childList: true });
+    scan();
+  });
+};
+const harvestCards = async (page) => {
+  for (const id of await page.evaluate(() => Array.from(window.__cardSeen ?? []))) CARD_SEEN.add(id);
+};
+
 /** 单元素截图（同样只在给了 PROBE_SHOTS 时落盘）。 */
 const shotEl = async (locator, name) => {
   if (!SHOTS) return;
@@ -180,7 +197,14 @@ function finish(captureLines, errs) {
     }
   }
 
-  process.exitCode = errs.length || drift ? 1 : 0;
+  const regIssues = registryIssues(captures);
+  if (regIssues.length) {
+    say(`预览卡注册表不通过 ${regIssues.length} 处：`);
+    for (const s of regIssues.slice(0, 20)) say(`  ${s}`);
+    say("新卡要同时写上三样：根节点 data-pv、scripts/preview-cards.json 登记、至少一条采集行。");
+  }
+
+  process.exitCode = errs.length || drift || regIssues.length ? 1 : 0;
 }
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -302,13 +326,36 @@ function sourceStamps() {
   return { ui: uiMax, all: allMax };
 }
 
-const GATE_EXIT = {
-  pass: 0,
+// —— 预览卡注册表校验 ——
+// 基线只能发现「量到的数变了」，发现不了「新加一张卡却根本没量」。所以另立一张清单：
+// 卡片 id（根节点 data-pv）↔ 必须存在的采集行，双向对齐，缺一头都算失败。
+const REGISTRY = path.join(ROOT, "scripts", "preview-cards.json");
+function registryIssues(captures) {
+  if (!fs.existsSync(REGISTRY)) return [`注册表缺失：${REGISTRY}`];
+  const reg = JSON.parse(fs.readFileSync(REGISTRY, "utf8"));
+  const declared = Object.keys(reg.cards ?? {});
+  const seen = captures["卡片注册"]?.cards;
+  if (!seen) return ["报告里没有「卡片注册」这行：探针没装观察器，或上一份报告是旧版探针出的"];
+  const issues = [];
+  for (const id of seen) {
+    if (!declared.includes(id)) issues.push(`没登记的预览卡：data-pv="${id}" 渲染过，但 scripts/preview-cards.json 里没有它`);
+  }
+  for (const id of declared) {
+    if (!seen.includes(id)) issues.push(`登记了但没渲染过：${id}（${reg.cards[id].name}）—— 卡没挂出来，或这一轮没走到它`);
+    for (const line of reg.cards[id].lines ?? []) {
+      if (!(line in captures)) issues.push(`缺采集行：${id}（${reg.cards[id].name}）要求「${line}」，报告里没有`);
+    }
+  }
+  return issues;
+}
+
+const GATE_EXIT = {  pass: 0,
   drift: 1,
   missing: 2,
   staleReport: 3,
   staleDist: 4,
   mode: 5,
+  registry: 6,
 };
 
 (async () => {
@@ -352,6 +399,13 @@ const GATE_EXIT = {
     walkDiff(baseline.modes[MODE], captures, "", diffs);
     say(`[gate] 报告 ${saved.generatedAt}  mode=${MODE}  采集 ${Object.keys(captures).length} 对象  页面报错 ${errs.length}`);
     for (const e of errs) say(`  报错 ${e}`);
+    const regIssues = registryIssues(captures);
+    if (regIssues.length) {
+      say(`[gate] 预览卡注册表不通过 ${regIssues.length} 处：`);
+      for (const s of regIssues.slice(0, 20)) say(`  ${s}`);
+      say("[gate] 新卡要同时写上三样：根节点 data-pv、scripts/preview-cards.json 登记、至少一条采集行。");
+      process.exit(GATE_EXIT.registry);
+    }
     if (!diffs.length && !errs.length) {
       say("[gate] 通过：报告比源码新、基线一致、无页面报错。可以提交。");
       process.exit(GATE_EXIT.pass);
@@ -606,6 +660,7 @@ const GATE_EXIT = {
 
   await page.goto(base);
   await page.waitForTimeout(900);
+  await armCards(page);
 
   // 进「添加字幕」
   await page.getByText("视频", { exact: true }).first().click();
@@ -2713,8 +2768,10 @@ const GATE_EXIT = {
         const data = raw && typeof raw === "object" && raw.data && typeof raw.data === "object" ? raw.data : {};
         localStorage.setItem("transmutio:settings", JSON.stringify({ version: raw.version || 1, data: { ...data, skin: s } }));
       }, skin);
+      await harvestCards(page);
       await page.reload();
       await page.waitForTimeout(1000);
+      await armCards(page);
       if (skin === "fluent") console.log("LS", JSON.stringify(await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)))));
       await page.evaluate(() => { window.__avifBad = true; });
       await page.getByText("图片", { exact: true }).first().click();
@@ -2897,7 +2954,11 @@ const GATE_EXIT = {
   }
 
   console.log("errors:", errors.length ? errors : "none");
+  // 收割必须在关浏览器之前：观察器活在页面里，关掉就取不到了
+  await harvestCards(page);
+  console.log("卡片注册", JSON.stringify({ cards: [...CARD_SEEN].sort() }));
   await browser.close();
   server.close();
+
   finish(lines, errors);
 })();

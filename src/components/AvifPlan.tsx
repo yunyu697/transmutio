@@ -61,7 +61,7 @@ export function AvifPlan({
   const fastSpeed = params.speed >= 9;
 
   return (
-    <div className="pv-stage fp">
+    <div data-pv="avif" className="pv-stage fp">
       <div className="cb-head">
         <div className="cb-title">
           <b>AVIF 去向</b>

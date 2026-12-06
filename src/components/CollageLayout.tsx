@@ -98,7 +98,7 @@ export function CollageLayout({
   const unknown = files.filter((file) => !file.width || !file.height).length;
 
   return (
-    <div className="pv-stage cl">
+    <div data-pv="cl" className="pv-stage cl">
       <div className="cb-head">
         <div className="cb-title">
           <b>拼图版式</b>

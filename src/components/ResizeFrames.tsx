@@ -68,7 +68,7 @@ export function ResizeFrames({
   };
 
   return (
-    <div className="pv-stage rf">
+    <div data-pv="rf" className="pv-stage rf">
       <div className="cb-head">
         <div className="cb-title">
           <b>缩放画幅</b>

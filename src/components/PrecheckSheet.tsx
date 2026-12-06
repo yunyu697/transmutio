@@ -47,7 +47,7 @@ export function PrecheckSheet({ open, title, summary, commands, loadingCommands,
   return (
     <div className="ds-modal-backdrop" onPointerDown={onClose}>
       <div
-        className="ds-modal wide pc-sheet"
+        className="ds-modal wide pc-sheet" data-pv="pc"
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -64,7 +64,7 @@ export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: F
   const perTick = plan.count ? Math.max(1, Math.ceil(plan.count / 48)) : 1;
 
   return (
-    <div className="pv-stage fm">
+    <div data-pv="fm" className="pv-stage fm">
       <div className="fm-head">
         <div className="fm-title">
           <b>

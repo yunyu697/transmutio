@@ -18,7 +18,7 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
   const { cells, hidden } = seqCells(files);
 
   return (
-    <div className="pv-stage sq">
+    <div data-pv="sq" className="pv-stage sq">
       <div className="sq-head">
         <div className="sq-title">
           <b>

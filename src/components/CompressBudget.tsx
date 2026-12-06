@@ -51,7 +51,7 @@ export function CompressBudget({
   const bigger = rows.filter((row) => row.target != null && row.src > 0 && row.target >= row.src);
 
   return (
-    <div className="pv-stage cb">
+    <div data-pv="cb" className="pv-stage cb">
       <div className="cb-head">
         <div className="cb-title">
           <b>压缩预算</b>
