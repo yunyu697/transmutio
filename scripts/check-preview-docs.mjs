@@ -72,6 +72,7 @@ if (declared) {
     registry: [...new Set(Object.values(codesOf("check-preview-registry.mjs").registry))].sort((a, b) => a - b),
     "structure-check": [...new Set(Object.values(codesOf("check-preview-structure.mjs").structureCheck))].sort((a, b) => a - b),
     inputs: [...new Set(Object.values(codesOf("check-preview-inputs.mjs").inputs))].sort((a, b) => a - b),
+    baseline: [...new Set(Object.values(codesOf("check-preview-baseline.mjs").baseline))].sort((a, b) => a - b),
   };
 
   for (const key of Object.keys(actual)) {

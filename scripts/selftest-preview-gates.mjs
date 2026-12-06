@@ -183,11 +183,44 @@ check(
 );
 expect("inputs: 补进引用图后仍通过 → 0", run("check-preview-inputs.mjs", inEnv), 0, "补入不应引入新告警");
 
+// ---------- 假根：基线的「接受留痕」 ----------
+// 要防的是「一条 accept 把红灯变绿、还没人看得出漂了什么」：留痕被手改掉时必须有地方能红。
+const blRoot = path.join(TMP, "baseline");
+const blEntry = {
+  at: "2026-01-01T00:00:00.000Z",
+  mode: "default",
+  via: "accept",
+  head: "abc1234",
+  env: null,
+  changeCount: 1,
+  changes: ["初始.mid[0]: 1200 → 1201"],
+  note: null,
+};
+const goodBaseline = {
+  version: 2,
+  updatedAt: blEntry.at,
+  modes: { default: { a: 1 }, skins: { a: 2 } },
+  history: [blEntry],
+};
+const blWrite = (o) => write(path.join(blRoot, "scripts", "preview-probe.expect.json"), JSON.stringify(o, null, 2));
+const blEnv = { PREVIEW_SELFTEST_ROOT: blRoot };
+blWrite(goodBaseline);
+expect("baseline: 留痕齐全 → 0", run("check-preview-baseline.mjs", blEnv), 0, "好输入必须通过");
+blWrite({ ...goodBaseline, history: [] });
+expect("baseline: history 被清空 → 11", run("check-preview-baseline.mjs", blEnv), 11, "手改掉留痕必须红");
+blWrite({ ...goodBaseline, history: [{ ...blEntry, changeCount: 3, changes: [] }] });
+expect("baseline: 说接受了 3 处但 changes 是空数组 → 11", run("check-preview-baseline.mjs", blEnv), 11, "只留个壳子不算留痕");
+blWrite({ ...goodBaseline, history: [{ ...blEntry, via: "skip" }] });
+expect("baseline: via 写成 skip → 11", run("check-preview-baseline.mjs", blEnv), 11, "来源必须只有 accept / update 两种");
+blWrite({ ...goodBaseline, updatedAt: "2026-02-02T00:00:00.000Z" });
+expect("baseline: updatedAt 与最后一条 at 不一致 → 11", run("check-preview-baseline.mjs", blEnv), 11, "防止两处各写一遍");
+blWrite(goodBaseline);
+
 // ---------- 假 README：退出码对账 ----------
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\n-->";
 const docGood = path.join(TMP, "readme-good.md");
 const docBad = path.join(TMP, "readme-bad.md");
 const docNone = path.join(TMP, "readme-none.md");

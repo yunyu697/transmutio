@@ -24,6 +24,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright-core");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -197,6 +198,15 @@ function walkDiff(expected, actual, at, out) {
   for (const k of keys) walkDiff(expected[k], actual[k], at ? `${at}.${k}` : k, out);
 }
 
+/** 当前提交（写进基线 history，方便回查「这次接受发生在哪个版本之后」）。拿不到就 null，不阻断。 */
+function gitHead() {
+  try {
+    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** 收尾：写报告、（可选）更新基线、与基线比对、定退出码。 */
 // 本轮实际用的浏览器/平台：写进报告，门禁据此判断「这份数能不能跟那份基线比」
 let RUN_ENV = null;
@@ -233,11 +243,31 @@ function finish(captureLines, errs, env = RUN_ENV) {
 
   let drift = 0;
   if (ARGS.has("--update") || ARGS.has("--accept")) {
+    // 「我接受了这次漂移」必须留痕：否则任何红灯都能一条 accept 变绿，而且没人看得出刚才漂了什么。
+    // 记录写进基线本身（基线是入库文件），随 PR 一起被看到。
+    const prev = baseline.modes[MODE];
+    const diffs = [];
+    if (prev) walkDiff(prev, captures, "", diffs);
+    const at = new Date().toISOString();
+    baseline.version = Math.max(2, baseline.version ?? 1);
     baseline.modes[MODE] = captures;
-    baseline.updatedAt = new Date().toISOString();
+    baseline.updatedAt = at;
     if (env) { baseline.env ??= {}; baseline.env[MODE] = env; }
+    baseline.history ??= [];
+    baseline.history.push({
+      at,
+      mode: MODE,
+      via: ARGS.has("--accept") ? "accept" : "update",
+      head: gitHead(),
+      env: env ? { platform: env.platform, chromeMajor: env.chromeMajor, node: env.node } : null,
+      changeCount: diffs.length,
+      changes: diffs.length > 200 ? [...diffs.slice(0, 200), `…还有 ${diffs.length - 200} 处`] : diffs,
+      note: diffs.length ? null : "无字段变化（初始化 history 或重定环境）",
+    });
+    baseline.history = baseline.history.slice(-20);
     fs.writeFileSync(EXPECT, JSON.stringify(baseline, null, 2) + "\n", "utf8");
     say(`基线已更新：${EXPECT}  mode=${MODE}  captures=${Object.keys(captures).length}`);
+    say(`本次接受 ${diffs.length} 处漂移，已记进基线 history（保留最近 20 次）；这一条会随提交被 review 看到。`);
   } else if (!baseline.modes[MODE]) {
     say(`基线缺失：mode=${MODE} 还没有基线，跑 npm run verify:preview -- --update 生成（本次只采集、不判定）。`);
   } else {

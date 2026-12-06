@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "modes": {
     "skins": {
       "初始": {
@@ -5690,7 +5690,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-06T12:11:18.684Z",
+  "updatedAt": "2026-12-06T15:01:24.576Z",
   "env": {
     "default": {
       "platform": "win32-x64",
@@ -5720,5 +5720,35 @@
         "monoW": 105.5
       }
     }
-  }
+  },
+  "history": [
+    {
+      "at": "2026-12-06T15:01:23.893Z",
+      "mode": "default",
+      "via": "accept",
+      "head": "14743fe",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "note": "无字段变化（初始化 history 或重定环境）"
+    },
+    {
+      "at": "2026-12-06T15:01:24.576Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "14743fe",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "note": "无字段变化（初始化 history 或重定环境）"
+    }
+  ]
 }

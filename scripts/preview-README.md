@@ -10,8 +10,9 @@ structure: 0 1 8
 registry: 0 6
 structure-check: 0 8
 inputs: 0 9
+baseline: 0 11
 -->
-上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把四个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
+上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
 ## 一、四类文件，别搞混
 
@@ -34,6 +35,7 @@ inputs: 0 9
 | --- | --- | --- | --- |
 | `node scripts/check-preview-registry.mjs` | 源码 `data-pv` ↔ 清单 ↔ 采集行三方对齐 | 否 | 0.2 s |
 | `node scripts/check-preview-inputs.mjs` | 会进 dist 的输入有没有被完整收下（根目录不留没登记的构建输入） | 否 | 0 ms |
+| `node scripts/check-preview-baseline.mjs` | 基线里的「接受留痕」是否完整（每次 accept 都留下时间/提交/接受了什么） | 否 | 0 ms |
 | `node scripts/check-preview-structure.mjs` | 这一版 dist 有没有跑过结构比对 | 否 | 0 ms |
 | `npm run verify:preview:gate` | 门禁：报告新、dist 新、判据新、基线一致、无报错 | 否 | 0.6 s |
 | `npm run verify:preview:judge` | 界面没变、只是尺子变了 → 重判并盖 `judgeStamp` | 否 | 0.8 s |
@@ -64,6 +66,7 @@ inputs: 0 9
 `check-preview-registry`：0 通过；6 不通过。
 `check-preview-structure`：0 通过；8 没戳 / 戳过期 / 缺一段。
 `check-preview-inputs`：0 通过；9 根目录有「像构建输入却没人收」的文件。
+`check-preview-baseline`：0 通过；11 基线形态不对（没有 history / 留痕被清空 / updatedAt 对不上）。
 
 ## 三补、「报告够不够新」比的是哪些文件
 
@@ -90,9 +93,9 @@ inputs: 0 9
 
 | 作业 | 内容 | 断得住 | 断不住 |
 | --- | --- | --- | --- |
-| frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → build | 颜色字面量、登记对齐、输入漏收、类型、构建 | 任何渲染结果 |
+| frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错 | 几何数值 |
-| 本机 pre-push | selftest → registry → inputs → docs → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| 本机 pre-push | selftest → registry → inputs → baseline → docs → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
 
@@ -101,6 +104,14 @@ inputs: 0 9
 - **改了判据（尺子）→ 必须重判或重测**，否则旧报告是在替新尺子说话。
 - **改了界面 → 必须重测**，`accept` 不能代替重测：它接受的是「这份报告」，不是「这个界面」。
 
+### 接受漂移也要留痕
+
+`--accept` 是整条链上最软的出口：它能把任何一次漂移一条命令变成新基线，`gate` 立刻全绿。如果接受不留痕，前面几道门等于白立。
+
+所以 `--accept` / `--update` 现在会往基线里写一条 `history`：`at`（时间）、`mode`、`via`（accept / update）、`head`（当时提交）、`env`（平台 / Chrome 大版本 / node）、`changeCount` 与 `changes`（`初始.mid[0]: 1200 → 1201` 这样的逐条）。**基线是入库文件，这条记录会随 PR 一起被看到。**
+
+`check-preview-baseline` 0 ms 校验这份留痕没被绕过：`version ≥ 2`、history 1–20 条、按时间升序、`updatedAt` 等于最后一条、`changeCount > 0` 时 `changes` 不能为空、`via` 只能是 accept / update。手把 `history` 改成 `[]` → `baseline=11`。
+
 ### 门禁自己也得被验
 
 前面几道都只在「对着真仓库跑」时被验证过，而它们坏掉的样子和「一切正常」完全一样——永远绿。`selftest-preview-gates.mjs` 因此造一套假输入（假根目录、假结构戳、假 README），断言每个检查对好输入给 0、对坏输入给各自那道码：
@@ -108,12 +119,13 @@ inputs: 0 9
 | 被验的检查 | 好输入 | 坏输入 |
 | --- | --- | --- |
 | registry | 卡与源码对齐 → 0 | 源码少 `data-pv` / 多出未登记卡 / 关键档位没写 must / 卡没声明 prefixes / prefixes 指向不存在的命名空间 → 6 |
+| baseline | version 2 + history 一条齐全 → 0 | history 被清空 / 说接受了 3 处但 changes 空 / via 写错 / updatedAt 对不上 → 11 |
 | inputs | src + 根配置 + 锁文件 + 引用图都收 → 0 | 根目录多一个 `theme.css`（像构建输入却没人收）→ 9；`src` 引 `../assets/mark.svg` 与 `index.html` 引 `/vendor/vendor.js` 被补进来；裸包名 / 缺文件不算 |
 | colors | 中性灰 → 0 | 清单声明的新命名空间里有硬编码橙 / 卡没声明 prefixes → 1 |
 | structure-check | dist 与指纹都对 → 0 | 尺子变了没重跑 / dist 重建过 / 缺一段 → 8 |
 | docs | 块与代码一致 → 0 | 码写错 / 没有块 / README 不存在 → 1 |
 
-它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 24 不符。这道必须排在其余几道**前面**——它坏掉时，后面六道会一起变成假绿。
+它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 29 不符。这道必须排在其余几道**前面**——它坏掉时，后面六道会一起变成假绿。
 
 ## 七、当前规模
 
