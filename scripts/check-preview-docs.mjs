@@ -35,11 +35,20 @@ const problems = [];
 const notes = [];
 
 function codesOf(script, ...args) {
-  const out = execFileSync(process.execPath, [path.join(ROOT, "scripts", script), "--exit-codes", ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
-  return JSON.parse(out);
+  // 子进程挂了不能把整段堆栈甩出去：README 要对账的是「代码里的码」，
+  // 而「代码根本起不来」本身就是要报出来的问题（新克隆还没 build 时曾在这里炸过一次）。
+  try {
+    const out = execFileSync(process.execPath, [path.join(ROOT, "scripts", script), "--exit-codes", ...args], {
+      cwd: ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return JSON.parse(out);
+  } catch (e) {
+    const detail = String(e.stderr || e.message || "").trim().split("\n")[0];
+    problems.push(`跑 ${script} --exit-codes 失败：${detail}`);
+    return null;
+  }
 }
 
 // 文档里声明的

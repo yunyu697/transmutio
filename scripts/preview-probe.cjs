@@ -57,7 +57,9 @@ const CHROME_CANDIDATES = [
 // 找到哪个用哪个：默认取第一个存在的，PROBE_CHROME 指定时只认它（指错了要立刻报，不能悄悄换别的）
 const CHROME = process.env.PROBE_CHROME ? process.env.PROBE_CHROME : CHROME_CANDIDATES.find((p) => fs.existsSync(p)) || "";
 
-if (!fs.existsSync(path.join(DIST, "index.html"))) {
+// --exit-codes 是「不启浏览器、秒回」的机器可读出口（文档对账、入口表都靠它），
+// 它不该依赖 dist：新克隆的仓库、CI 的第一步都还没有 dist，一依赖就是整条链起不来。
+if (!ARGS.has("--exit-codes") && !fs.existsSync(path.join(DIST, "index.html"))) {
   console.error(`dist 不存在：${DIST}\n先跑 npm run build（它包含 tsc 与色源自检）。`);
   process.exit(1);
 }

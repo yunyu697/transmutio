@@ -29,7 +29,28 @@ baseline: 0 11
 
 每张卡还要在清单里声明 `prefixes`（如 `["pv","sq"]`，写裸名不带点）。颜色门禁的扫描面由它派生，而不是靠脚本里手写一张前缀表：那张表曾经漏掉 `.fm-` / `.lv-` 两个命名空间，57 条规则的颜色没人看；新卡换个前缀也能整片逃出去。卡漏声明 `prefixes`、或声明的命名空间在源码里找不到，`registry=6`。
 
-## 二、命令与代价
+## 一补、新机器从零跑一遍（已实测）
+
+这一节是照着一个干净的 `git clone` 一步不落走出来的，不是回忆出来的。顺序和耗时都是实测值（Windows / node 22 / Chrome 158）：
+
+| 步 | 命令 | 期望 | 实测 |
+| --- | --- | --- | --- |
+| 1 | `git clone <repo> && cd transmutio` | — | 9.7 s |
+| 2 | `npm ci` | 退出 0 | 7.3 s（81 包） |
+| 3 | `npm run build` | 退出 0（含色源自检 + `tsc` + `vite build`） | 10.2 s |
+| 4 | `node scripts/selftest-preview-gates.mjs` | 0，32 项 | 0 |
+| 5 | `node scripts/check-preview-registry.mjs` / `-inputs` / `-baseline` / `-docs` | 全 0 | 全 0 |
+| 6 | `node scripts/preview-probe.cjs --gate` | **2**（还没有报告，属预期，不是坏了） | 2 |
+| 7 | `node scripts/run-parallel.mjs --structure` | 0；这一步才第一次写 `samples/` | 163 s，127/162 与 139/174 |
+| 8 | `npm run hooks:install` | 0，`git config core.hooksPath scripts/hooks` | 0 |
+
+三条容易踩的：
+
+- **`check-preview-structure` 在第一次跑结构之前是 8**，这是预期：它说的是「这一版 dist 还没跑过结构比对」，不是「结构不对」。
+- **`--exit-codes` 不依赖 `dist`**。它以前会先检查 dist，新克隆和 CI 第一步都还没有 dist，于是文档对账整条链起不来（`check-preview-docs` 会连堆栈一起炸出来）。现在这一条被挪到 dist 检查之前。
+- **`scripts/hooks/pre-push` 必须是 `100755`**。它是被 `core.hooksPath` 直接调用的，权限位是 644 时 Git 在 macOS / Linux 上**静默跳过**——钩子看起来装好了，其实一次都没跑。改过这个文件后确认一次 `git ls-files -s scripts/hooks/pre-push` 仍是 `100755`。
+
+
 
 | 命令 | 干什么 | 启浏览器 | 大约 |
 | --- | --- | --- | --- |
