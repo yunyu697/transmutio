@@ -1801,6 +1801,16 @@ function serve() {
             box: box(tile.querySelector(".gf-box")),
           })),
           note: (document.querySelector(".gf .cb-note")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 70),
+          // 少帧时格子是不是都堆在左边（条 847 宽、3 格只用 292）：首末格到条边的留白
+          gfPad: (() => {
+            const strip = document.querySelector(".gf-strip");
+            const tiles = Array.from(document.querySelectorAll(".gf-tile"));
+            if (!strip || !tiles.length) return null;
+            const sr = strip.getBoundingClientRect();
+            const first = tiles[0].getBoundingClientRect();
+            const last = tiles[tiles.length - 1].getBoundingClientRect();
+            return [Math.round(first.left - sr.left), Math.round(sr.right - last.right)];
+          })(),
           btn: (document.querySelector(".bottombar button.main")?.textContent || "").trim(),
           btnTitle: document.querySelector(".bottombar button.main")?.getAttribute("title"),
         };
@@ -1812,7 +1822,7 @@ function serve() {
     await page.locator(".bottombar button.main").click();
     await page.waitForTimeout(900);
     const base = await read();
-    console.log("GIF 默认 10fps", JSON.stringify({ staged: base.staged, sub: base.sub, sum: base.sum, gf: base.gf, warn: base.warn, tiles: base.tiles, btn: base.btn }));
+    console.log("GIF 默认 10fps", JSON.stringify({ staged: base.staged, sub: base.sub, sum: base.sum, gf: base.gf, warn: base.warn, tiles: base.tiles, gfPad: base.gfPad, btn: base.btn }));
     await shot(page, "53-gif-10fps.png");
 
     // 帧率 5：每帧停留翻倍、一遍时长翻倍，顺序不变
@@ -2373,6 +2383,16 @@ function serve() {
           shot: box(c.querySelector(".fm-shot")),
         })),
         ticks: document.querySelectorAll(".fm-ticks i").length,
+        // 少样本时格子是不是都堆在左边：首末格到条边的留白（抽帧固定 6 格，这里当对照档）
+        fmPad: (() => {
+          const strip = q(".fm-strip");
+          const cells = [...document.querySelectorAll(".fm-cell")];
+          if (!strip || !cells.length) return null;
+          const sr = strip.getBoundingClientRect();
+          const first = cells[0].getBoundingClientRect();
+          const last = cells[cells.length - 1].getBoundingClientRect();
+          return [Math.round(first.left - sr.left), Math.round(sr.right - last.right)];
+        })(),
         axis: q(".fm-axis") ? q(".fm-axis").textContent.replace(/\s+/g, " ").trim() : null,
         barOff: !!q(".fm-bar.off"),
         notes: document.querySelectorAll(".fm-foot p").length,

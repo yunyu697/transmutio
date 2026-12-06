@@ -5461,6 +5461,9 @@ body.fl-marquee {
   display: flex;
   align-items: stretch;
   gap: 8px;
+  /* 少帧时格子只有 92px 宽，若一律左对齐，3 帧只占条宽的 34%，右边一大片空；
+     用 safe center：装得下就居中，帧多到溢出时自动退回左对齐（居中 + overflow 会把最左边一格顶出可滚范围） */
+  justify-content: safe center;
   margin: 10px var(--ds-space-5) 0;
   padding: 0 0 4px;
   overflow-x: auto;
