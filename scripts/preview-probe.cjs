@@ -417,6 +417,16 @@ function envMismatch(report, baseline) {
   if (a.chromeMajor !== b.chromeMajor) out.push(`Chrome ${b.chromeMajor} → ${a.chromeMajor}`);
   if (a.dpr !== b.dpr) out.push(`dpr ${b.dpr} → ${a.dpr}`);
   if (a.viewport !== b.viewport) out.push(`视口 ${b.viewport} → ${a.viewport}`);
+  // 字体变了，文字撑出来的高度也会变；宽度差超过 0.5px 就当换了字体
+  const fa = a.font;
+  const fb = b.font;
+  if (fa && fb) {
+    for (const k of ["sansW", "monoW"]) {
+      if (typeof fa[k] === "number" && typeof fb[k] === "number" && Math.abs(fa[k] - fb[k]) > 0.5) {
+        out.push(`字体度量 ${k} ${fb[k]} → ${fa[k]}`);
+      }
+    }
+  }
   return out.length ? out : null;
 }
 
@@ -864,6 +874,31 @@ function envMismatch(report, baseline) {
   await page.goto(base);
   await page.waitForTimeout(900);
   await armCards(page);
+
+  // 字体现状：预览卡的很多高度是文字撑出来的（卡 327、格 87×49、strip 63），
+  // 字体一换行高与换行点就变。这里量三样东西当指纹——字体族串、拉丁宽度、等宽宽度。
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const fontPrint = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const root = getComputedStyle(document.documentElement);
+    const body = getComputedStyle(document.body);
+    // 取 token 原值，别取某个元素的 computed：元素可能只继承了一半，量出来会「等宽 = 非等宽」
+    const sans = root.getPropertyValue("--ds-font-sans").trim() || body.fontFamily;
+    const mono = root.getPropertyValue("--ds-font-mono").trim() || "monospace";
+    const w = (font, text) => {
+      ctx.font = font;
+      return Math.round(ctx.measureText(text).width * 10) / 10;
+    };
+    return {
+      sans,
+      mono,
+      sansW: w(`16px ${sans}`, "3840x2160 WWWWiiii frame_0001 -6.0 dB"),
+      monoW: w(`12px ${mono}`, "0001 00:00 1.0x"),
+    };
+  });
+  ENV.font = fontPrint;
+  say(`字体 ${JSON.stringify(fontPrint)}`);
 
   // 进「添加字幕」
   await page.getByText("视频", { exact: true }).first().click();
