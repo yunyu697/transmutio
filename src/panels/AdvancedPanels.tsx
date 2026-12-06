@@ -845,7 +845,8 @@ const DEFAULT_AVIF: AvifParams = { quality: 70, speed: 6 };
 
 /** AVIF 编码（纯 Rust ravif，不依赖 FFmpeg 的 avif muxer）。 */
 export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: CommonProps) {
-  const list = useMediaFiles("image");
+  // 对话框只列后端真能解的格式：gif 没编解码器、avif 不能当输入，拖进来仍由下面的守卫兜底。
+  const list = useMediaFiles("image", { only: ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"] });
   const { files, busy, notice, pick, remove, clear } = list;
   const [prefs, setPrefs] = useState<AvifParams>(() => loadPanelPrefs("avif:prefs", DEFAULT_AVIF));
   const [running, setRunning] = useState(false);
@@ -853,20 +854,20 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
   useEffect(() => savePanelPrefs("avif:prefs", prefs), [prefs]);
   const sc = useScenes<AvifParams>("image-avif", prefs, setPrefs, toast);
 
-  /** 与 avif.rs 的 SUPPORTED / 已编解码器对齐：.avif 不是输入，.gif 没有解码器。 */
+  /** 与 avif.rs 的 SUPPORTED 对齐：gif 没编解码器、avif 不能当输入，都算白名单外。 */
   const extOf = (path: string) => {
     const raw = path.split(/[\\/]/).pop() ?? "";
     const dot = raw.lastIndexOf(".");
     return dot < 0 ? "" : raw.slice(dot + 1).toLowerCase();
   };
-  const notAnInput = files.filter((file) => extOf(file.path) === "avif");
-  const noDecoder = files.filter((file) => extOf(file.path) === "gif");
-  const blocked = notAnInput.length > 0 || noDecoder.length > 0;
+  const AVIF_INPUTS = ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"];
+  const blockedFiles = files.filter((file) => !AVIF_INPUTS.includes(extOf(file.path)));
+  const blocked = blockedFiles.length > 0;
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
     if (!picks.length) return toast("请先添加图片", "error");
-    const rejects = picks.filter((file) => ["avif", "gif"].includes(extOf(file.path)));
+    const rejects = picks.filter((file) => !AVIF_INPUTS.includes(extOf(file.path)));
     if (rejects.length) {
       return toast(`${rejects[0].name} 转不了 AVIF：这一版只认 jpg / png / webp / bmp / tiff`, "error");
     }
@@ -998,9 +999,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
           count: files.length,
           label: "开始转 AVIF",
           title: blocked
-            ? noDecoder.length
-              ? `${noDecoder[0].name} 是 GIF：这一版没编入解码器，先转成 PNG / JPG 再来，或移出它`
-              : `${notAnInput[0].name} 已经是 AVIF：输入白名单不含 avif，先移出它`
+            ? `${blockedFiles[0].name} 不在输入白名单：这一版只认 jpg / png / webp / bmp / tiff，先移出它`
             : `开始转 AVIF：${files.length} 张 → .avif（只写副本）`,
           disabled: blocked,
           onStart: () => void start(),

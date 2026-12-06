@@ -11,7 +11,9 @@ use ravif::{Encoder, RGBA8};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-const SUPPORTED: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "gif"];
+// 输入白名单：只列真能解码的格式。Cargo.toml 里 image 只编了 jpeg/png/webp/bmp/tiff，
+// 所以 gif 不在这里——写进来只会让用户拿到「解码失败」，不如提前按「不支持的输入格式」拒掉。
+const SUPPORTED: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"];
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -89,8 +89,13 @@ function startWindowDropBridge() {
   })();
 }
 
-export function useMediaFiles(kind: FileKind | FileKind[]): MediaFilesController {
+export function useMediaFiles(
+  kind: FileKind | FileKind[],
+  /** 个别方法的后端只认一部分扩展名（如转 AVIF 不收 gif / avif），给它自己的对话框过滤。 */
+  options?: { only?: string[] },
+): MediaFilesController {
   const kinds = Array.isArray(kind) ? kind : [kind];
+  const only = options?.only?.length ? options.only.join(",") : "";
   const dropId = useId();
   const [files, setFiles] = useState<MediaInfo[]>([]);
   const [busy, setBusy] = useState(false);
@@ -158,14 +163,16 @@ export function useMediaFiles(kind: FileKind | FileKind[]): MediaFilesController
   );
 
   const pick = useCallback(async () => {
-    const filters = kinds.flatMap((k) => FILTERS[k]);
+    const filters = only
+      ? kinds.map((k) => ({ name: FILTERS[k][0]?.name ?? "文件", extensions: only.split(",") }))
+      : kinds.flatMap((k) => FILTERS[k]);
     const picked = await open({ multiple: true, directory: false, filters });
     if (!picked) return [];
     const paths = Array.isArray(picked) ? picked : [picked];
     await addPaths(paths);
     // 返回这次真正进列表的文件（跳过 / 重复的不算），供「加入文件」立刻入队。
     return filesRef.current.filter((f) => paths.includes(f.path));
-  }, [addPaths, kinds.join(",")]);
+  }, [addPaths, kinds.join(","), only]);
 
   const remove = useCallback(
     (path: string) => {

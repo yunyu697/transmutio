@@ -7,8 +7,7 @@ import { imageExt } from "./FormatPlan";
  * 「哪些会失败、体积往哪走、透明和元数据还在不在、尺寸会不会变」。
  *
  * 后端事实（src-tauri/src/avif.rs，纯 ravif，不走 FFmpeg）：
- * - 输入白名单 jpg/jpeg/png/webp/bmp/tif/tiff/gif，**不含 avif 本身**；
- * - image crate 只编了 jpeg/png/webp/bmp/tiff，**GIF 解码没编进来**，.gif 会报「解码失败」；
+ * - 输入白名单 jpg/jpeg/png/webp/bmp/tif/tiff：gif 没编解码器、avif 不能当输入，两者都会被拒「不支持的输入格式」；
  * - 解码后 `to_rgba8` 再 `encode_rgba`：透明保留，EXIF/ICC 全部丢；
  * - 不做缩放/旋转/裁剪，也不读 EXIF 方向；
  * - 只写副本，输出 `<原名>.avif`，同名自动 ` (1)`，不覆盖。
@@ -24,10 +23,8 @@ const LABEL: Record<string, string> = {
   avif: "AVIF",
 };
 
-/** SUPPORTED 里有 gif，但解码器没编进来——列出来是为了让用户别白等。 */
-const DECODE_MISSING = ["gif"];
-/** 输入白名单不含 avif：拿 .avif 再转一次会被直接拒。 */
-const NOT_AN_INPUT = ["avif"];
+/** 白名单外的两种：gif 没编解码器、avif 不能当输入。后端都回「不支持的输入格式」。 */
+const NOT_ACCEPTED = ["gif", "avif"];
 
 const name = (ext: string) => LABEL[ext] ?? (ext ? ext.toUpperCase() : "未知格式");
 
@@ -35,8 +32,7 @@ type Verdict = { label: string; dir: "down" | "up" | "bad" | "same" };
 
 /** 只看扩展名给方向：AVIF 在同质量下通常比 JPG / WebP 更小，但从不报具体数字。 */
 function verdictOf(from: string): Verdict {
-  if (DECODE_MISSING.includes(from)) return { label: "会失败", dir: "bad" };
-  if (NOT_AN_INPUT.includes(from)) return { label: "会被拒", dir: "bad" };
+  if (NOT_ACCEPTED.includes(from)) return { label: "会被拒", dir: "bad" };
   if (!from) return { label: "走向不明", dir: "same" };
   if (from === "bmp" || from === "tiff") return { label: "大幅变小", dir: "down" };
   if (from === "png") return { label: "通常变小", dir: "down" };
@@ -83,18 +79,7 @@ export function AvifPlan({
 
       {blockedRows.length ? (
         <div className="fp-warn">
-          {blockedRows.map((row) => row.file.name).join("、")} 进不了 AVIF：
-          {blockedRows.some((row) => DECODE_MISSING.includes(row.from))
-            ? "这一版没编入 GIF 解码，.gif 会报「解码失败」"
-            : ""}
-          {blockedRows.some((row) => DECODE_MISSING.includes(row.from)) &&
-          blockedRows.some((row) => NOT_AN_INPUT.includes(row.from))
-            ? "；"
-            : ""}
-          {blockedRows.some((row) => NOT_AN_INPUT.includes(row.from))
-            ? ".avif 不在输入白名单里，会被拒「不支持的输入格式」"
-            : ""}
-          。先把它们转成 PNG / JPG 再来，或从清单里移出。
+          {blockedRows.map((row) => row.file.name).join("、")} 进不了 AVIF：这一版只认 jpg / jpeg / png / webp / bmp / tif / tiff，.gif（解码器没编进来）和 .avif（不能当输入）都会被拒「不支持的输入格式」。先把它们转成 PNG / JPG 再来，或从清单里移出。
         </div>
       ) : null}
       {lowQuality ? (
