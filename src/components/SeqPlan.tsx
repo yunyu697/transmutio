@@ -55,7 +55,7 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
         </div>
       ) : null}
 
-      <div className="sq-strip">
+      <div className={`sq-strip${cells.length <= 2 ? " few" : ""}`}>
         {cells.map((cell) => {
           const ar = cell.file.width && cell.file.height ? cell.file.width / cell.file.height : 16 / 9;
           const info = plan.target ? seqFitInfo(cell.file, plan.target, plan.fit) : null;

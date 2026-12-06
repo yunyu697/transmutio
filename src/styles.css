@@ -6098,8 +6098,22 @@ body.fl-marquee {
 .sq-strip {
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   gap: 6px;
   padding: 0 var(--ds-space-5);
+}
+/* 只有 1–2 张时格子会被 96px 上限困成左下角一小块，整条 763 宽剩 77% 是空的：
+   这两档按内容宽度排布、放宽到 160px、居中；8 张那档（87×49）一个像素不动。
+   高度写死 + aspect-ratio 出宽，别用 flex 内容宽度推——那样宽度会塌成 0。 */
+.sq-strip.few {
+  justify-content: center;
+}
+.sq-strip.few .sq-cell {
+  flex: 0 0 auto;
+}
+.sq-strip.few .sq-shot {
+  height: 160px;
+  max-height: none;
 }
 .sq-cell {
   flex: 1 1 0;

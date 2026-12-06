@@ -2463,6 +2463,9 @@ function serve() {
       return {
         blank: q(".wb-blank") ? q(".wb-blank").textContent.replace(/\s+/g, " ").trim() : null,
         card: box(q(".sq.pv-stage")),
+        head: box(q(".sq-head")),
+        strip: box(q(".sq-strip")),
+        foot: box(q(".sq-foot")),
         count: q(".sq-title b")?.textContent.trim() ?? null,
         sub: q(".sq-title span")?.textContent.trim() ?? null,
         meta: q(".sq-meta")?.textContent.replace(/\s+/g, " ").trim() ?? null,
@@ -2502,6 +2505,44 @@ function serve() {
   const sqOk = await readSq();
   console.log("序列默认", JSON.stringify(sqOk));
   await shot(page, "87-seq-default.png");
+
+  // 1–2 张：格子少时预览区到底空出多少（先量数再决定要不要让格子横向拉伸）
+  const readRoom = () =>
+    page.evaluate(() => {
+      const stage = document.querySelector(".wb-stage");
+      const card = document.querySelector(".sq.pv-stage");
+      if (!stage || !card) return null;
+      const sr = stage.getBoundingClientRect();
+      const cr = card.getBoundingClientRect();
+      const strip = card.querySelector(".sq-strip")?.getBoundingClientRect();
+      const cells = [...card.querySelectorAll(".sq-cell")].map((c) => c.getBoundingClientRect());
+      const first = cells[0];
+      const lastCell = cells[cells.length - 1];
+      return {
+        stage: [Math.round(sr.width), Math.round(sr.height)],
+        gapBelow: Math.round(sr.bottom - cr.bottom),
+        gapRight: Math.round(sr.right - cr.right),
+        padLeft: strip && first ? Math.round(first.left - strip.left) : null,
+        padRight: strip && lastCell ? Math.round(strip.right - lastCell.right) : null,
+      };
+    });
+
+  for (const n of [1, 2]) {
+    await page.evaluate((k) => { window.__seq = k; window.__seqGap = false; window.__seqMix = false; }, n);
+    await page.getByText("视频", { exact: true }).first().click();
+    await page.waitForTimeout(200);
+    await page.getByText("图片序列转视频", { exact: true }).first().click();
+    await page.waitForTimeout(300);
+    await page.locator(".dz").first().click();
+    await page.waitForTimeout(1000);
+    const sqN = await readSq();
+    console.log(
+      `序列 ${n} 张`,
+      JSON.stringify({ card: sqN.card, strip: sqN.strip, cells: sqN.cells.map((c) => c.shot), room: await readRoom() }),
+    );
+    await shot(page, `94-seq-${n}.png`);
+  }
+  await page.evaluate(() => { window.__seq = 0; });
 
   // 断号：1、2、4 —— 缺 0003，后端会拒，界面要先把缺口点名并禁用按钮
   await page.evaluate(() => { window.__seq = 3; window.__seqGap = true; });
