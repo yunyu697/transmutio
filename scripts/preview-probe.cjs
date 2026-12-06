@@ -361,21 +361,23 @@ function sourceStamps() {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else uiMax = Math.max(uiMax, fs.statSync(p).mtimeMs);
+      else uiMax = Math.max(uiMax, Math.floor(fs.statSync(p).mtimeMs));
     }
   };
   walk(path.join(ROOT, "src"));
   for (const f of ui) {
     const p = path.join(ROOT, f);
-    if (fs.existsSync(p)) uiMax = Math.max(uiMax, fs.statSync(p).mtimeMs);
+    if (fs.existsSync(p)) uiMax = Math.max(uiMax, Math.floor(fs.statSync(p).mtimeMs));
   }
-  const allMax = Math.max(uiMax, fs.statSync(path.join(ROOT, "scripts", "preview-probe.cjs")).mtimeMs);
+  const allMax = Math.max(uiMax, Math.floor(fs.statSync(path.join(ROOT, "scripts", "preview-probe.cjs")).mtimeMs));
   // 判据来源不止探针本体：注册表模块、清单、色源自检脚本改了，旧报告也不能再替新判据背书
   const judgeDir = path.join(ROOT, "scripts");
   let judgeMax = allMax;
   for (const e of fs.readdirSync(judgeDir, { withFileTypes: true })) {
     if (!e.isFile() || !/^preview-.*\.(cjs|mjs|json)$/.test(e.name)) continue;
-    judgeMax = Math.max(judgeMax, fs.statSync(path.join(judgeDir, e.name)).mtimeMs);
+    // 基线与判据分开：基线由 --update / --accept 写，算进判据会让「刚刷完基线」自己顶旧
+    if (e.name === "preview-probe.expect.json") continue;
+    judgeMax = Math.max(judgeMax, Math.floor(fs.statSync(path.join(judgeDir, e.name)).mtimeMs));
   }
   return { ui: uiMax, all: judgeMax };
 }
@@ -451,7 +453,7 @@ function envMismatch(report, baseline) {
       console.error(`[judge] 报告比源码旧（${saved.generatedAt} < ${new Date(stamp.ui).toISOString()}）：重判没有意义，必须重测。`);
       process.exit(GATE_EXIT.staleReport);
     }
-    const distStamp = fs.statSync(path.join(DIST, "index.html")).mtimeMs;
+    const distStamp = Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs);
     if (distStamp < stamp.ui) {
       console.error(`[judge] dist 早于源码：量的不是当前界面，重判没有意义。先 npm run build 再采集。`);
       process.exit(GATE_EXIT.staleDist);
@@ -533,7 +535,7 @@ function envMismatch(report, baseline) {
       console.error(`[gate] 界面没变、只是尺子变了：npm run verify:preview:judge${MODE === "skins" ? ":skins" : ""}（秒级，不启浏览器）`);
       process.exit(GATE_EXIT.staleReport);
     }
-    const distStamp = fs.statSync(path.join(DIST, "index.html")).mtimeMs;
+    const distStamp = Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs);
     if (distStamp < stamp.ui) {
       console.error(`[gate] dist 早于源码：dist ${new Date(distStamp).toISOString()}，源码 ${new Date(stamp.ui).toISOString()}`);
       console.error("[gate] 量的是旧界面：先 npm run build 再跑 verify:preview。");

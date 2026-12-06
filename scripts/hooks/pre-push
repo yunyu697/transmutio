@@ -4,6 +4,10 @@
 # 判据：报告比源码新、dist 比源码新、基线一致、无页面报错；任何一段不成立就拒绝推送。
 # 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview 与 :skins）。
 fail=0
+# 静态自检先跑：0.2 s，能在「新卡没登记」这种结构问题上直接指出文件与行号
+node scripts/check-preview-registry.mjs
+r=$?
+[ "$r" -ne 0 ] && fail=1
 node scripts/preview-probe.cjs --gate
 a=$?
 node scripts/preview-probe.cjs --skins --gate
@@ -12,7 +16,7 @@ b=$?
 [ "$b" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过（registry=$r / default=$a / skins=$b），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 7 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 确实要跳过：git push --no-verify"

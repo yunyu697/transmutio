@@ -143,7 +143,10 @@ function judgeStamp(scriptsDir) {
   let max = 0;
   for (const e of fs.readdirSync(scriptsDir, { withFileTypes: true })) {
     if (!e.isFile() || !/^preview-.*\.(cjs|mjs|json)$/.test(e.name)) continue;
-    max = Math.max(max, fs.statSync(path.join(scriptsDir, e.name)).mtimeMs);
+    // 基线不是尺子，是「量出来的期望」。它由 --update / --accept 写；算进判据的话，
+    // 刷新基线那一刻就把 judgeStamp 顶旧，刚刚重测出来的报告也会被判成「按旧判据判的」。
+    if (e.name === "preview-probe.expect.json") continue;
+    max = Math.max(max, Math.floor(fs.statSync(path.join(scriptsDir, e.name)).mtimeMs));
   }
   return max;
 }
