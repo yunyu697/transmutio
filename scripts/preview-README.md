@@ -112,6 +112,14 @@ baseline: 0 11
 
 `check-preview-baseline` 0 ms 校验这份留痕没被绕过：`version ≥ 2`、history 1–20 条、按时间升序、`updatedAt` 等于最后一条、`changeCount > 0` 时 `changes` 不能为空、`via` 只能是 accept / update。手把 `history` 改成 `[]` → `baseline=11`。
 
+### 强制忽略环境戳也要留痕
+
+`PROBE_ALLOW_ENV_MISMATCH=1` 和 `--accept` 是同一类出口：一个环境变量就能把「不同机器不可比」变成可比，而且它连基线都不改，什么都不留。现在它按同一套规矩办：
+
+- 采集时这个开关真的放过差异 → 报告写 `envForced: true` 与 `envAllowedDiff`（平台 / Chrome / dpr / 视口 / 字体度量各差在哪），并打印一行；
+- `--gate` / `--judge` 读到 `envForced` 的报告，**不会直接放行**：要么回同环境重测，要么这次也明确再按一次 `PROBE_ALLOW_ENV_MISMATCH=1`（同一个键按两次，中间那一步才看得出是「我知道」）；
+- `--accept` 把这份报告收成基线时，history 那条也带 `envForced` / `envDiff`，`check-preview-baseline` 校验「标了 true 就得写清放过了哪些差异」。
+
 ### 门禁自己也得被验
 
 前面几道都只在「对着真仓库跑」时被验证过，而它们坏掉的样子和「一切正常」完全一样——永远绿。`selftest-preview-gates.mjs` 因此造一套假输入（假根目录、假结构戳、假 README），断言每个检查对好输入给 0、对坏输入给各自那道码：

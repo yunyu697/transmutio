@@ -80,6 +80,11 @@ if (baseline) {
       }
       if (e.changes.length && typeof e.changes[0] !== "string") problems.push(`${tag}.changes 每项必须是字符串`);
       if (e.head !== null && typeof e.head !== "string") problems.push(`${tag}.head 必须是字符串或 null`);
+      // 跨机强制比对（PROBE_ALLOW_ENV_MISMATCH=1）也要留痕：标了 true 就得写清放过了哪些差异
+      if ("envForced" in e && typeof e.envForced !== "boolean") problems.push(`${tag}.envForced 必须是布尔`);
+      if (e.envForced === true && !(Array.isArray(e.envDiff) && e.envDiff.length)) {
+        problems.push(`${tag} 标了 envForced 却没写 envDiff：强制忽略环境戳要写清放过了哪些差异`);
+      }
       if (i === h.length - 1) {
         facts.lastAt = e.at ?? null;
         facts.lastMode = e.mode ?? null;

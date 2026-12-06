@@ -217,29 +217,32 @@ function finish(captureLines, errs, env = RUN_ENV) {
   if (STRUCTURE) return finishStructure(captures, captureLines.length, errs, env);
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   const judge = new Date(judgeStamp(path.join(ROOT, "scripts"))).toISOString();
-  fs.writeFileSync(
-    REPORT,
-    JSON.stringify(
-      {
-        generatedAt: new Date().toISOString(),
-        judgeStamp: judge,
-        mode: MODE,
-        env: env ?? null,
-        shots: SHOTS || null,
-        lineCount: captureLines.length,
-        errors: errs,
-        lines: captureLines,
-      },
-      null,
-      2,
-    ) + "\n",
-    "utf8",
-  );
-  say(`report: ${REPORT}  mode=${MODE}  lines=${captureLines.length}  captures=${Object.keys(captures).length}  errors=${errs.length}`);
 
   const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { version: 1, modes: {} };
   baseline.version ??= 1;
   baseline.modes ??= {};
+
+  // 「强制忽略环境戳」和 --accept 是同一类出口：一个环境变量就能把「不同机器不可比」变成可比。
+  // 所以它也要留痕——报告里标明这次是不是被强制放过的、放过了哪些差异。
+  const forcedDiff = process.env.PROBE_ALLOW_ENV_MISMATCH && env ? envMismatch({ env }, baseline) : null;
+  const report = {
+    generatedAt: new Date().toISOString(),
+    judgeStamp: judge,
+    mode: MODE,
+    env: env ?? null,
+    envForced: !!forcedDiff,
+    envAllowedDiff: forcedDiff,
+    shots: SHOTS || null,
+    lineCount: captureLines.length,
+    errors: errs,
+    lines: captureLines,
+  };
+  fs.writeFileSync(REPORT, JSON.stringify(report, null, 2) + "\n", "utf8");
+  say(`report: ${REPORT}  mode=${MODE}  lines=${captureLines.length}  captures=${Object.keys(captures).length}  errors=${errs.length}`);
+  if (forcedDiff) {
+    say(`环境戳被强制忽略（PROBE_ALLOW_ENV_MISMATCH=1）：${forcedDiff.join("；")}`);
+    say("这份报告已标 envForced：提交前 --gate 会要求你再明确按一次同一个开关，不会悄悄当合格。");
+  }
 
   let drift = 0;
   if (ARGS.has("--update") || ARGS.has("--accept")) {
@@ -262,6 +265,8 @@ function finish(captureLines, errs, env = RUN_ENV) {
       env: env ? { platform: env.platform, chromeMajor: env.chromeMajor, node: env.node } : null,
       changeCount: diffs.length,
       changes: diffs.length > 200 ? [...diffs.slice(0, 200), `…还有 ${diffs.length - 200} 处`] : diffs,
+      envForced: !!forcedDiff,
+      envDiff: forcedDiff,
       note: diffs.length ? null : "无字段变化（初始化 history 或重定环境）",
     });
     baseline.history = baseline.history.slice(-20);
@@ -596,6 +601,13 @@ const __SEC_LAP = () => {
       console.error("[judge] 在本机重建基线：npm run verify:preview:update（或 :accept:skins）；确实要比：PROBE_ALLOW_ENV_MISMATCH=1");
       process.exit(GATE_EXIT.env);
     }
+    // 报告标了 envForced（采集时强行忽略了环境戳）：重判不能洗白这次绕过，除非这里也明确再按一次
+    if (saved.envForced && !process.env.PROBE_ALLOW_ENV_MISMATCH) {
+      console.error(`[judge] 这份报告是「强制忽略环境戳」产出的：${(saved.envAllowedDiff || []).join("；") || "（未记录差异）"}`);
+      console.error("[judge] 不重判：那样的数换了尺子也还是跨机的数。要在同环境重测，或这次也明确再按一次：");
+      console.error("[judge]   PROBE_ALLOW_ENV_MISMATCH=1 npm run verify:preview:judge" + (MODE === "skins" ? ":skins" : ""));
+      process.exit(GATE_EXIT.env);
+    }
 
     const captures = capturesOf(saved.lines ?? []);
     const errs = saved.errors ?? [];
@@ -647,6 +659,18 @@ const __SEC_LAP = () => {
       console.error("[gate]   npm run verify:preview:update" + (MODE === "skins" ? "  （或 :accept:skins）" : ""));
       console.error("[gate] 确实要比（例如临时换浏览器排查）：PROBE_ALLOW_ENV_MISMATCH=1 npm run verify:preview:gate");
       process.exit(GATE_EXIT.env);
+    }
+    // 采集时强行忽略了环境戳：这份报告里的数不是「同环境可比」的数，不能悄悄当合格。
+    // 要么回同环境重测，要么这次也明确再按一次开关——同一个键按两次，中间这一步才看得出是「我知道」。
+    if (saved.envForced && !process.env.PROBE_ALLOW_ENV_MISMATCH) {
+      console.error(`[gate] 这份报告是「强制忽略环境戳」产出的：${(saved.envAllowedDiff || []).join("；") || "（未记录差异）"}`);
+      console.error("[gate] 它只能当排障线索，不能当合格证。按以下之一处理：");
+      console.error("[gate]   ① 回到基线那台环境重跑并重建基线：npm run verify:preview:update");
+      console.error("[gate]   ② 确实要在本机放行这一次：PROBE_ALLOW_ENV_MISMATCH=1 npm run verify:preview:gate" + (MODE === "skins" ? "（skins 用 --skins）" : ""));
+      process.exit(GATE_EXIT.env);
+    }
+    if (saved.envForced) {
+      say(`[gate] 注意：这份报告的环境戳是强制忽略的（${(saved.envAllowedDiff || []).join("；") || "未记录差异"}），本次 gate 也带了同一个开关，按「明确放行」处理。`);
     }
     const stamp = sourceStamps();
     const generated = Date.parse(saved.generatedAt || 0);

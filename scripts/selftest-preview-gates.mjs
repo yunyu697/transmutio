@@ -214,6 +214,8 @@ blWrite({ ...goodBaseline, history: [{ ...blEntry, via: "skip" }] });
 expect("baseline: via 写成 skip → 11", run("check-preview-baseline.mjs", blEnv), 11, "来源必须只有 accept / update 两种");
 blWrite({ ...goodBaseline, updatedAt: "2026-02-02T00:00:00.000Z" });
 expect("baseline: updatedAt 与最后一条 at 不一致 → 11", run("check-preview-baseline.mjs", blEnv), 11, "防止两处各写一遍");
+blWrite({ ...goodBaseline, history: [{ ...blEntry, envForced: true, envDiff: [] }] });
+expect("baseline: 标了 envForced 却没写 envDiff → 11", run("check-preview-baseline.mjs", blEnv), 11, "强制忽略环境戳也要说清放过了什么");
 blWrite(goodBaseline);
 
 // ---------- 假 README：退出码对账 ----------
