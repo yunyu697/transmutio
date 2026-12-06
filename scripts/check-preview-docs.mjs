@@ -28,6 +28,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // PREVIEW_README 只给 selftest 用：换一份假 README，验证「比对逻辑」本身会红。
 // 被调用的三个脚本仍用真仓库里的，这样比的是「文档 vs 真代码」。
 const README = process.env.PREVIEW_README ? path.resolve(process.env.PREVIEW_README) : path.join(ROOT, "scripts", "preview-README.md");
+// PREVIEW_PROBE 也只给 selftest 用：换一份假探针源码，验证「新开关没登记就红」这条逻辑本身会红。
+const PROBE_SRC = process.env.PREVIEW_PROBE ? path.resolve(process.env.PREVIEW_PROBE) : path.join(ROOT, "scripts", "preview-probe.cjs");
 
 const problems = [];
 const notes = [];
@@ -85,6 +87,47 @@ if (declared) {
     const same = want.length === got.length && want.every((v, i) => v === got[i]);
     if (!same) problems.push(`${key}：文档写 ${got.join(" ")}，代码是 ${want.join(" ")}`);
     else notes.push(`${key} = ${want.join(" ")}`);
+  }
+
+  // —— 入口表：源码里的开关 ↔ 探针 MODES ↔ README <!-- modes --> 三方对账 ——
+  // 前几道门证明「每条路都合格」，这一道证明「路被数齐了」：新增开关忘了登记，或者登记了却删了代码，都会红。
+  const modes = probe.modes ?? [];
+  const declaredModes = new Map(modes.map((m) => [m.flag ?? "默认采集", m]));
+  const srcFlags = new Set([...fs.readFileSync(PROBE_SRC, "utf8").matchAll(/ARGS\.has\("(--[a-z0-9-]+)"\)/g)].map((m) => m[1]));
+  for (const f of srcFlags) {
+    if (!declaredModes.has(f)) problems.push(`源码里有 ${f}，但 MODES 表没登记它：新开关必须写清「会不会改文件」`);
+  }
+  for (const key of declaredModes.keys()) {
+    if (key !== "默认采集" && !srcFlags.has(key)) problems.push(`MODES 表登记了 ${key}，源码里却没有这个开关（删开关要一起删登记）`);
+  }
+  const WRITABLE = new Set(["report", "baseline", "structure"]);
+  for (const [key, m] of declaredModes) {
+    if (!m.does) problems.push(`MODES.${key} 没写 does（这个入口是干什么的）`);
+    for (const w of m.writes ?? []) {
+      if (!WRITABLE.has(w)) problems.push(`MODES.${key}.writes 里有 ${w}：只认 report / baseline / structure`);
+    }
+  }
+  // README 里那份人读的入口表，同样留一段机器可读的块
+  const modeBlock = (fs.existsSync(README) ? fs.readFileSync(README, "utf8") : "").match(/<!--\s*modes\s*([\s\S]*?)-->/);
+  if (!modeBlock) {
+    problems.push("README 里没有 <!-- modes … --> 块（入口 × 会写什么）");
+  } else {
+    const docModes = new Map();
+    for (const line of modeBlock[1].split("\n")) {
+      const m = line.match(/^\s*([^\s:]+)\s*:\s*(.+?)\s*$/);
+      if (!m) continue;
+      docModes.set(m[1], m[2] === "-" ? [] : m[2].split(/[\s,]+/).filter(Boolean).sort());
+    }
+    for (const [key, m] of declaredModes) {
+      const want = [...(m.writes ?? [])].sort();
+      const got = docModes.get(key);
+      if (!got) problems.push(`README 的 modes 块里缺 ${key}`);
+      else if (want.join(" ") !== got.join(" ")) problems.push(`modes.${key}：文档写「${got.join(" ") || "不改文件"}」，代码是「${want.join(" ") || "不改文件"}」`);
+    }
+    for (const key of docModes.keys()) {
+      if (!declaredModes.has(key)) problems.push(`README 的 modes 块里有 ${key}，代码里没有这个入口`);
+    }
+    if (!problems.length) notes.push(`入口 ${declaredModes.size} 个`);
   }
 }
 

@@ -33,6 +33,8 @@ function write(file, body) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, body, "utf8");
 }
+const read_utf8 = (file) => fs.readFileSync(file, "utf8");
+const PROBE = path.join(ROOT, "scripts", "preview-probe.cjs");
 
 function run(script, env, args = []) {
   const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", script), ...args], {
@@ -223,17 +225,40 @@ function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
 const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\n-->";
+// 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
+const goodModes = [
+  "<!-- modes",
+  "默认采集: report structure",
+  "--update: report baseline",
+  "--accept: baseline",
+  "--compare-only: -",
+  "--gate: -",
+  "--judge: report",
+  "--structure: structure",
+  "--skins: -",
+  "--exit-codes: -",
+  "-->",
+].join("\n");
 const docGood = path.join(TMP, "readme-good.md");
 const docBad = path.join(TMP, "readme-bad.md");
 const docNone = path.join(TMP, "readme-none.md");
 const docGone = path.join(TMP, "readme-gone.md");
-write(docGood, readmeBlock(goodBlock));
-write(docBad, readmeBlock(goodBlock.replace("structure: 0 1 8", "structure: 0 1 9")));
+const docBadModes = path.join(TMP, "readme-bad-modes.md");
+write(docGood, readmeBlock(`${goodBlock}\n\n${goodModes}`));
+write(docBad, readmeBlock(goodBlock.replace("structure: 0 1 8", "structure: 0 1 9") + `\n\n${goodModes}`));
 write(docNone, readmeBlock("没有机器可读块"));
+// 少写一栏：--judge 实际会重写报告，文档说它不改文件
+write(docBadModes, readmeBlock(`${goodBlock}\n\n${goodModes.replace("--judge: report", "--judge: -")}`));
 expect("docs: 块与代码一致 → 0", run("check-preview-docs.mjs", { PREVIEW_README: docGood }), 0, "好输入必须通过");
 expect("docs: 码写错 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docBad }), 1, "比对逻辑真的在比");
 expect("docs: 没有块 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docNone }), 1, "缺块不能被当成「没声明要查」");
 expect("docs: README 不存在 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docGone }), 1, "文件没了也得红");
+expect("docs: 入口表少写「--judge 会改报告」→ 1", run("check-preview-docs.mjs", { PREVIEW_README: docBadModes }), 1, "会改文件的入口不能在文档里写成不改");
+
+// 假探针：源码里多一个没登记的开关（真加 --force 却没进 MODES 时的样子）
+const fakeProbe = path.join(TMP, "probe-extra-flag.cjs");
+write(fakeProbe, read_utf8(PROBE) + '\nif (ARGS.has("--force")) { /* 谁也没登记它 */ }\n');
+expect("docs: 源码多了没登记的开关 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docGood, PREVIEW_PROBE: fakeProbe }), 1, "新开关不登记就必须红");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });

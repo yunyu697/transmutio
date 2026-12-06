@@ -47,6 +47,35 @@ baseline: 0 11
 
 皮肤段单独跑：`--skins` 加在任意子命令后面（`npm run verify:preview -- --skins`）。
 
+## 二补、入口只有九个，且每个都写清了会不会改文件
+
+前面的门证明「每条路都合格」，证明不了「路被数齐了」。新增一个 `--force` 或 `--rebuild`，它可能悄悄写报告、写基线、写结构戳，而没人记得登记。所以入口本身也立一张表：探针里的 `MODES` 是唯一声明，`--exit-codes` 会把它一并吐出来，`check-preview-docs` 拿它跟源码里的 `ARGS.has("…")` 双向对账——**源码里有而表里没有 → `docs=1`；表里有而源码里没有（删了开关忘了删登记）→ `docs=1`。**
+
+| 入口 | 干什么 | 会改什么文件 |
+| --- | --- | --- |
+| 默认采集（无开关） | 启浏览器跑一遍 | 报告；干净通过时顺带结构戳 |
+| `--update` | 重采并重建基线 | 报告 + 基线（history 留痕） |
+| `--accept` | 拿上一份报告刷基线 | 基线（history 留痕） |
+| `--compare-only` | 只比不判 | 不改文件 |
+| `--gate` | 提交前门禁 | 不改文件 |
+| `--judge` | 按当前判据重判 | 报告（重写 `judgeStamp`） |
+| `--structure` | 只比行名集合 | 结构戳 |
+| `--skins` | 切皮肤段（配合上面任一） | 不改文件 |
+| `--exit-codes` | 打印退出码与入口表 | 不改文件 |
+
+<!-- modes
+默认采集: report structure
+--update: report baseline
+--accept: baseline
+--compare-only: -
+--gate: -
+--judge: report
+--structure: structure
+--skins: -
+--exit-codes: -
+-->
+
+
 ## 三、退出码
 
 `--gate` / `--judge`（同一套码）：

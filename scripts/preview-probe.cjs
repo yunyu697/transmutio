@@ -523,8 +523,26 @@ const GATE_EXIT = {
 // 退出码的机器可读出口：scripts/check-preview-docs.mjs 拿它校对 scripts/preview-README.md，
 // 免得「文档里的码」和「代码里的码」各说各话（这类对照表三个月必漂）。不启浏览器，秒回。
 const STRUCTURE_EXIT = { pass: 0, other: 1, structural: 8 };
+
+// 「这个脚本到底能干几件事」也要有账。前面的门证明每条路都合格，证明不了「路被数齐了」：
+// 新增一个 --force / --rebuild 之类的开关，它可能写报告、写基线、写结构戳，而没人记得登记。
+// 这张表就是「入口 × 会不会改文件」，check-preview-docs 会拿它跟源码里的 ARGS.has 双向对：
+// 源码里有而表里没有 → 红；表里有而源码没有 → 红（删了开关要一起删）。
+// writes 只能是这三样（或空）：report=报告、baseline=基线、structure=结构戳。
+const MODES = [
+  { flag: null, name: "采集", does: "启浏览器跑一遍，写报告；干净通过时顺带落结构戳", writes: ["report", "structure"] },
+  { flag: "--update", name: "重采并重建基线", does: "跑一遍，然后把结果直接写成新基线（并在 history 留痕）", writes: ["report", "baseline"] },
+  { flag: "--accept", name: "接受上一份报告的漂移", does: "不重测，把现有报告升成新基线（并在 history 留痕）", writes: ["baseline"] },
+  { flag: "--compare-only", name: "只比不判", does: "拿现有报告跟基线比，打印漂移，不改任何文件", writes: [] },
+  { flag: "--gate", name: "提交前门禁", does: "只看上一份报告还作不作数，不改文件", writes: [] },
+  { flag: "--judge", name: "按当前判据重判", does: "同一份报告换把尺子重判，重写报告里的 judgeStamp", writes: ["report"] },
+  { flag: "--structure", name: "结构比对", does: "只比行名集合，落结构戳，不写报告、不碰基线", writes: ["structure"] },
+  { flag: "--skins", name: "切皮肤段", does: "改跑 skins 段（配合上面任一个用），本身不改文件", writes: [] },
+  { flag: "--exit-codes", name: "打印退出码与入口表", does: "不启浏览器，秒回，给文档对账用", writes: [] },
+];
+
 if (ARGS.has("--exit-codes")) {
-  console.log(JSON.stringify({ gate: GATE_EXIT, structure: STRUCTURE_EXIT }, null, 2));
+  console.log(JSON.stringify({ gate: GATE_EXIT, structure: STRUCTURE_EXIT, modes: MODES }, null, 2));
   process.exit(0);
 }
 
