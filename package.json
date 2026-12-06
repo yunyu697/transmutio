@@ -28,6 +28,7 @@
     "verify:ui": "node scripts/setup-ui-check.mjs",
     "verify:preview": "node scripts/preview-probe.cjs",
     "verify:preview:update": "node scripts/preview-probe.cjs --update",
+    "verify:preview:accept": "node scripts/preview-probe.cjs --accept",
     "verify:preview:diff": "node scripts/preview-probe.cjs --compare-only",
     "verify:real": "node scripts/real-webview-check.mjs",
     "verify:theme": "node scripts/theme-contrast-check.mjs",

@@ -8,7 +8,8 @@
  * 用法：
  *   npm run build && npm run verify:preview     # 默认一遍：采集 + 与基线比对（不一致即退出 1）
  *   SKIN=1 npm run verify:preview               # 两套皮肤段（基线分 default / skins 两份，互不覆盖）
- *   npm run verify:preview:update               # 有意改动后刷当前模式的基线
+ *   npm run verify:preview:update               # 有意改动后重跑一遍并刷当前模式的基线
+ *   npm run verify:preview:accept               # 刚看过漂移清单：直接拿上一份报告刷基线（不启浏览器）
  *   npm run verify:preview:diff                 # 不启浏览器，拿上一份报告秒级复核
  *   PROBE_SHOTS=<dir> npm run verify:preview    # 额外落截图（默认不落，免得往仓库塞图）
  *   PROBE_CHROME=<path>                         # 指定 Chrome，默认系统安装路径
@@ -154,7 +155,7 @@ function finish(captureLines, errs) {
   baseline.modes ??= {};
 
   let drift = 0;
-  if (ARGS.has("--update")) {
+  if (ARGS.has("--update") || ARGS.has("--accept")) {
     baseline.modes[MODE] = captures;
     baseline.updatedAt = new Date().toISOString();
     fs.writeFileSync(EXPECT, JSON.stringify(baseline, null, 2) + "\n", "utf8");
@@ -171,7 +172,7 @@ function finish(captureLines, errs) {
       say(`基线漂移：${drift} 处（mode=${MODE}）`);
       for (const d of diffs.slice(0, 60)) say(`  ${d}`);
       if (drift > 60) say(`  …还有 ${drift - 60} 处`);
-      say("确认是有意的改动后跑 npm run verify:preview -- --update 刷基线。");
+      say("确认是有意的改动后跑 npm run verify:preview:accept（用这份报告直接刷基线，免再跑一遍），或 verify:preview:update 重跑后刷。");
     }
   }
 
@@ -274,8 +275,8 @@ function serve() {
 
 (async () => {
   // --compare-only：不启浏览器，直接拿上一份 samples/preview-probe.json 跟基线比
-  // （改基线、改判据时秒级验证，不用再等两三分钟）
-  if (ARGS.has("--compare-only")) {
+  // --accept：同样不启浏览器，把上一份报告直接升为新基线（前提是刚看过它的漂移清单）
+  if (ARGS.has("--compare-only") || ARGS.has("--accept")) {
     if (!fs.existsSync(REPORT)) {
       console.error(`没有可比的报告：${REPORT}\n先跑一次 npm run verify:preview。`);
       process.exit(1);
@@ -2483,6 +2484,9 @@ function serve() {
         btn: btn ? { text: btn.textContent.trim(), disabled: btn.disabled, title: btn.title } : null,
         hint: q(".bottombar .fh")?.textContent.trim() ?? null,
         overflowX: q(".wb-main") ? q(".wb-main").scrollWidth - q(".wb-main").clientWidth : null,
+        // 校验点的状态色：默认模式也要采，别只在「皮肤」段里采到（否则改色在默认基线里无感）
+        okDot: q(".sq-check:not(.ng) i") ? getComputedStyle(q(".sq-check:not(.ng) i")).backgroundColor : null,
+        ngDot: q(".sq-check.ng i") ? getComputedStyle(q(".sq-check.ng i")).backgroundColor : null,
 
       };
     });
@@ -2508,7 +2512,7 @@ function serve() {
   await page.locator(".dz").first().click();
   await page.waitForTimeout(1200);
   const sqGap = await readSq();
-  console.log("序列断号", JSON.stringify({ count: sqGap.count, bad: sqGap.bad, checks: sqGap.checks, btn: sqGap.btn, hint: sqGap.hint }));
+  console.log("序列断号", JSON.stringify({ count: sqGap.count, bad: sqGap.bad, checks: sqGap.checks, ngDot: sqGap.ngDot, btn: sqGap.btn, hint: sqGap.hint }));
   await shot(page, "88-seq-gap.png");
 
   // 混合画幅 + 「要求同尺寸」：必拒；换「按首帧」后要讲清谁被补了黑边
