@@ -4701,7 +4701,7 @@ body.fl-marquee {
   width: 0;
 }
 .lv-track.over .lv-bar {
-  background: #e08a3c;
+  background: var(--pv-warn-line-strong);
 }
 .lv-mark {
   position: absolute;
@@ -4711,7 +4711,7 @@ body.fl-marquee {
   background: rgba(255, 255, 255, 0.35);
 }
 .lv-mark.tp {
-  background: #e08a3c;
+  background: var(--pv-warn-line-strong);
 }
 .lv-db {
   text-align: right;
@@ -4726,7 +4726,7 @@ body.fl-marquee {
   text-overflow: ellipsis;
 }
 .lv-verdict.over {
-  color: #f0a15a;
+  color: var(--pv-warn-ink);
 }
 .lv-note {
   padding: var(--ds-space-3) var(--ds-space-5);
@@ -5906,15 +5906,15 @@ body.fl-marquee {
 .fm-warn {
   margin: 10px var(--ds-space-5) 0;
   padding: 7px 10px;
-  border: var(--ds-border-hairline) solid rgba(255, 168, 64, 0.4);
+  border: var(--ds-border-hairline) solid var(--pv-warn-line);
   border-radius: var(--ds-radius-role-card);
-  background: rgba(255, 168, 64, 0.08);
+  background: var(--pv-warn-fill-soft);
 }
 .fm-warn p {
   margin: 0;
   font-size: 10.5px;
   line-height: 1.5;
-  color: rgba(255, 196, 128, 0.92);
+  color: var(--pv-warn-ink);
 }
 .fm-warn p + p {
   margin-top: 4px;
@@ -5951,7 +5951,7 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.4);
 }
 .fm-wait.err {
-  color: rgba(255, 150, 120, 0.85);
+  color: var(--pv-danger-ink);
 }
 .fm-cell figcaption {
   display: flex;

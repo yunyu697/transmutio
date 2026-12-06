@@ -8,7 +8,9 @@
  * color-mix 自 --ds-color-*），卡片自己只决定几何。
  *
  * 判据（客观、不看人脸色）：
- *   1. 只看预览命名空间的选择器：.pv- .pc- .cb- .rf- .fc- .fp- .sq- .iw- .cl- .gf- .av-
+ *   1. 扫描面**由清单派生**：每张卡在 preview-cards.json 里声明 prefixes，
+ *      加上公共的 .pv-。硬编码前缀列表曾漏掉 .fm- / .lv- 两个命名空间
+ *      （57 条规则的颜色没人看），新卡换个前缀也能整片逃出去。
  *   2. 声明值里的颜色字面量（#hex / rgb() / rgba()）必须是中性灰（r==g==b），
  *      或者落在 ALLOWED 里并写明理由（预览画布底色、时间轴片段底色这类内容色）。
  *   3. 其余一律报错，并指到 file:line + 选择器 + 字面量。
@@ -19,10 +21,27 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const root = process.cwd();
+const root = process.env.PREVIEW_SELFTEST_ROOT ? process.env.PREVIEW_SELFTEST_ROOT : process.cwd();
 const CSS = join(root, "src", "styles.css");
+const CARDS = join(root, "scripts", "preview-cards.json");
 
-const PREVIEW_PREFIXES = [".pv-", ".pc-", ".cb-", ".rf-", ".fc-", ".fp-", ".sq-", ".iw-", ".cl-", ".gf-", ".av-"];
+function derivePrefixes() {
+  const reg = JSON.parse(readFileSync(CARDS, "utf8"));
+  const bare = new Set(["pv"]); // 所有预览卡共用 .pv- 基座
+  const missing = [];
+  for (const [id, card] of Object.entries(reg.cards ?? {})) {
+    const ps = card.prefixes ?? [];
+    if (!ps.length) missing.push(id);
+    for (const p of ps) bare.add(p);
+  }
+  if (missing.length) {
+    console.error(`FAIL 清单里有卡没声明 prefixes：${missing.join(", ")}——颜色门禁不知道要扫哪个命名空间`);
+    process.exit(1);
+  }
+  return { prefixes: [...bare].sort().map((p) => `.${p}-`), cards: Object.keys(reg.cards ?? {}).length };
+}
+
+const { prefixes: PREVIEW_PREFIXES, cards: CARD_COUNT } = derivePrefixes();
 
 /** 明确放行的字面量：不是状态色，而是「模拟画面 / 内容」的固定底色。 */
 const ALLOWED = new Map([
@@ -88,7 +107,7 @@ for (let i = 0; i < lines.length; i++) {
 }
 
 console.log(`预览色源自检：${CSS}`);
-console.log(`扫描 ${rulesChecked} 条带颜色的预览规则（${PREVIEW_PREFIXES.join(" ")}）`);
+console.log(`扫描 ${rulesChecked} 条带颜色的预览规则；命名空间取自清单 ${CARD_COUNT} 张卡：${PREVIEW_PREFIXES.join(" ")}`);
 
 if (problems.length === 0) {
   console.log("PASS 预览块内无非中性色字面量；状态色只来自 --pv-warn-* / --pv-danger-* / --pv-ok-*");

@@ -64,6 +64,14 @@ function registrySelfIssues(reg) {
     const lines = card.lines ?? [];
     const keys = card.keyLines ?? [];
     const must = card.must ?? {};
+    const prefixes = card.prefixes ?? [];
+    // 颜色门禁的扫描面按这张清单派生：卡不声明命名空间，等于它的颜色没人看。
+    if (!prefixes.length) {
+      issues.push(`清单自身：${id} 没声明 prefixes（颜色门禁按它决定扫哪个命名空间，不写就等于这张卡的颜色不受检）`);
+    }
+    for (const p of prefixes) {
+      if (!/^[a-z][a-z0-9]*$/.test(p)) issues.push(`清单自身：${id} 的 prefix「${p}」不是小写字母开头的裸名（写成 "sq"，不要带点或短横）`);
+    }
     if (!lines.length) issues.push(`清单自身：${id} 一条 lines 都没有`);
     if (!keys.length) issues.push(`清单自身：${id} 没标关键档位（keyLines），等于这张卡可以整段被删掉而门禁不知道`);
     for (const k of keys) {

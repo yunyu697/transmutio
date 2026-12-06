@@ -59,11 +59,31 @@ function cardsInSource(dir) {
   return found;
 }
 
+/** 收集 src 下所有文本，供「清单声明的命名空间是否真的存在」用（颜色门禁的扫描面靠它落地） */
+function allSourceText(dir) {
+  const parts = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) {
+        if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+        walk(p);
+        continue;
+      }
+      if (!/\.(tsx|ts|jsx|js|css)$/.test(e.name)) continue;
+      parts.push(fs.readFileSync(p, "utf8"));
+    }
+  };
+  walk(dir);
+  return parts.join("\n");
+}
+
 const reg = loadRegistry(REGISTRY);
 const issues = [...registrySelfIssues(reg)];
 
 const declared = Object.keys(reg.cards ?? {});
 const inSource = cardsInSource(SRC);
+const sourceText = allSourceText(SRC);
 
 for (const [id, where] of inSource) {
   if (!declared.includes(id)) {
@@ -76,6 +96,13 @@ for (const id of declared) {
     issues.push(`清单登记了 ${id}（${card.name}），但源码里找不到 data-pv="${id}"：卡被删了或标记被改掉了`);
   }
   if (!(card.lines ?? []).length) issues.push(`清单登记了 ${id}（${card.name}），但没有采集行：它永远不会被量`);
+  for (const p of card.prefixes ?? []) {
+    // CSS 里写 .zz-，TSX 里写 className="zz-*"：两种都算这个命名空间存在
+    const used = sourceText.includes(`.${p}-`) || sourceText.includes(`"${p}-`) || sourceText.includes(` ${p}-`);
+    if (!used) {
+      issues.push(`清单声明了 ${id}（${card.name}）用 .${p}- 命名空间，但源码里找不到 .${p}- 或 "${p}- 的类名：前缀写错，或颜色门禁会扫一个空命名空间`);
+    }
+  }
 }
 for (const id of declared) {
   for (const line of reg.cards[id].keyLines ?? []) {

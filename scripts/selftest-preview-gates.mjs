@@ -53,10 +53,12 @@ function expect(name, got, want, hint) {
 const regRoot = path.join(TMP, "registry");
 const goodCards = {
   version: "selftest",
-  cards: { x: { name: "自检卡", lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a", "a≈b"] } } },
+  cards: {
+    x: { name: "自检卡", prefixes: ["zz"], lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a", "a≈b"] } },
+  },
 };
 write(path.join(regRoot, "scripts", "preview-cards.json"), JSON.stringify(goodCards, null, 2));
-write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div data-pv="x" />;\n`);
+write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div data-pv="x" className="zz-stage" />;\n`);
 
 const regEnv = { PREVIEW_SELFTEST_ROOT: regRoot };
 expect("registry: 卡与源码对齐 → 0", run("check-preview-registry.mjs", regEnv), 0, "好输入必须通过");
@@ -64,16 +66,41 @@ expect("registry: 卡与源码对齐 → 0", run("check-preview-registry.mjs", r
 write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div />;\n`);
 expect("registry: 源码少了 data-pv → 6", run("check-preview-registry.mjs", regEnv), 6, "双向核对的那一向");
 // 坏输入二：源码多出一个没登记的卡
-write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div data-pv="x" />;\n`);
+write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div data-pv="x" className="zz-stage" />;\n`);
 write(path.join(regRoot, "src", "Extra.tsx"), `export const B = () => <div data-pv="y" />;\n`);
 expect("registry: 源码多出未登记的卡 → 6", run("check-preview-registry.mjs", regEnv), 6, "双向核对的另一向");
 // 坏输入三：关键档位没写 must（清单自检）
 fs.rmSync(path.join(regRoot, "src", "Extra.tsx"), { force: true });
 write(
   path.join(regRoot, "scripts", "preview-cards.json"),
-  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", lines: ["x 行"], keyLines: ["x 行"] } } }),
+  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", prefixes: ["zz"], lines: ["x 行"], keyLines: ["x 行"] } } }),
 );
 expect("registry: 关键档位没写 must → 6", run("check-preview-registry.mjs", regEnv), 6, "清单自检没被绕过");
+// 坏输入四：卡没声明 prefixes（颜色门禁会少扫一个命名空间却无人知）
+write(
+  path.join(regRoot, "scripts", "preview-cards.json"),
+  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a"] } } } }),
+);
+expect("registry: 卡没声明 prefixes → 6", run("check-preview-registry.mjs", regEnv), 6, "颜色扫描面必须有出处");
+// 坏输入五：prefixes 写了源码里不存在的命名空间（颜色门禁会扫一片空气）
+write(
+  path.join(regRoot, "scripts", "preview-cards.json"),
+  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", prefixes: ["qq"], lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a"] } } } }),
+);
+expect("registry: prefixes 指向不存在的命名空间 → 6", run("check-preview-registry.mjs", regEnv), 6, "前缀写错要红");
+
+// ---------- 假根：颜色门禁的扫描面是否真由清单派生 ----------
+const colRoot = path.join(TMP, "colors");
+const colCards = (prefixes) =>
+  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", prefixes, lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a"] } } } });
+write(path.join(colRoot, "scripts", "preview-cards.json"), colCards(["zz"]));
+write(path.join(colRoot, "src", "styles.css"), ".zz-warn {\n  color: #ff6a3d;\n}\n");
+const colEnv = { PREVIEW_SELFTEST_ROOT: colRoot };
+expect("colors: 新卡的命名空间里有硬编码橙 → 1", run("check-preview-colors.mjs", colEnv), 1, "扫描面真的由清单派生");
+write(path.join(colRoot, "src", "styles.css"), ".zz-warn {\n  color: #2b343e;\n}\n");
+expect("colors: 中性灰 → 0", run("check-preview-colors.mjs", colEnv), 0, "放行规则没被收紧成永远红");
+write(path.join(colRoot, "scripts", "preview-cards.json"), colCards([]));
+expect("colors: 卡没声明 prefixes → 1", run("check-preview-colors.mjs", colEnv), 1, "拒绝在盲区上跑");
 
 // ---------- 假根：结构戳 ----------
 const stRoot = path.join(TMP, "structure");
