@@ -434,24 +434,16 @@ function serve() {
 
 /**
  * 门禁用的时间戳：报告必须晚于「会影响采集结果的东西」，否则拿旧报告判合格就是假绿。
- * - ui：会进 dist 的源码（src/**、index.html、package.json、构建配置）——比它旧说明 dist 过期，量的是旧界面。
+ * - ui：会进 dist 的输入——清单由 scripts/preview-inputs.cjs 按「怎么进 dist」派生
+ *   （src/**、public/**、index.html、package.json、package-lock.json、根目录构建配置），
+ *   不再手写枚举：漏掉 public/** 会让「改了图但 dist 过期」静默通过。
  * - all：再加上探针脚本自身（改了采集逻辑就必须重跑，不能沿用旧报告）。
  */
 function sourceStamps() {
-  const ui = ["index.html", "package.json", "vite.config.ts", "vite.config.js", "tsconfig.json", "tsconfig.node.json"];
+  const { uiInputs } = require("./preview-inputs.cjs");
   let uiMax = 0;
-  const walk = (dir) => {
-    if (!fs.existsSync(dir)) return;
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else uiMax = Math.max(uiMax, Math.floor(fs.statSync(p).mtimeMs));
-    }
-  };
-  walk(path.join(ROOT, "src"));
-  for (const f of ui) {
-    const p = path.join(ROOT, f);
-    if (fs.existsSync(p)) uiMax = Math.max(uiMax, Math.floor(fs.statSync(p).mtimeMs));
+  for (const p of uiInputs(ROOT)) {
+    uiMax = Math.max(uiMax, Math.floor(fs.statSync(p).mtimeMs));
   }
   const allMax = Math.max(uiMax, Math.floor(fs.statSync(path.join(ROOT, "scripts", "preview-probe.cjs")).mtimeMs));
   // 判据来源不止探针本体：注册表模块、清单、色源自检脚本改了，旧报告也不能再替新判据背书

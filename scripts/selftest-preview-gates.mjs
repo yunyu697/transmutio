@@ -34,13 +34,18 @@ function write(file, body) {
   fs.writeFileSync(file, body, "utf8");
 }
 
-function run(script, env) {
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", script)], {
+function run(script, env, args = []) {
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", script), ...args], {
     cwd: ROOT,
     encoding: "utf8",
     env: { ...process.env, ...env },
   });
   return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
+}
+
+function check(name, ok, hint) {
+  results.push({ name, ok, got: ok ? 0 : 1, want: 0, hint });
+  if (!ok) console.log(`  ✗ ${name}\n    ${hint}`);
 }
 
 function expect(name, got, want, hint) {
@@ -134,11 +139,36 @@ fs.utimesSync(path.join(stRoot, "dist", "index.html"), new Date(), new Date(dist
 fs.rmSync(path.join(stRoot, "samples", "preview-structure.skins.json"), { force: true });
 expect("structure: 缺 skins 段 → 8", run("check-preview-structure.mjs", stEnv), 8, "两段都要跑过");
 
+// ---------- 假根：构建输入的派生 ----------
+// 要防的正是「漏一个目录」这种静默：漏掉 public 时 gate 不会红，它会把过期的 dist 当新的。
+const inRoot = path.join(TMP, "inputs");
+write(path.join(inRoot, "src", "App.tsx"), "export default 1;\n");
+write(path.join(inRoot, "src", "styles.css"), ".a{color:#000}\n");
+write(path.join(inRoot, "package.json"), "{}\n");
+write(path.join(inRoot, "package-lock.json"), "{}\n");
+write(path.join(inRoot, "vite.config.ts"), "export default {};\n");
+write(path.join(inRoot, "tsconfig.json"), "{}\n");
+write(path.join(inRoot, "public", "logo.svg"), "<svg/>\n");
+write(path.join(inRoot, "README.md"), "# x\n");
+write(path.join(inRoot, "build.log"), "x\n");
+const inEnv = { PREVIEW_SELFTEST_ROOT: inRoot };
+expect("inputs: src + 根配置 + 锁文件 + public 都收 → 0", run("check-preview-inputs.mjs", inEnv), 0, "日志与 md 不该被当成输入");
+const inFacts = JSON.parse(run("check-preview-inputs.mjs", inEnv, ["--json"]).out).facts;
+check("inputs: 派生结果里真有 public 与锁文件（共 7 个）", inFacts.count === 7 && inFacts.hasPublic && inFacts.hasLock, `实际 ${inFacts.count} 个，public=${inFacts.hasPublic}，lock=${inFacts.hasLock}`);
+write(path.join(inRoot, "theme.css"), ".b{color:#fff}\n");
+expect("inputs: 根目录多一个没人收的 theme.css → 9", run("check-preview-inputs.mjs", inEnv), 9, "像构建输入就要被顶出来");
+fs.rmSync(path.join(inRoot, "theme.css"), { force: true });
+fs.rmSync(path.join(inRoot, "public"), { recursive: true, force: true });
+fs.mkdirSync(path.join(inRoot, "public"), { recursive: true });
+write(path.join(inRoot, "public", "logo.svg"), "<svg/>\n");
+write(path.join(inRoot, "src-tauri", "Cargo.toml"), "[package]\n");
+expect("inputs: src-tauri 不算 dist 输入 → 0", run("check-preview-inputs.mjs", inEnv), 0, "Rust 侧不该被算进来");
+
 // ---------- 假 README：退出码对账 ----------
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\n-->";
 const docGood = path.join(TMP, "readme-good.md");
 const docBad = path.join(TMP, "readme-bad.md");
 const docNone = path.join(TMP, "readme-none.md");

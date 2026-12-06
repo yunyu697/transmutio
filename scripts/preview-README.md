@@ -9,8 +9,9 @@ gate: 0 1 2 3 4 5 6 7
 structure: 0 1 8
 registry: 0 6
 structure-check: 0 8
+inputs: 0 9
 -->
-上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把三个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
+上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把四个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
 ## 一、四类文件，别搞混
 
@@ -32,6 +33,7 @@ structure-check: 0 8
 | 命令 | 干什么 | 启浏览器 | 大约 |
 | --- | --- | --- | --- |
 | `node scripts/check-preview-registry.mjs` | 源码 `data-pv` ↔ 清单 ↔ 采集行三方对齐 | 否 | 0.2 s |
+| `node scripts/check-preview-inputs.mjs` | 会进 dist 的输入有没有被完整收下（根目录不留没登记的构建输入） | 否 | 0 ms |
 | `node scripts/check-preview-structure.mjs` | 这一版 dist 有没有跑过结构比对 | 否 | 0 ms |
 | `npm run verify:preview:gate` | 门禁：报告新、dist 新、判据新、基线一致、无报错 | 否 | 0.6 s |
 | `npm run verify:preview:judge` | 界面没变、只是尺子变了 → 重判并盖 `judgeStamp` | 否 | 0.8 s |
@@ -61,6 +63,18 @@ structure-check: 0 8
 `--structure`：0 一致；8 行名集合不等；1 结构没变但有报错或注册表问题。
 `check-preview-registry`：0 通过；6 不通过。
 `check-preview-structure`：0 通过；8 没戳 / 戳过期 / 缺一段。
+`check-preview-inputs`：0 通过；9 根目录有「像构建输入却没人收」的文件。
+
+## 三补、「报告够不够新」比的是哪些文件
+
+`gate=3` / `gate=4` 背后是 `sourceStamps()`：它拿「会进 dist 的输入」的最大 mtime 去比报告和 dist。这个集合原先手写在探针里，漏了 `public/**` 和 `package-lock.json` —— 改一张 public 里的图，dist 换了、stamp 不动、gate 说「报告比源码新」，于是全绿推上去一个谁都没量过的界面。**漏输入的表现不是红，是假绿**，所以它现在按「怎么进 dist」派生（`scripts/preview-inputs.cjs`）：
+
+- `src/**`（全部）、`public/**`（存在才收）
+- 根目录：`index.html`、`package.json`、`package-lock.json`、`*.config.{ts,js,mjs,cjs}`、`tsconfig*.json`
+- 不进 dist 的不收：`src-tauri`、`tests`、`scripts`、`samples`、日志、md
+
+`check-preview-inputs` 只做一件事：根目录出现一个「像构建输入」（js/ts/json/html/css/图片/字体）却既没被收进集合、也没在 `EXCLUDED` 里写理由的文件，就 `inputs=9` 并打文件名。加输入时改的是派生规则，不是往枚举里补一行。
+
 ## 四、红了按这个顺序修
 
 1. **`registry=6`** → 先修登记。新卡要三样齐：根节点 `data-pv`、`preview-cards.json` 登记、至少一条采集行。
@@ -70,14 +84,15 @@ structure-check: 0 8
 5. **`=1`** → 逐条看漂移清单，确认每条都是自己改的，再 `accept`。看不明白的一条都不要接受。
 6. **`=7`** → 不是 bug，是「这份数跟那份基线不是一回事」。回基线那台机器，或在本机重建基线。
 7. **`=2`** → 没有报告：`npm run build && npm run verify:preview:all`。
+8. **`inputs=9`** → 根目录多了个会进 dist 的东西：加进 `preview-inputs.cjs` 的派生规则，或进 `EXCLUDED` 写清为什么不进 dist。
 
 ## 五、CI 跑什么
 
 | 作业 | 内容 | 断得住 | 断不住 |
 | --- | --- | --- | --- |
-| frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → build | 颜色字面量、登记对齐、类型、构建 | 任何渲染结果 |
+| frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → build | 颜色字面量、登记对齐、输入漏收、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错 | 几何数值 |
-| 本机 pre-push | registry → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| 本机 pre-push | selftest → registry → inputs → docs → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
 
@@ -93,12 +108,13 @@ structure-check: 0 8
 | 被验的检查 | 好输入 | 坏输入 |
 | --- | --- | --- |
 | registry | 卡与源码对齐 → 0 | 源码少 `data-pv` / 多出未登记卡 / 关键档位没写 must / 卡没声明 prefixes / prefixes 指向不存在的命名空间 → 6 |
+| inputs | src + 根配置 + 锁文件都收 → 0 | 根目录多一个 `theme.css`（像构建输入却没人收）→ 9 |
 | colors | 中性灰 → 0 | 清单声明的新命名空间里有硬编码橙 / 卡没声明 prefixes → 1 |
 | structure-check | dist 与指纹都对 → 0 | 尺子变了没重跑 / dist 重建过 / 缺一段 → 8 |
 | docs | 块与代码一致 → 0 | 码写错 / 没有块 / README 不存在 → 1 |
 
-它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 12 不符。这道必须排在其余几道**前面**——它坏掉时，后面五道会一起变成假绿。
+它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 21 不符。这道必须排在其余几道**前面**——它坏掉时，后面五道会一起变成假绿。
 
 ## 七、当前规模
 
-13 张预览卡、28 条关键档位、93 条 `must`、清单 v5；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 3 分半。
+13 张预览卡、28 条关键档位、93 条 `must`、清单 v6；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 2 分 40（实测 159.4 s）。

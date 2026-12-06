@@ -13,6 +13,10 @@ s=$?
 node scripts/check-preview-registry.mjs
 r=$?
 [ "$r" -ne 0 ] && fail=1
+# 构建输入覆盖：0 ms，根目录冒出「会进 dist 却没人收」的文件就拒推（漏输入的后果是假绿，不是红）
+node scripts/check-preview-inputs.mjs
+i=$?
+[ "$i" -ne 0 ] && fail=1
 # 文档校对：README 里的退出码表必须与代码一致（改码忘改文档，下一个人会排错方向）
 node scripts/check-preview-docs.mjs
 d=$?
@@ -29,11 +33,12 @@ b=$?
 [ "$b" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（selftest=$s / registry=$r / docs=$d / structure=$c / default=$a / skins=$b），已拒绝推送。"
-  echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 7 分钟）"
+  echo "[pre-push] 预览门禁未通过（selftest=$s / registry=$r / inputs=$i / docs=$d / structure=$c / default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"
   echo "[pre-push] 文档退出码表与代码不一致：改 scripts/preview-README.md 的 <!-- exit-codes --> 块"
+  echo "[pre-push] 输入没被收下：改 scripts/preview-inputs.cjs（能进 dist 就加规则，不能进就进 EXCLUDED 写理由）"
   echo "[pre-push] 自检不过=检查自己坏了：看它打印的「期望 X，实际 Y」，修的是检查脚本不是界面"
   echo "[pre-push] 确实要跳过：git push --no-verify"
   exit 1

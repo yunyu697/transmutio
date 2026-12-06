@@ -31,6 +31,8 @@ jobs:
         run: node scripts/check-preview-registry.mjs
       - name: 预览文档校对（README 的退出码表 ↔ 代码里的常量）
         run: node scripts/check-preview-docs.mjs
+      - name: 构建输入覆盖（0 ms：根目录不留「会进 dist 却没人收」的文件）
+        run: node scripts/check-preview-inputs.mjs
       - name: 格式清单静态断言（容器 ≥4 / 音频 ≥5 / 不兼容组合 / 探测提示）
         run: npm run verify:formats
       - name: 版本规则自测（0.11.0 / alpha0 / alpha01 / tag 与产物不一致等反例必须被拦）
@@ -88,6 +90,8 @@ jobs:
         run: node scripts/check-preview-registry.mjs
       - name: 预览文档校对（同上）
         run: node scripts/check-preview-docs.mjs
+      - name: 构建输入覆盖（同上：Windows 的路径派生也跑一遍）
+        run: node scripts/check-preview-inputs.mjs
       - name: 面板持久化 / 旧前缀不读取（headless，无可见窗口）
         run: node scripts/panel-persist-check.mjs
       # 结构比对：跨机器只比「哪一行采到了」，不比值。几何与颜色依赖字体与浏览器版本，
