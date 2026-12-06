@@ -6,6 +6,7 @@ import { ResizeFrames } from "../components/ResizeFrames";
 import { ImageWatermark } from "../components/ImageWatermark";
 import { ImageCrop } from "../components/ImageCrop";
 import { FormatPlan } from "../components/FormatPlan";
+import { GifFrames } from "../components/GifFrames";
 import { cropWindow } from "../lib/imageGeometry";
 import {
   CommandFold,
@@ -105,7 +106,7 @@ export function ImagePanel({
   onBack: () => void;
 }) {
   const list = useMediaFiles("image");
-  const { files, busy, notice, pick, remove, clear } = list;
+  const { files, busy, notice, pick, remove, clear, move } = list;
   const defaults: ImageParams = {
     ...DEFAULT_PARAMS,
     format: methodId === "image-resize" ? "png" : "jpg",
@@ -260,11 +261,9 @@ export function ImagePanel({
         },
       };
       if (isGif) {
-        // 多张图合并成一个任务：按文件名自然排序（img2 < img10），input=第一张，其余走 inputs。
-        const sorted = picks
-          .filter((file) => !file.error)
-          .slice()
-          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+        // 多张图合成一个任务：帧序就是清单顺序（预览里拖过的顺序），不再按文件名重排——
+        // 否则卡上显示的帧序和真正播出来的对不上。
+        const sorted = picks.filter((file) => !file.error);
         const spec = {
           kind: "image-gif" as const,
           input: sorted[0].path,
@@ -369,9 +368,13 @@ export function ImagePanel({
   const isConvert = methodId === "image-convert";
   const convertUsable = isConvert ? files.filter((file) => !file.error) : [];
   const convertPreview = isConvert && editing && convertUsable.length > 0;
+  /** 图片转 GIF 看帧序：顺序、每帧停多久、画幅会不会被拉伸。 */
+  const gifUsable = isGif ? files.filter((file) => !file.error) : [];
+  const gifPreview = isGif && editing && gifUsable.length > 0;
   /** 两步走的方法：都不在加文件时立刻入队。 */
-  const twoStep = isCompress || isResize || isWatermark || isCrop || isConvert;
-  const stagedPreview = compressPreview || resizePreview || watermarkPreview || cropPreview || convertPreview;
+  const twoStep = isCompress || isResize || isWatermark || isCrop || isConvert || isGif;
+  const stagedPreview =
+    compressPreview || resizePreview || watermarkPreview || cropPreview || convertPreview || gifPreview;
   /** 清单里有几张可以进队（压缩要求有体积，其余只要文件读得到）。 */
   const stagedCount = isCompress
     ? compressUsable.length
@@ -383,11 +386,15 @@ export function ImagePanel({
           : 0
         : isConvert
           ? convertUsable.length
-          : isWatermark
-            ? watermarkReady
-              ? watermarkUsable.length
+          : isGif
+            ? gifUsable.length >= 2
+              ? gifUsable.length
               : 0
-            : 0;
+            : isWatermark
+              ? watermarkReady
+                ? watermarkUsable.length
+                : 0
+              : 0;
   const stagedVerb = isCompress
     ? "开始压缩"
     : isResize
@@ -396,7 +403,9 @@ export function ImagePanel({
         ? "开始裁剪"
         : isConvert
           ? "开始转换"
-          : "开始加水印";
+          : isGif
+            ? "开始生成 GIF"
+            : "开始加水印";
   const addFiles = async () => {
     await pick();
   };
@@ -443,6 +452,27 @@ export function ImagePanel({
         {convertPreview ? (
           <div className="wb-stage budget">
             <FormatPlan files={convertUsable} params={params} onRemove={remove} />
+          </div>
+        ) : null}
+        {gifPreview ? (
+          <div className="wb-stage budget">
+            <GifFrames
+              files={gifUsable}
+              gif={gif}
+              onRemove={remove}
+              onMove={(from, to) => {
+                const moving = gifUsable[from];
+                const anchor = gifUsable[to];
+                if (!moving) return;
+                if (!anchor) {
+                  move([moving.path], files.length);
+                  return;
+                }
+                const anchorIndex = files.findIndex((file) => file.path === anchor.path);
+                if (anchorIndex < 0) return;
+                move([moving.path], to > from ? anchorIndex + 1 : anchorIndex);
+              }}
+            />
           </div>
         ) : null}
       </div>
@@ -1005,7 +1035,9 @@ export function ImagePanel({
                     ? "水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」"
                     : isCrop && !cropReady
                       ? "裁剪窗越界或宽高为 0：先在右栏把矩形改到源图内，按钮才会变成「开始裁剪」"
-                      : stagedCount
+                      : isGif && gifUsable.length < 2
+                        ? `图片转 GIF 至少 2 张：现在 ${gifUsable.length} 张，先继续加入图片`
+                        : stagedCount
                         ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
                         : "选择图片后先放进清单"
                   : "选择图片后按当前参数立刻入队"
@@ -1050,6 +1082,7 @@ export function ImagePanel({
               {watermarkPreview ? " · 确认落点后点「开始加水印」" : ""}
               {cropPreview ? " · 确认裁剪窗后点「开始裁剪」" : ""}
               {convertPreview ? " · 确认格式去向再点「开始转换」" : ""}
+              {gifPreview ? " · 确认帧序与时长后点「开始生成 GIF」" : ""}
             </>
           ) : (
             "拖图片进来，或点「加入文件」，按当前参数生效"

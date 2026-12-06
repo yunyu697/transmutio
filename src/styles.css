@@ -5125,6 +5125,97 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* 图片转 GIF「帧序」 */
+.gf {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  /* 两条警告 + 三行注脚时 .pv-stage 的 height:100% 会把注脚切掉（同 .cb / .lv） */
+  height: auto;
+  flex: 0 0 auto;
+}
+.gf-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin: 10px var(--ds-space-5) 0;
+  padding: 0 0 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.gf-tile {
+  position: relative;
+  flex: 0 0 auto;
+  width: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 6px 6px;
+  border: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--ds-radius-role-card);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.gf-tile:active {
+  cursor: grabbing;
+}
+.gf-tile.drop {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.08);
+}
+.gf-n {
+  align-self: flex-start;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.4);
+  font-variant-numeric: tabular-nums;
+}
+.gf-box {
+  display: block;
+  max-width: 100%;
+  border: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.28);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.09);
+}
+.gf-name {
+  width: 100%;
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gf-time {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+.gf-tile .rm {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-role-control);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.32);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.gf-tile .rm:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+}
+
 .wb-inputs {
   /* 吃掉舞台下方的剩余高度：清单越长越该用这块地，而不是让列表在 176px 里滚 */
   flex: 1 1 auto;
