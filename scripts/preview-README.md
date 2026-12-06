@@ -12,6 +12,7 @@ structure-check: 0 8
 inputs: 0 9
 baseline: 0 11
 smoke: 0 1
+seal: 0 12 13 14
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -87,6 +88,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 | `npm run verify:preview:structure` | 两段并行只比结构（不写报告、不碰基线） | 是 | ~4 分 |
 | `npm run verify:preview:accept` | 拿上一份报告刷基线（确认过漂移再用） | 否 | 0.3 s |
 | `node scripts/selftest-preview-gates.mjs` | 门禁自检：好输入 0、坏输入各自那道码 | 否 | 1 s |
+| `node scripts/preview-seal.mjs` | 封印：入库凭据与当前源码/判据/基线/报告是否还是同一份 | 否 | 0.3 s |
 | `node scripts/preview-smoke.mjs` | 干净克隆从零走一遍（见「一补」） | 是 | ~70 s |
 | `npm run ship` | build → 并行全量 → 并行 gate | 是 | ~4 分 |
 
@@ -141,6 +143,34 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 `check-preview-structure`：0 通过；8 没戳 / 戳过期 / 缺一段。
 `check-preview-inputs`：0 通过；9 根目录有「像构建输入却没人收」的文件。
 `check-preview-baseline`：0 通过；11 基线形态不对（没有 history / 留痕被清空 / updatedAt 对不上）。
+`preview-seal`：0 通过；12 没有封印；13 封印过期；14 封印形态不对（凭据本身不可信）。
+
+## 三补二、封印：让 `--no-verify` 也绕不过去
+
+前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
+
+`preview-seal.json`（仓库根，入库）补这个洞。它只记**可跨机复现的哈希**，不记任何几何数值：
+
+| 字段 | 是什么 | 变了意味着 |
+| --- | --- | --- |
+| `yardstick` | 尺子指纹（探针 / 注册表 / 清单 / 基线内容哈希，同结构戳） | 判据换了，旧结论不能再说话 |
+| `baseline` | 基线内容 sha256 | accept / update 之后必须重封 |
+| `inputs` | 会进 dist 的 71 个文件的**内容** sha256 + 逐个清单 | 界面输入改了却没重测重封 |
+| `reports` | 两段报告的 generatedAt / judgeStamp / 行数 / 内容 sha256 | 报告重采或重判过，封印没跟上 |
+
+```
+node scripts/preview-seal.mjs --write      # 两段 --judge 之后盖章（本机）
+node scripts/preview-seal.mjs             # 全量：哈希 + 报告都在、且还是封的那一份
+node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 samples/）
+```
+
+为什么用**内容哈希**而不是 mtime：mtime 过不了 `git clone`（检出时间全变），而内容哈希在别人的机器上算出来一模一样。这是它能进 CI 的唯一前提。
+
+`--write` 有前置条件，不是「随便盖」：两段报告都得在、都得有 `judgeStamp`、页面报错为 0、且没有 `envForced`（强制放过环境差异的报告不许盖章，和 `--gate` / `--judge` 同一条规矩）。
+
+封印里还有 `head`（封的时候的提交号）：它随下一次提交一起入库，所以总指向前一个提交——它回答的是「盖章那一刻这版是怎么验的」，不是「现在这版验过了」。分工是这样的：**本机 pre-push 跑全量封印**（连报告一起核，`--no-verify` 想推就先过这道，否则得手动跳过）；**CI 两个 job 跑 `--portable`**（只核源码 / 判据 / 基线哈希）——所以就算有人跳过钩子，PR 上也会因为「源码变了但封印没重写」而红。封印不放进 `scripts/`：那个目录下所有 `preview-*.(cjs|mjs|json)` 都算判据，封印进去就会变成「写封印 → 判据变旧 → 要重判 → 报告变 → 又要重写封印」的死循环。
+
+
 
 ## 三补、「报告够不够新」比的是哪些文件
 
@@ -168,8 +198,8 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 | 作业 | 内容 | 断得住 | 断不住 |
 | --- | --- | --- | --- |
 | frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
-| ui-headless（windows） | 同上 + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错 | 几何数值 |
-| 本机 pre-push | selftest → registry → inputs → baseline → docs → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| ui-headless（windows） | 同上 + 封印 `--portable` + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错、封印没过期 | 几何数值 |
+| 本机 pre-push | selftest → registry → inputs → baseline → docs → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
 | 预览冒烟（手动 `smoke.yml`） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。

@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -259,6 +259,24 @@ expect("docs: 入口表少写「--judge 会改报告」→ 1", run("check-previe
 const fakeProbe = path.join(TMP, "probe-extra-flag.cjs");
 write(fakeProbe, read_utf8(PROBE) + '\nif (ARGS.has("--force")) { /* 谁也没登记它 */ }\n');
 expect("docs: 源码多了没登记的开关 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docGood, PREVIEW_PROBE: fakeProbe }), 1, "新开关不登记就必须红");
+// ---------- 封印：写一份能过、再逐项破坏 ----------
+// 用真仓库的现状盖一份临时封印（PREVIEW_SEAL 指到 TMP），所以不依赖仓库里那份是否新鲜；
+// 随后只改这一个文件，看它认不认得出。
+const sealTmp = path.join(TMP, "seal", "preview-seal.json");
+const sealEnv = { PREVIEW_SEAL: sealTmp };
+expect("seal: 盖一份临时封印 → 0", run("preview-seal.mjs", sealEnv, ["--write"]), 0, "现状盖不出封印，后面几条就没意义");
+expect("seal: 盖完立刻校验 → 0", run("preview-seal.mjs", sealEnv, ["--portable"]), 0, "跨机可比部分必须自洽");
+const sealGood = read_utf8(sealTmp);
+const sealBadDigest = path.join(TMP, "seal", "digest-tampered.json");
+write(sealBadDigest, sealGood.replace(/"digest": "[0-9a-f]{64}"/, `"digest": "${"0".repeat(64)}"`)); // 第一处 digest 是总输入哈希
+expect("seal: 输入哈希对不上 → 13", run("preview-seal.mjs", { PREVIEW_SEAL: sealBadDigest }, ["--portable"]), 13, "换了内容却照样过 = 没在比");
+const sealBadShape = path.join(TMP, "seal", "version-2.json");
+write(sealBadShape, sealGood.replace('"version": 1', '"version": 2'));
+expect("seal: 形态不对 → 14", run("preview-seal.mjs", { PREVIEW_SEAL: sealBadShape }, ["--portable"]), 14, "凭据本身不可信要单独一道码，不能混进「过期」");
+expect("seal: 没有封印 → 12", run("preview-seal.mjs", { PREVIEW_SEAL: path.join(TMP, "seal", "nope.json") }, ["--portable"]), 12, "缺凭据不能当成通过");
+const sealBrokenJson = path.join(TMP, "seal", "broken.json");
+write(sealBrokenJson, "{ not json");
+expect("seal: 封印不是 JSON → 14", run("preview-seal.mjs", { PREVIEW_SEAL: sealBrokenJson }, ["--portable"]), 14, "解析失败也是「不可信」，不是「过期」");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });

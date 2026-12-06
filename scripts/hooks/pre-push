@@ -2,7 +2,7 @@
 # 推送前门禁：两段各跑一次 verify:preview:gate（秒级，不启浏览器）。
 # 两段报告分文件存（samples/preview-probe.default.json / .skins.json），所以可以都不重跑就判。
 # 判据：报告比源码新、dist 比源码新、基线一致、无页面报错；任何一段不成立就拒绝推送。
-# 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview 与 :skins）。
+# 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview 与 :skins，再 --write 重封）。
 fail=0
 # 门禁自检最先跑：约 1 s，验证「检查本身」对好输入给 0、对坏输入给各自的码。
 # 它坏掉时其余几道会一起变成「永远绿」，所以这一道必须排在它们前面。
@@ -25,6 +25,12 @@ l=$?
 node scripts/check-preview-docs.mjs
 d=$?
 [ "$d" -ne 0 ] && fail=1
+# 封印：0 ms，入库凭据与当前源码/判据/基线/两段报告是否还是同一份。
+# 它挡的不是本地（本地有 --gate），是「--no-verify 推上去之后 PR 上看不出漂移」：
+# 源码改了、封印没重写，CI 的 --portable 那一份就会红。
+node scripts/preview-seal.mjs
+k=$?
+[ "$k" -ne 0 ] && fail=1
 # 结构戳：0 ms，只核对「这一版 dist 有没有真跑过结构比对」（两段都跑过才算）
 node scripts/check-preview-structure.mjs
 c=$?
@@ -37,13 +43,14 @@ b=$?
 [ "$b" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / structure=$c / default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过（selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"
   echo "[pre-push] 文档退出码表与代码不一致：改 scripts/preview-README.md 的 <!-- exit-codes --> 块"
   echo "[pre-push] 输入没被收下：改 scripts/preview-inputs.cjs（能进 dist 就加规则，不能进就进 EXCLUDED 写理由）"
   echo "[pre-push] 自检不过=检查自己坏了：看它打印的「期望 X，实际 Y」，修的是检查脚本不是界面"
-  echo "[pre-push] 确实要跳过：git push --no-verify"
+  echo "[pre-push] 封印过期（12 没盖 / 13 过期 / 14 不可信）：两段 --judge 后 node scripts/preview-seal.mjs --write"
+  echo "[pre-push] 确实要跳过：git push --no-verify（但 CI 的 --portable 那一步仍会按封印判）"
   exit 1
 fi

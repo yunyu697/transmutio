@@ -85,6 +85,7 @@ if (declared) {
     inputs: [...new Set(Object.values(codesOf("check-preview-inputs.mjs").inputs))].sort((a, b) => a - b),
     baseline: [...new Set(Object.values(codesOf("check-preview-baseline.mjs").baseline))].sort((a, b) => a - b),
     smoke: [...new Set(Object.values(codesOf("preview-smoke.mjs").smoke))].sort((a, b) => a - b),
+    seal: [...new Set(Object.values(codesOf("preview-seal.mjs").seal))].sort((a, b) => a - b),
   };
 
   for (const key of Object.keys(actual)) {

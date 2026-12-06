@@ -28,6 +28,7 @@ const BUILDISH_RE = /\.(ts|tsx|js|jsx|mjs|cjs|json|html|css|scss|svg|png|jpg|jpe
 /** 已知不进 dist 的根文件：写清理由，别让人以后靠猜。 */
 const EXCLUDED = new Map([
   ["package.json.bak", "编辑器备份文件"],
+  ["preview-seal.json", "入库的门禁凭据（封印），不进 dist；见 scripts/preview-seal.mjs"],
 ]);
 
 const SCRIPT_RE = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss)$/i;

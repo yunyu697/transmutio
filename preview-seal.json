@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "sealedAt": "2026-12-06T16:43:31.586Z",
+  "head": "9dc621b",
+  "yardstick": "03e339cf48fe5d5a",
+  "baseline": "17ce8f6895f31790cf3d442171c6eda111c5a658ec114f71fa43d1f99fba43d5",
+  "inputs": {
+    "count": 71,
+    "digest": "75a9e0f982575c4d87c330c8ce4d6e6630581ca5053e5f3ceb591d616acad82c",
+    "files": [
+      {
+        "path": "index.html",
+        "digest": "3cffd261a9eb3b8c62320f38d9027c2b97dcf04ad5b4b041380ed6f9722af247"
+      },
+      {
+        "path": "package-lock.json",
+        "digest": "63c0aadd03ecceba99e42eff0023b37318313859ad6c0140bd64bf4690108faf"
+      },
+      {
+        "path": "package.json",
+        "digest": "adb17268c0113e65d39e32236d7f90c296eb4fda36ef439139af073c01257684"
+      },
+      {
+        "path": "src/App.tsx",
+        "digest": "7e258ad303165500efe583f3194b7508ebf3d75e958a422c018b906b48d3d852"
+      },
+      {
+        "path": "src/assets.d.ts",
+        "digest": "55b9bcb053881593a238d14887f199b9bcaf8f0b7f8f8e271d053a27721d8908"
+      },
+      {
+        "path": "src/assets/brand-dark.svg",
+        "digest": "37284915db11eb00952e4406c55f6b6808e765f1020c028302f33fd45d0cf4a0"
+      },
+      {
+        "path": "src/assets/brand-light-small.svg",
+        "digest": "52fa06f31b194defd756cf098a1f27040b413440d5a7beda44347fd7543e1401"
+      },
+      {
+        "path": "src/assets/brand-light.svg",
+        "digest": "64d2432978cacc7595b6db9fdddc08fcf00e997061b69d4af95ebb9203001416"
+      },
+      {
+        "path": "src/catalog.ts",
+        "digest": "458558b5b1fce04c9697468545c897ad7a45d672416417746ba2782f1e22118c"
+      },
+      {
+        "path": "src/components/AvifPlan.tsx",
+        "digest": "8cb159b5b9075ec259ec74ea82579fc879eb4e9fcd5d8ccbb7df72c2497d77d1"
+      },
+      {
+        "path": "src/components/BrandMark.tsx",
+        "digest": "4eec8732451e3d247c9b0d29b7960d3b8e195ae7589378cc7fa6679192c72d95"
+      },
+      {
+        "path": "src/components/CfgSheet.tsx",
+        "digest": "c52a98fd5931aa7a08a733db4e64adb72fafdd804f4305418c088fb1614aaaad"
+      },
+      {
+        "path": "src/components/CollageLayout.tsx",
+        "digest": "b07f2ff956e888bf70d789c8bc2e9eefea00f1a42d75656e07bdeb345bdc51f8"
+      },
+      {
+        "path": "src/components/CompressBudget.tsx",
+        "digest": "54701c19641d4c29572135cff118487e94d989b071dd43f94627f14d2dd8386f"
+      },
+      {
+        "path": "src/components/ContextMenu.tsx",
+        "digest": "8c0b88d3ee04cd214e7c778d068503c084cb787fe37b8415dfa54b078632d369"
+      },
+      {
+        "path": "src/components/EditStage.tsx",
+        "digest": "2fff0d326a79379ae0bfced7855b7c5e45ab9ed3f9a19fde7d4d0cb9b0e85092"
+      },
+      {
+        "path": "src/components/ExifPlan.tsx",
+        "digest": "89a837aa0cfe37eda38871dd17cb68ed1e2e79a1c6d680327bab679244293122"
+      },
+      {
+        "path": "src/components/FileDialogs.tsx",
+        "digest": "9c24ab4480f2bd19455cf88ff26376dc2f562cfa4efb48bb5c70112bf7b8299b"
+      },
+      {
+        "path": "src/components/FileTable.tsx",
+        "digest": "42f545926ad88d1035796a9220c56fcf81b257c95cd8e86f297fdfbe282c47cc"
+      },
+      {
+        "path": "src/components/FormatPlan.tsx",
+        "digest": "d2c74c51185b11dbd3452de446eb6acce346d8512b17840dcbbe1fe2b9701067"
+      },
+      {
+        "path": "src/components/FramesPlan.tsx",
+        "digest": "216863445fe105acc4ac57114eed93a37d901fafe7c157bb865407dca4f66f7b"
+      },
+      {
+        "path": "src/components/GifFrames.tsx",
+        "digest": "bd69e0a398f245b52a0e919f07b87adffb4e2bb80274fd266179256f95ecbfec"
+      },
+      {
+        "path": "src/components/Icon.tsx",
+        "digest": "0026462a0a3912e468eccbc23353bedd9f386c7ea293a792732bfa48271ed433"
+      },
+      {
+        "path": "src/components/ImageCrop.tsx",
+        "digest": "03dbe262ae9f07955bb901014387667e1479e07dd2c09720b55125a5b8e3e255"
+      },
+      {
+        "path": "src/components/ImageWatermark.tsx",
+        "digest": "fabef4053477b09ea3098f9c544d74fb7f628378a6d79ddc2f18dc61ed71010f"
+      },
+      {
+        "path": "src/components/LoudnessMeter.tsx",
+        "digest": "bf72ce86731cf3998ad4604978619c9c30c77a1254be9125690206349220d75f"
+      },
+      {
+        "path": "src/components/MethodGrid.tsx",
+        "digest": "402045a2d816b68542d5c4255ca7c29b39dd473e2d574b34e89b3c7360b29dbf"
+      },
+      {
+        "path": "src/components/PrecheckSheet.tsx",
+        "digest": "74b9ad07c37de91f4839d765432c07615d25e0a4bcaf175669258bce5f09222e"
+      },
+      {
+        "path": "src/components/PresetBar.tsx",
+        "digest": "a95774fdb6d1545590a7fb0efa0befc7617b8f08adfdcc97982644b2f113714f"
+      },
+      {
+        "path": "src/components/ResizeFrames.tsx",
+        "digest": "71f2a0d77497c0d7c68108d8ce0ec893c73e8c3a47f7b6d4c97951f35d84af99"
+      },
+      {
+        "path": "src/components/SeqPlan.tsx",
+        "digest": "2dc76fa4475df6509729a088442ccb413edecf19fa1f33ead763ba21ba1e333b"
+      },
+      {
+        "path": "src/components/SettingsSheet.tsx",
+        "digest": "dd694b6a5a12af93a5c55e6f191474634f436c9853d70b814f0e9eff27fa0549"
+      },
+      {
+        "path": "src/components/SetupWizard.tsx",
+        "digest": "4b14238725793668cb8cf817a5c47e8dc4d898714cdb73dded7059499edad1fb"
+      },
+      {
+        "path": "src/components/SideNav.tsx",
+        "digest": "6557839aab9bbb6de9188d883b04c1025b33be9fd1e931ce95807073a2d01909"
+      },
+      {
+        "path": "src/components/TaskCenter.tsx",
+        "digest": "6a85b266e2d85001d0c67e472a7334af4587689b0f6c9d47c64357c88cd9f9ad"
+      },
+      {
+        "path": "src/components/TaskList.tsx",
+        "digest": "a6e6db3bb85a64fc471a78665dcda41855db8e66d0286aff5db7c11e46b508f9"
+      },
+      {
+        "path": "src/components/UpdatePanel.tsx",
+        "digest": "fb3bf9ec35d096fb1f6ff66965f3777e618aaf35af0a098a8bd391f19d4d4774"
+      },
+      {
+        "path": "src/lib/api.ts",
+        "digest": "bb9c04faca5ed7a68d1c833281a9c560958bd9f5310b8cef24514829035a99e0"
+      },
+      {
+        "path": "src/lib/cfgMark.ts",
+        "digest": "adac3b6464f423c2cf480a8323fcfa39a2509dedb8cb6ed6baf68ce6ec03259a"
+      },
+      {
+        "path": "src/lib/fileClipboard.ts",
+        "digest": "911cac4258f07cee4f702a8c86d1524df3683f453c60a50e0d2cc4f186d68fd3"
+      },
+      {
+        "path": "src/lib/fileDropTarget.ts",
+        "digest": "80185bc0657e8b89c5f8db665e2c19ba0ab9bae7d4530f0431c126c4af5c4fa2"
+      },
+      {
+        "path": "src/lib/fileQueue.ts",
+        "digest": "9b0539737cc200bece0419810ad2845a698b39d93f15b8abaec48493963b9615"
+      },
+      {
+        "path": "src/lib/fileSelection.ts",
+        "digest": "6d123b126948134a75b5a0229ae71d1b09b4b728f704636544dc9e23e947dbbe"
+      },
+      {
+        "path": "src/lib/formats.ts",
+        "digest": "8513f5342390c6b5a2255b6d731247fbca9129d4f2c2218dba4f3c9209363720"
+      },
+      {
+        "path": "src/lib/framesPlan.ts",
+        "digest": "c7d67bdd6bba7da6040ae919588e93e0325bb5bb2ba3971de5acdbf6128d8330"
+      },
+      {
+        "path": "src/lib/imageGeometry.ts",
+        "digest": "178e5d97663c09549d78faf8f9fac58b6ed54959f7135e43e0796ddf47a63e93"
+      },
+      {
+        "path": "src/lib/panelPrefs.ts",
+        "digest": "fc07faed8d0fc063274a02ceffe36d5c2f73c50941149d49194d1660296cf1f0"
+      },
+      {
+        "path": "src/lib/presetPrefs.ts",
+        "digest": "4dee72c3a5c7016c57af6b284bd482d343c9403ad1fc1a40dce30ae69cfa2840"
+      },
+      {
+        "path": "src/lib/presets.ts",
+        "digest": "21cfe979997160efdab61b95e2f054e2a5a7884bccab3cb23c3654fe0f5cc386"
+      },
+      {
+        "path": "src/lib/rateTiers.ts",
+        "digest": "6b37c06fa6610c7a54f3901e7270b4860196a47f69c0d3478a9b449535e15671"
+      },
+      {
+        "path": "src/lib/scenes.ts",
+        "digest": "e16ca94812e8690eedf6e2478d6d8716c7523a547bc7a275c87bb05f4b3d63a2"
+      },
+      {
+        "path": "src/lib/seqPlan.ts",
+        "digest": "f54506b7a14747e97b0557b5dff5157fb98805c37d0869fed2d86fc3420b1ce1"
+      },
+      {
+        "path": "src/lib/settings.ts",
+        "digest": "5473c00b328402ccf02d5a06506af6e0358a41c764fec8e118ae7c1a8002631b"
+      },
+      {
+        "path": "src/lib/speed.ts",
+        "digest": "3d1f6d79838886fae446b8763f7569d0b57b4eb3d4bf99c7eb2ee05b8644ab83"
+      },
+      {
+        "path": "src/lib/storage.ts",
+        "digest": "cdc4562c7c3af604c610525616718fbdd9dfb2ad9d496d95cd92e1ff8d3da26c"
+      },
+      {
+        "path": "src/lib/subtitle.ts",
+        "digest": "a2e40b0caf1d71c122430020f9e8df4e7e7b50f610e0e3c2964c0c991c890497"
+      },
+      {
+        "path": "src/lib/tauriTransport.ts",
+        "digest": "f56323987cd544c5f92126f8e9df52d8b0d500a9de5e9e5bafe7c7f67400d9c8"
+      },
+      {
+        "path": "src/lib/telemetry.ts",
+        "digest": "080bb120fb6b316fb53c663d8f2ad94000727ad788a2d70d15dc45d9032cdee5"
+      },
+      {
+        "path": "src/lib/videoPrecheck.ts",
+        "digest": "e54ba9017b22f6810e2bbccee9092a5cd90a2977828eec2aa0db4cc85ca9b629"
+      },
+      {
+        "path": "src/lib/watermark.ts",
+        "digest": "336da787e5ba8e732b0171c87618d31864bdd4d4b22cba5d694c7f64002cef73"
+      },
+      {
+        "path": "src/main.tsx",
+        "digest": "7db763f29b101b7cb8137dff1e2278662555f724be27a8aaa328502a1eedaf58"
+      },
+      {
+        "path": "src/panels/AdvancedPanels.tsx",
+        "digest": "ef31ed9ed3d364006f261c75f9e4592d3e689027325e4fdcae2954a6b9be3d00"
+      },
+      {
+        "path": "src/panels/AudioPanel.tsx",
+        "digest": "42241f081525a57f17b73e12338b4078ded8c455c0948bc89f8b63542859c200"
+      },
+      {
+        "path": "src/panels/CompositePanels.tsx",
+        "digest": "dcff1e1e769701106e9947b6cc496212767d6fcbe9a93315ddb9102550f3e382"
+      },
+      {
+        "path": "src/panels/ImagePanel.tsx",
+        "digest": "64bbd5674ba1b35196379d93c7e8eff60f65da2ce0fce824b5a0a054a5cbf701"
+      },
+      {
+        "path": "src/panels/VideoPanel.tsx",
+        "digest": "88ba536e55f640dd17e48ecb740fafe233d4bca38a9b2e8915fb3eac6b47704e"
+      },
+      {
+        "path": "src/panels/shared.tsx",
+        "digest": "845a7781915f29c32641a377f3c267c13c619dcc7b8f1e7d00a6cf2cc10c5e4f"
+      },
+      {
+        "path": "src/styles.css",
+        "digest": "bdf2791f2da52763b3192fa4ecccc762a62a2b2f98d67e90758290fe4cc2e14d"
+      },
+      {
+        "path": "src/styles/design-system-tokens.css",
+        "digest": "8f4ce1b8edbb26e604ec2838d54449196dacee60be89d9d65d1d2f5ad369b574"
+      },
+      {
+        "path": "tsconfig.json",
+        "digest": "c42586f10033b142b1407b1bd36beb6c4112af4752ce86e5671e70c7062c1446"
+      },
+      {
+        "path": "vite.config.ts",
+        "digest": "6828014227ec69a5c817f4bf6578604c53e982e841553b457d2646a1cda2c6ee"
+      }
+    ]
+  },
+  "reports": {
+    "default": {
+      "digest": "0f5601cea9d7e7c02039fd004616363c463be26ad39931bae4fb72cbcfa0f800",
+      "generatedAt": "2026-12-06T16:39:59.386Z",
+      "judgeStamp": "2026-12-06T16:43:30.968Z",
+      "mode": "default",
+      "lineCount": 162,
+      "errors": 0,
+      "envForced": false,
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "dpr": 2
+      }
+    },
+    "skins": {
+      "digest": "bae762eb82e7454015f26f5bde3044dc5cc3b3bde406c1685b3addf6206e5dd5",
+      "generatedAt": "2026-12-06T16:40:41.213Z",
+      "judgeStamp": "2026-12-06T16:43:31.031Z",
+      "mode": "skins",
+      "lineCount": 174,
+      "errors": 0,
+      "envForced": false,
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "dpr": 2
+      }
+    }
+  }
+}
