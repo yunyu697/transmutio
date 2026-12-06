@@ -36,6 +36,8 @@ import {
 } from "../lib/formats";
 import { GifPanel, MergePanel, MuxPanel } from "./CompositePanels";
 import { Icon } from "../components/Icon";
+import { PrecheckSheet, type PrecheckCommand } from "../components/PrecheckSheet";
+import { precheckVideos } from "../lib/videoPrecheck";
 import { PresetBar } from "../components/PresetBar";
 import { findMethod } from "../catalog";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
@@ -602,6 +604,11 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
   });
   const [naming, setNaming] = useState<NamingPrefs>(() => loadPanelPrefs(`naming:${methodId}`, { template: "", conflict: "suffix" }));
   const [starting, setStarting] = useState(false);
+  // 校验类（转码 / 压缩）不改画面，预览放在按需浮层里，不常驻主区。
+  const isCheckMethod = methodId === "video-mp4" || methodId === "video-compress";
+  const [precheckOpen, setPrecheckOpen] = useState(false);
+  const [precheckCmds, setPrecheckCmds] = useState<PrecheckCommand[]>([]);
+  const [precheckBusy, setPrecheckBusy] = useState(false);
   const [splitText, setSplitText] = useState<string>(() => {
     const saved = loadPanelPrefs(`video:${methodId}:split`, { text: "0-30" });
     return typeof saved.text === "string" ? saved.text : "0-30";
@@ -751,6 +758,49 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     const sourceAudioKbps = Math.round((first?.audioBitrate ?? 0) / 1000);
     return { bytes: estimateBytesFor(params, duration, sourceVideoKbps, sourceAudioKbps), duration };
   }, [files, params]);
+
+  // 预检：逐文件判「这套参数会不会白转 / 当场失败」，只报源 vs 目标的事实。
+  const precheck = useMemo(
+    () =>
+      precheckVideos(files, params, {
+        containerOk: availableCodecs.includes(params.codec),
+        containerNote: `容器 ${containerSpec.label} 里没有可用的 ${CODEC_LABELS[params.codec]} 编码器`,
+      }),
+    [files, params, availableCodecs, containerSpec],
+  );
+  const precheckSig = JSON.stringify({ files: files.map((f) => f.path), params });
+  useEffect(() => {
+    if (!precheckOpen || !isCheckMethod) return;
+    let cancelled = false;
+    setPrecheckBusy(true);
+    setPrecheckCmds([]);
+    void (async () => {
+      const out: PrecheckCommand[] = [];
+      for (const file of files) {
+        try {
+          const text = await api.previewCommand({
+            kind: "video-mp4",
+            input: file.path,
+            inputs: [],
+            outputDir,
+            params: params as unknown as Record<string, unknown>,
+          });
+          out.push({ name: file.name, text, error: null });
+        } catch (err) {
+          out.push({ name: file.name, text: null, error: err instanceof Error ? err.message : String(err) });
+        }
+        if (cancelled) return;
+        // 逐条回填，文件多时不必等全部生成完才看到第一行。
+        setPrecheckCmds([...out]);
+      }
+      if (!cancelled) setPrecheckBusy(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // precheckSig 已包含文件与全部参数；outputDir 单独补进依赖。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [precheckOpen, precheckSig, outputDir, isCheckMethod]);
 
   // 场景 chip 的「≈N%」：拿这套场景参数算一遍体积，跟源体积比。没文件时不编数字。
   const srcBytes = files.reduce((sum, f) => sum + (f.sizeBytes ?? 0), 0);
@@ -1198,6 +1248,18 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         {stageSpec ? (
           <div className="wb-stage">
             <EditStage spec={stageSpec} />
+          </div>
+        ) : isCheckMethod ? (
+          <div className="wb-blank">
+            <div className="wb-blank-h">
+              <Icon name="gauge" size={16} />
+              <b>{files.length ? "这类方法不改画面，所以主区不画预览" : "转码与压缩只重排编码，画面本身不变"}</b>
+            </div>
+            <span>
+              {files.length
+                ? `点底栏「预检」，看这 ${files.length} 个文件按当前参数会怎样、会跑哪条命令`
+                : "先加入文件，再按当前参数预检：源与目标、会被放大的分辨率、不会更小的码率都会列出来"}
+            </span>
           </div>
         ) : null}
       </div>
@@ -2102,46 +2164,61 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
 
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
-        {/* v12 稿的 .add：一个胶囊里左「加入文件」右「配置切换」，中间一条分隔线 */}
-        <div className="add">
-          <button
-            className="main"
-            onClick={files.length ? () => void start() : addFiles}
-            disabled={starting || busy || subtitleBlocked}
-            title={
-              subtitleSoftContainerBad
-                ? `容器 ${containerSpec.label} 不承载内嵌字幕轨，请改 MP4/MKV/MOV 或改用烧录`
-                : subtitleSpeedConflict
-                  ? "变速时不能烧录字幕"
-                  : subtitleBurnBlocked
-                    ? "当前 FFmpeg 未包含 libass，无法烧录字幕"
-                    : files.length
-                      ? `按当前参数处理 ${files.length} 个文件`
-                      : "选择文件后先放进清单"
-            }
-          >
-            <Icon name={files.length ? "play" : "plus"} size={13} />
-            {starting ? "正在入队…" : files.length ? startLabel : "加入文件"}
-          </button>
-          <label className="sw" title="这批文件用哪个配置">
-            <i className="cd">{cfgLetter}</i>
-            {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
+        {/* v12 稿的 .add：一个胶囊里左「加入文件」右「配置切换」，中间一条分隔线；
+            「预检」放在胶囊外右侧，所以外面再套一层 .addrow */}
+        <div className="addrow">
+          <div className="add">
+            <button
+              className="main"
+              onClick={files.length ? () => void start() : addFiles}
+              disabled={starting || busy || subtitleBlocked}
+              title={
+                subtitleSoftContainerBad
+                  ? `容器 ${containerSpec.label} 不承载内嵌字幕轨，请改 MP4/MKV/MOV 或改用烧录`
+                  : subtitleSpeedConflict
+                    ? "变速时不能烧录字幕"
+                    : subtitleBurnBlocked
+                      ? "当前 FFmpeg 未包含 libass，无法烧录字幕"
+                      : files.length
+                        ? `按当前参数处理 ${files.length} 个文件`
+                        : "选择文件后先放进清单"
+              }
             >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Icon name={files.length ? "play" : "plus"} size={13} />
+              {starting ? "正在入队…" : files.length ? startLabel : "加入文件"}
+            </button>
+            <label className="sw" title="这批文件用哪个配置">
+              <i className="cd">{cfgLetter}</i>
+              {activeScene?.short ?? "手动"}
+              <select
+                value={sceneId}
+                onChange={(event) => {
+                  const scene = scenes.find((item) => item.id === event.target.value);
+                  if (scene) applyScene(scene);
+                  else setSceneId("custom");
+                }}
+              >
+                <option value="custom">不使用场景</option>
+                {scenes.map((scene) => (
+                  <option key={scene.id} value={scene.id}>
+                    {scene.short} · {scene.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {isCheckMethod ? (
+            <button
+              type="button"
+              className="precheck"
+              onClick={() => setPrecheckOpen(true)}
+              disabled={!files.length || busy}
+              title={files.length ? `按当前参数预检 ${files.length} 个文件（只读，不入队）` : "先加入文件再预检"}
+            >
+              <Icon name="gauge" size={13} />
+              预检
+            </button>
+          ) : null}
         </div>
         <div className="fh">
           {busyCount ? (
@@ -2158,6 +2235,16 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           )}
         </div>
       </div>
+      {isCheckMethod ? (
+        <PrecheckSheet
+          open={precheckOpen}
+          title={`预检 · ${findMethod(methodId)?.title ?? "视频转码"}`}
+          summary={precheck}
+          commands={precheckCmds}
+          loadingCommands={precheckBusy}
+          onClose={() => setPrecheckOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
