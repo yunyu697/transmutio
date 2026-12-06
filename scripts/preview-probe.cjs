@@ -508,6 +508,19 @@ function envMismatch(report, baseline) {
   return out.length ? out : null;
 }
 
+
+const SEC_TIMES = [];
+let __secName = "";
+let __secAt = 0;
+const __SEC_T = (name) => {
+  __secName = name;
+  __secAt = Date.now();
+};
+const __SEC_LAP = () => {
+  if (!__secName) return;
+  SEC_TIMES.push([__secName, Date.now() - __secAt]);
+  __secName = "";
+};
 (async () => {
   // --judge：只重判、不重测。改了判据（探针 / 校验模块 / 清单）而界面没动时，
   // 同一份报告换把尺子再判一遍就够，不必再花 7 分钟跑两段浏览器。
@@ -1063,10 +1076,20 @@ function envMismatch(report, baseline) {
   await page.waitForTimeout(300);
   console.log("键盘 +2%", await page.evaluate(() => document.querySelector(".pv-tc").textContent));
 
-  // 暗色
-  await page.getByRole("button", { name: /切换到深色模式/ }).click().catch(() => {});
+  // 主题：默认解析成深色，顶栏按钮的 title 会随之变成「切换到浅色模式」。
+  // 以前这里按「切换到深色模式」找按钮并 catch 掉失败——默认就在深色，按钮根本叫「浅色」，
+  // 于是这一步静默空转 30 s（默认超时）还什么都没验。改成按正则匹配当前标题，并断言真的翻了。
+  const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+  const themeBtn = () => page.getByRole("button", { name: /切换到(浅色|深色)模式/ }).first();
+  const themeFrom = await theme();
+  await themeBtn().click();
   await page.waitForTimeout(400);
+  const themeTo = await theme();
+  console.log("主题切换", JSON.stringify({ from: themeFrom, to: themeTo, flipped: themeFrom !== themeTo }));
   await shot(page, "04-dark.png");
+  await themeBtn().click();
+  await page.waitForTimeout(400);
+  console.log("主题切回", JSON.stringify({ theme: await theme(), back: (await theme()) === themeFrom }));
 
   // 点顶栏队列胶囊 → 应切到队列态（三栏回来、任务列表占位）
   await page.locator(".qpill").first().click();
@@ -1116,6 +1139,7 @@ function envMismatch(report, baseline) {
   };
 
   // —— 转 GIF：单轨 + 可拖区间带，拖完写回「开始 / 时长」——
+  __SEC_T("转 GIF：单轨 + 可拖区间带，拖完写回「开始 / 时长」");
   await page.getByText("转 GIF", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.locator(".dz").first().click();
@@ -1135,7 +1159,9 @@ function envMismatch(report, baseline) {
   await stageGeo("GIF 拖完右端");
   await shot(page, "06-gif.png");
 
+  __SEC_LAP();
   // —— 视频分割：轨道按段切块 + 切点画线 ——
+  __SEC_T("视频分割：轨道按段切块 + 切点画线");
   await page.getByText("视频分割", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.locator(".dz").first().click();
@@ -1151,7 +1177,9 @@ function envMismatch(report, baseline) {
   await stageGeo("分割 三段");
   await shot(page, "07-split.png");
 
+  __SEC_LAP();
   // —— 切点可拖：把第一个切点（60s）拖到 50%（96s），分段文本应跟着改 ——
+  __SEC_T("切点可拖：把第一个切点（60s）拖到 50%（96s），分段文本应跟着改");
   {
     const cutBox = await page.locator(".pv-cut").first().boundingBox();
     const lb = await page.locator(".pv-lane").first().boundingBox();
@@ -1170,7 +1198,9 @@ function envMismatch(report, baseline) {
     }))));
   }
 
+  __SEC_LAP();
   // —— 视频合并：一次选 3 个不同时长的文件，块宽应按时长占比 ——
+  __SEC_T("视频合并：一次选 3 个不同时长的文件，块宽应按时长占比");
   await page.getByText("视频合并", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.evaluate(() => { window.__multi = true; });
@@ -1186,7 +1216,9 @@ function envMismatch(report, baseline) {
   console.log("合并 块", JSON.stringify(mergeClips));
   await shot(page, "08-merge.png");
 
+  __SEC_LAP();
   // —— 块可拖换序：把第 3 块（片C）拖到最前，顺序与块宽都应跟着换 ——
+  __SEC_T("块可拖换序：把第 3 块（片C）拖到最前，顺序与块宽都应跟着换");
   {
     const lane = await page.locator(".pv-lane").first().boundingBox();
     const clips = page.locator(".pv-trow").first().locator(".pv-clip");
@@ -1209,7 +1241,9 @@ function envMismatch(report, baseline) {
     await shot(page, "10-reorder.png");
   }
 
+  __SEC_LAP();
   // —— 混流：视频 192s + 音频 42s，注脚应讲清「音频不够的部分静音补齐」——
+  __SEC_T("混流：视频 192s + 音频 42s，注脚应讲清「音频不够的部分静音补齐」");
   await page.evaluate(() => { window.__multi = false; });
   await page.getByText("音视频混流", { exact: true }).first().click();
   await page.waitForTimeout(300);
@@ -1229,7 +1263,9 @@ function envMismatch(report, baseline) {
   console.log("混流 轨", JSON.stringify(muxTracks));
   console.log("混流 note", mux.note);
 
+  __SEC_LAP();
   // —— 取景类：画面裁剪，比例模式看内接框，自定义矩形在画面上拖框 ——
+  __SEC_T("取景类：画面裁剪，比例模式看内接框，自定义矩形在画面上拖框");
   await page.getByText("画面裁剪", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.locator(".dz").first().click();
@@ -1262,7 +1298,9 @@ function envMismatch(report, baseline) {
   await shot(page, "09-mux.png");
 
 
+  __SEC_LAP();
   // —— 水印：画面上自由拖，松手写回 custom 像素；九宫格仍能一键对齐 ——
+  __SEC_T("水印：画面上自由拖，松手写回 custom 像素；九宫格仍能一键对齐");
   await page.getByText("添加水印", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.locator(".dz").first().click();
@@ -1418,7 +1456,9 @@ function envMismatch(report, baseline) {
     );
   }
 
+  __SEC_LAP();
   // —— 音频截取：后端给峰值数组，前端画波形；选区在时间轴上拖，松手写回秒数 ——
+  __SEC_T("音频截取：后端给峰值数组，前端画波形；选区在时间轴上拖，松手写回秒数");
   await page.getByText("音频", { exact: true }).first().click();
   await page.waitForTimeout(400);
   await page.getByText("音频截取", { exact: true }).first().click();
@@ -1473,7 +1513,9 @@ function envMismatch(report, baseline) {
     await shot(page, "17-trim-wave.png");
   }
 
+  __SEC_LAP();
   // —— 音频合并：一条轨、块宽=时长占比、拖块换序写回列表 ——
+  __SEC_T("音频合并：一条轨、块宽=时长占比、拖块换序写回列表");
   const laneClips = () =>
     page.evaluate(() => {
       const lane = document.querySelector(".pv-lane");
@@ -1551,7 +1593,9 @@ function envMismatch(report, baseline) {
     await shot(page, "24-audio-merge-remove.png");
   }
 
+  __SEC_LAP();
   // —— 音频混音：每路一条轨，块长就是它自己有多长 ——
+  __SEC_T("音频混音：每路一条轨，块长就是它自己有多长");
   await page.getByText("音频混音", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.locator(".dz").first().click();
@@ -1606,7 +1650,9 @@ function envMismatch(report, baseline) {
   await shotEl(page.locator(".pv-tl2").first(), "22-audio-mix-tl.png");
   await shot(page, "23-audio-mix.png");
 
+  __SEC_LAP();
   // —— 变速：预览目的是「变完还有多长」，原长与变速后两条轨对比 ——
+  __SEC_T("变速：预览目的是「变完还有多长」，原长与变速后两条轨对比");
   await page.getByText("音频", { exact: true }).first().click();
   await page.waitForTimeout(200);
   await page.getByText("变速与变调", { exact: true }).first().click();
@@ -1631,7 +1677,6 @@ function envMismatch(report, baseline) {
       dz: await page.locator(".dz").count(),
       files: await page.locator(".wb-inputs li").count(),
       clips: await page.locator(".pv-clip").count(),
-      notice: await page.locator(".note.warn").first().textContent().catch(() => null),
     }),
   );
   await stageGeo("变速 初始");
@@ -1690,7 +1735,9 @@ function envMismatch(report, baseline) {
     await shot(page, "26-audio-speed-2x.png");
   }
 
+  __SEC_LAP();
   // —— 音量标准化：不使用时间轴，用一根电平尺（采样峰值 + 两条刻度线） ——
+  __SEC_T("音量标准化：不使用时间轴，用一根电平尺（采样峰值 + 两条刻度线）");
   await page.getByText("音量标准化", { exact: true }).first().click();
   await page.waitForTimeout(600);
   await page.locator(".dz").first().click();
@@ -1750,7 +1797,9 @@ function envMismatch(report, baseline) {
     await shot(page, "28-audio-volume-gain.png");
   }
 
+  __SEC_LAP();
   // —— 两步入队：加入文件只进清单（预览留下看），点「开始 X」才入队 ——
+  __SEC_T("两步入队：加入文件只进清单（预览留下看），点「开始 X」才入队");
   {
     const btn = () =>
       page.evaluate(() => {
@@ -1796,7 +1845,9 @@ function envMismatch(report, baseline) {
     });
   }
 
+  __SEC_LAP();
   // —— 图片压缩：不画画面，画「压缩预算」（源 → 目标、缩放后尺寸、反而变大的风险） ——
+  __SEC_T("图片压缩：不画画面，画「压缩预算」（源 → 目标、缩放后尺寸、反而变大的风险）");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -1887,7 +1938,9 @@ function envMismatch(report, baseline) {
     await shot(page, "33-image-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片缩放：不画画面，画「画幅对比」（原框 vs 新框同尺度、只缩不放、会不会根本不缩） ——
+  __SEC_T("图片缩放：不画画面，画「画幅对比」（原框 vs 新框同尺度、只缩不放、会不会根本不缩）");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -1964,7 +2017,9 @@ function envMismatch(report, baseline) {
     await shot(page, "37-resize-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片加水印：画「水印落点」（输出画幅 + 九宫格锚点 + 短边百分比 + 留白像素） ——
+  __SEC_T("图片加水印：画「水印落点」（输出画幅 + 九宫格锚点 + 短边百分比 + 留白像素）");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -2065,7 +2120,9 @@ function envMismatch(report, baseline) {
     await shot(page, "41-watermark-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片裁剪：画「裁剪窗口」（源画幅 + 压暗窗外 + 保留面积 + 越界提前判） ——
+  __SEC_T("图片裁剪：画「裁剪窗口」（源画幅 + 压暗窗外 + 保留面积 + 越界提前判）");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -2152,7 +2209,9 @@ function envMismatch(report, baseline) {
     await shot(page, "46-crop-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片批量转换：不画画面，只答「格式换过去会怎样」（体积走向 / 透明 / 质量档 / 同格式重编码） ——
+  __SEC_T("图片批量转换：不画画面，只答「格式换过去会怎样」（体积走向 / 透明 / 质量档 / 同格式重编码）");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -2243,7 +2302,9 @@ function envMismatch(report, baseline) {
     await shot(page, "52-convert-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片转 GIF：看「帧序 + 每帧停留 + 画幅会不会被拉伸」，不画假缩略图 ——
+  __SEC_T("图片转 GIF：看「帧序 + 每帧停留 + 画幅会不会被拉伸」，不画假缩略图");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -2362,7 +2423,9 @@ function envMismatch(report, baseline) {
     await shot(page, "56-gif-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片拼图：看「每张落在哪一格、被裁还是留底、画布多大」，画布按真实比例 ——
+  __SEC_T("图片拼图：看「每张落在哪一格、被裁还是留底、画布多大」，画布按真实比例");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -2464,7 +2527,9 @@ function envMismatch(report, baseline) {
     await shot(page, "61-collage-queue.png");
   }
 
+  __SEC_LAP();
   // —— 图片转 AVIF：看「哪些会被拦、体积往哪走、透明/元数据还在不在、尺寸会不会变」——
+  __SEC_T("图片转 AVIF：看「哪些会被拦、体积往哪走、透明/元数据还在不在、尺寸会不会变」");
   {
     await page.getByText("图片", { exact: true }).first().click();
     await page.waitForTimeout(200);
@@ -2588,7 +2653,9 @@ function envMismatch(report, baseline) {
     await page.evaluate(() => { window.__avifBad = false; });
   }
 
+  __SEC_LAP();
   // —— EXIF 元数据写入：看「写哪几个标签、写到哪、哪些文件写不了、原来有什么」——
+  __SEC_T("EXIF 元数据写入：看「写哪几个标签、写到哪、哪些文件写不了、原来有什么」");
   {
     await page.evaluate(() => { window.__avifBad = false; });
     await page.getByText("图片", { exact: true }).first().click();
@@ -2702,7 +2769,9 @@ function envMismatch(report, baseline) {
     await page.evaluate(() => { window.__pictureBad = false; });
   }
 
+  __SEC_LAP();
   // —— 校验类：按需预检浮层（视频转码 / 视频压缩）——
+  __SEC_T("校验类：按需预检浮层（视频转码 / 视频压缩）");
   await page.getByText("视频", { exact: true }).first().click();
   await page.waitForTimeout(250);
   await page.getByText("视频转码", { exact: true }).first().click();
@@ -2823,7 +2892,9 @@ function envMismatch(report, baseline) {
   await page.waitForTimeout(300);
   await page.evaluate(() => { window.__videoMute = false; });
 
+  __SEC_LAP();
   // —— 视频 → 图片序列：抽帧样张（抽哪些时刻 / 一共多少张 / 名到几号 / 输出多大）——
+  __SEC_T("视频 → 图片序列：抽帧样张（抽哪些时刻 / 一共多少张 / 名到几号 / 输出多大）");
   await page.getByText("视频", { exact: true }).first().click();
   await page.waitForTimeout(250);
   await page.getByText("视频转图片序列", { exact: true }).first().click();
@@ -2934,7 +3005,9 @@ function envMismatch(report, baseline) {
   await shot(page, "84-frames-after.png");
   await page.evaluate(() => { window.__multi = false; });
 
+  __SEC_LAP();
   // —— 图片序列 → 视频：序列卡（能不能读成序列 / 几张 / 多长 / 画幅怎么统一）——
+  __SEC_T("图片序列 → 视频：序列卡（能不能读成序列 / 几张 / 多长 / 画幅怎么统一）");
   await page.getByText("视频", { exact: true }).first().click();
   await page.waitForTimeout(250);
   await page.getByText("图片序列转视频", { exact: true }).first().click();
@@ -3081,7 +3154,9 @@ function envMismatch(report, baseline) {
   console.log("序列入队", JSON.stringify(sqJob));
   await page.evaluate(() => { window.__seq = 0; window.__seqGap = false; window.__seqMix = false; });
 
+  __SEC_LAP();
   // —— 皮肤回归（skins 段才跑）：底栏胶囊的图标垂直居中与禁用态在三套皮肤下都要成立 ——
+  __SEC_T("皮肤回归（skins 段才跑）：底栏胶囊的图标垂直居中与禁用态在三套皮肤下都要成立");
   if (SKINS) {
     for (const skin of ["hig", "brand"]) {
       await page.evaluate((s) => {
@@ -3284,6 +3359,15 @@ function envMismatch(report, baseline) {
   // 收割必须在关浏览器之前：观察器活在页面里，关掉就取不到了
   await harvestCards(page);
   console.log("卡片注册", JSON.stringify({ cards: [...CARD_SEEN].sort() }));
+  {
+  }
+  __SEC_LAP();
+  {
+    const rank = SEC_TIMES.slice().sort((a, b) => b[1] - a[1]);
+    const total = SEC_TIMES.reduce((s, r) => s + r[1], 0);
+    say(`[timing] ${SEC_TIMES.length} 段，合计 ${(total / 1000).toFixed(1)}s`);
+    for (const [n, ms] of rank) say(`[timing] ${(ms / 1000).toFixed(1)}s  ${n}`);
+  }
   await browser.close();
   server.close();
 

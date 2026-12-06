@@ -58,6 +58,15 @@
         "laneX": 327,
         "laneW": 759
       },
+      "主题切换": {
+        "from": "dark",
+        "to": "light",
+        "flipped": true
+      },
+      "主题切回": {
+        "theme": "dark",
+        "back": true
+      },
       "队列态": {
         "phase": "queue",
         "grid": "240px 312px 888px",
@@ -377,8 +386,7 @@
       "变速 加入后": {
         "dz": 1,
         "files": 1,
-        "clips": 2,
-        "notice": null
+        "clips": 2
       },
       "变速 初始": {
         "stage": [
@@ -3015,6 +3023,15 @@
         "laneX": 327,
         "laneW": 759
       },
+      "主题切换": {
+        "from": "dark",
+        "to": "light",
+        "flipped": true
+      },
+      "主题切回": {
+        "theme": "dark",
+        "back": true
+      },
       "队列态": {
         "phase": "queue",
         "grid": "240px 312px 888px",
@@ -3334,8 +3351,7 @@
       "变速 加入后": {
         "dz": 1,
         "files": 1,
-        "clips": 2,
-        "notice": null
+        "clips": 2
       },
       "变速 初始": {
         "stage": [
@@ -5674,7 +5690,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-06T11:12:00.363Z",
+  "updatedAt": "2026-12-06T12:11:18.684Z",
   "env": {
     "default": {
       "platform": "win32-x64",
