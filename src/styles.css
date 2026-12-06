@@ -6016,3 +6016,8 @@ body.fl-marquee {
   font-style: normal;
   color: rgba(255, 255, 255, 0.4);
 }
+.fm-extra button em {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.42);
+  font-variant-numeric: tabular-nums;
+}

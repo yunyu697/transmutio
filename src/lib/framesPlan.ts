@@ -77,7 +77,7 @@ export function framesSamples(durationSec: number | null, fps: number, count: nu
   });
 }
 
-export function planFrames(file: MediaInfo | null, params: FramesParams, totalFiles: number): FramesPlan | null {
+export function planFrames(file: MediaInfo | null, params: FramesParams): FramesPlan | null {
   if (!file) return null;
   const rawFps = INT(params.fps, 1);
   const fps = Math.min(FRAMES_FPS_MAX, Math.max(FRAMES_FPS_MIN, rawFps || FRAMES_FPS_MIN));
@@ -93,11 +93,6 @@ export function planFrames(file: MediaInfo | null, params: FramesParams, totalFi
   const nameTo = `${stem}-${String(count ?? 1).padStart(pad, "0")}.${ext}`;
 
   const warnings: string[] = [];
-  if (totalFiles > 1) {
-    warnings.push(
-      `只处理列表第 1 个视频「${file.name}」，另外 ${totalFiles - 1} 个不会出帧——把它们移出清单，或每个单独跑一遍。`,
-    );
-  }
   if (fpsRejected) {
     warnings.push(`每秒帧数只接受 ${FRAMES_FPS_MIN}–${FRAMES_FPS_MAX} 的整数，当前填的是 ${rawFps}：入队会被后端拒绝，预览先按 ${fps} 算。`);
   }
@@ -138,4 +133,32 @@ export function planFrames(file: MediaInfo | null, params: FramesParams, totalFi
     warnings,
     notes,
   };
+}
+
+export interface FramesBatchRow {
+  file: MediaInfo;
+  plan: FramesPlan;
+  /** 这个视频单独跑会不会产生任务（读不出信息的文件不入队） */
+  runnable: boolean;
+}
+
+export interface FramesBatch {
+  rows: FramesBatchRow[];
+  /** 合计张数；任何一个探不到时长就整体为 null —— 不给假总数 */
+  total: number | null;
+  /** 探不到时长的视频数（合计为 null 时说明原因） */
+  unknown: number;
+}
+
+/**
+ * 多文件各自的计划：抽帧是「一个视频一个任务」，每个视频按自己时长算张数、按自己名字编号，
+ * 所以合计只能是逐项相加，不能拿第一个的时长乘个数。
+ */
+export function planFramesBatch(files: MediaInfo[], params: FramesParams): FramesBatch {
+  const rows = files
+    .map((file) => ({ file, plan: planFrames(file, params), runnable: !file.error }))
+    .filter((row): row is FramesBatchRow => Boolean(row.plan));
+  const known = rows.filter((row) => row.plan.count !== null);
+  const total = known.length === rows.length ? rows.reduce((sum, row) => sum + (row.plan.count ?? 0), 0) : null;
+  return { rows, total, unknown: rows.length - known.length };
 }

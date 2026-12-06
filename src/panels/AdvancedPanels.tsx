@@ -7,7 +7,7 @@ import { Icon } from "../components/Icon";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
 import { FramesPlanCard } from "../components/FramesPlan";
-import { planFrames } from "../lib/framesPlan";
+import { planFramesBatch } from "../lib/framesPlan";
 import { ExifPlan, exifWritable, EXIF_EXTENSIONS } from "../components/ExifPlan";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -366,27 +366,32 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
     setParams((prev) => ({ ...prev, [key]: value }));
   };
   const video = files[0];
+  const batch = useMemo(() => planFramesBatch(files, params), [files, params]);
+  const plan = batch.rows[0]?.plan ?? null;
+  const rest = batch.rows.slice(1);
+  const fpsBroken = Boolean(plan?.fpsRejected);
 
-  const start = async (extra?: MediaInfo[]) => {
-    const chosen = (extra && extra.length ? extra : files).find((file) => !file.error);
-    if (!chosen) return toast("请先添加一个视频", "error");
+  const start = async () => {
+    const runnable = batch.rows.filter((row) => row.runnable);
+    if (!runnable.length) return toast("请先添加一个视频", "error");
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
     setStarting(true);
     try {
-      const jobs = await api.enqueue([
-        {
-          kind: "video-frames",
-          input: chosen.path,
+      // 一个视频一个任务：各自按自己时长抽、按自己名字编号，互不影响
+      const jobs = await api.enqueue(
+        runnable.map(({ file }) => ({
+          kind: "video-frames" as const,
+          input: file.path,
           outputDir,
-          outputStem: chosen.name.replace(/\.\w+$/, ""),
-          conflict: "suffix",
+          outputStem: file.name.replace(/\.\w+$/, ""),
+          conflict: "suffix" as const,
           params: { ...params, __cfg: sc.cfg },
-        },
-      ]);
+        })),
+      );
       onEnqueued(jobs);
       toast(`已加入 ${jobs.length} 个任务`, "ok");
-      // 一次只跑一个视频：只把跑掉的那个移出清单，别把用户排好的其余视频一起清掉
-      remove(chosen.path);
+      // 只清掉真正入队的那几个；读不出信息的留在清单里，让人自己处理
+      runnable.forEach(({ file }) => remove(file.path));
     } catch (error) {
       toast(`入队失败：${error instanceof Error ? error.message : String(error)}`, "error");
     } finally {
@@ -399,9 +404,9 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
     await pick();
   };
 
-  const plan = useMemo(() => planFrames(video ?? null, params, files.length), [video, params, files.length]);
-  const extraFiles = files.slice(1);
-  const fpsBroken = Boolean(plan?.fpsRejected);
+  const totalText = batch.total === null ? "张数待定" : `合计约 ${batch.total} 张`;
+  // 单个文件时不必自报「1 个视频 / 1 个任务」，那样只是把常识念一遍
+  const scopeText = files.length > 1 ? `${files.length} 个视频 · ${totalText}` : plan?.count === null || !plan ? "张数待定" : `约 ${plan.count} 张`;
 
   return (
     <div className="workbench">
@@ -409,20 +414,21 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         <div className="wb-head">
           <div>
             <h1>视频转图片序列</h1>
-            <p>按秒抽帧 · 逐帧导出为图片 · 只处理列表第一个视频</p>
+            <p>按秒抽帧 · 逐帧导出为图片 · 每个视频各出一个任务</p>
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {video && plan ? (
           <div className="wb-stage budget">
             <div className="fm-wrap">
-              <FramesPlanCard file={video} plan={plan} />
-              {extraFiles.length ? (
+              <FramesPlanCard file={video} plan={plan} batch={batch} />
+              {rest.length ? (
                 <div className="fm-extra">
-                  <span>{`另外 ${extraFiles.length} 个不会出帧：`}</span>
-                  {extraFiles.map((file) => (
-                    <button key={file.path} type="button" onClick={() => remove(file.path)} title="从清单移出">
-                      {file.name}
+                  <span>{`另外 ${rest.length} 个也一起跑：`}</span>
+                  {rest.map((row) => (
+                    <button key={row.file.path} type="button" onClick={() => remove(row.file.path)} title="从清单移出">
+                      {row.file.name}
+                      <em>{row.plan.count === null ? "张数待定" : `约 ${row.plan.count} 张`}</em>
                       <i aria-hidden="true">×</i>
                     </button>
                   ))}
@@ -507,14 +513,14 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
             ? "加入视频后显示分辨率、时长与将出的张数"
             : fpsBroken
               ? `每秒帧数 ${params.fps} 不在 1–60：改成整数再开始，否则后端会拒单`
-              : `${video?.durationSec ? `${video.durationSec.toFixed(1)} s` : "时长未知"} × ${plan.fps} fps → ${plan.count === null ? "张数待定" : `约 ${plan.count} 张`}${extraFiles.length ? ` · 只处理第 1 个（另有 ${extraFiles.length} 个不出帧）` : " · 看过样张再点开始"}`
+              : `${scopeText} · ${params.format.toUpperCase()} · 看过样张再点开始`
         }
         staged={{
           count: files.length,
           label: "开始抽帧",
           title: fpsBroken
             ? `每秒帧数 ${params.fps} 不在 1–60：后端只接受 1 到 60 的整数`
-            : `开始抽帧：${plan?.count === null ? "张数待定" : `约 ${plan?.count ?? 0} 张`} · ${plan?.ext.toUpperCase() ?? "PNG"} · 写进输出目录`,
+            : `开始抽帧：${files.length > 1 ? `${files.length} 个任务 · ${totalText}` : scopeText} · ${params.format.toUpperCase()} · 写进输出目录`,
           disabled: fpsBroken,
           onStart: () => void start(),
         }}

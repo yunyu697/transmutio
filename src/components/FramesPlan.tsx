@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { api, type MediaInfo } from "../lib/api";
-import type { FramesPlan } from "../lib/framesPlan";
+import type { FramesBatch, FramesPlan } from "../lib/framesPlan";
 import { fmtTC } from "./EditStage";
 
 /** 带一位小数的时间码：抽帧的间隔常常小于 1 秒，整秒读数会让人以为张数算错了。 */
@@ -24,7 +24,7 @@ interface Shot {
 
 const IDLE: Shot = { url: null, loading: false, error: null };
 
-export function FramesPlanCard({ file, plan }: { file: MediaInfo; plan: FramesPlan }) {
+export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: FramesPlan; batch?: FramesBatch }) {
   const secs = plan.samples.map((sample) => Math.round(sample.sec * 10) / 10);
   const secsKey = secs.join(",");
   const [shots, setShots] = useState<Record<number, Shot>>({});
@@ -67,8 +67,15 @@ export function FramesPlanCard({ file, plan }: { file: MediaInfo; plan: FramesPl
     <div className="pv-stage fm">
       <div className="fm-head">
         <div className="fm-title">
-          <b>{plan.count === null ? "张数未定" : `约 ${plan.count} 张`}</b>
+          <b>
+            {batch && batch.rows.length > 1
+              ? `${batch.rows.length} 个视频 · ${batch.total === null ? "张数待定" : `约 ${batch.total} 张`}`
+              : plan.count === null
+                ? "张数未定"
+                : `约 ${plan.count} 张`}
+          </b>
           <span>
+            {batch && batch.rows.length > 1 ? `抽样 ${file.name} · ` : ""}
             {file.durationSec ? fmtTC(file.durationSec) : "时长未知"} × {plan.fps} fps
             {plan.intervalMs ? ` · 每 ${plan.intervalMs} ms 一帧` : ""}
           </span>
@@ -76,6 +83,7 @@ export function FramesPlanCard({ file, plan }: { file: MediaInfo; plan: FramesPl
         <div className="fm-meta">
           <span>
             {plan.outW && plan.outH ? `输出 ${plan.outW}×${plan.outH}` : "输出尺寸待定"} · {plan.ext.toUpperCase()}
+            {batch && batch.rows.length > 1 ? " · 每片各自编号" : ""}
           </span>
           <span className="fm-name">
             {plan.nameFrom} → {plan.nameTo}
