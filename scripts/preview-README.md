@@ -155,11 +155,14 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 | 文件 | 角色 |
 | --- | --- |
-| `scripts/hooks/pre-push` | 事实：实际跑了哪几道、什么顺序（`node scripts/…` 那一行就是一道） |
-| 本页的 `gate-list` 块 | 登记簿：对外承诺的清单 |
-| `preview-gates.json`（仓库根，入库） | 棘轮：清单与判据规模的快照 + 每次改动的理由 |
+| `scripts/hooks/pre-push` | 事实：推送前实际跑了哪几道、什么顺序（`node scripts/…` 那一行就是一道） |
+| `.github/workflows/ci.yml` | 事实：CI 每个作业跑了哪些 `node scripts/…`（`--portable` 这类开关也算承诺） |
+| 本页的 `gate-list` / `ci-gates` 块 | 登记簿：对外承诺的清单 |
+| `preview-gates.json`（仓库根，入库） | 棘轮：清单、CI 步骤与判据规模的快照 + 每次改动的理由 |
 
-两件事会红：**清单对不上**（少一道、多一道没登记、顺序换了），以及**判据规模缩水**（门禁道数、卡数、keyLines、must 关系数、基线场景数变少）。想真删一道门，必须 `--write --note "为什么"`——于是删除在 diff 里必然跟着一句理由，而不是一次静默瘦身。
+两件事会红：**清单对不上**（少一道、多一道没登记、顺序换了、CI 里那一步的开关丢了），以及**判据规模缩水**（门禁道数、CI 步数、卡数、keyLines、must 关系数、基线场景数变少）。想真删一道门，必须 `--write --note "为什么"`——于是删除在 diff 里必然跟着一句理由，而不是一次静默瘦身。
+
+CI 也登记，是因为它挡的正是钩子挡不住的场景：`git push --no-verify` 之后，钩子里删掉的那道门不会红，但 CI 里少一步同样不会红——除非有人替 CI 数一遍。`smoke.yml` 不登记：它只有一步、且用 `node @a` 数组拼参数，没有字面 `node scripts/…` 行可数；它问的是「干净克隆从零能不能跑」，不是「跑了几道门」。
 
 ```
 node scripts/check-preview-gates.mjs                         # 对账（约 0.1 s）
@@ -180,7 +183,15 @@ node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
 - preview-probe.cjs --skins --gate
 <!-- /gate-list -->
 
-这道门自己也在清单里（第一道）：删掉它，快照里那一条就对不上，`--no-verify` 之外没有任何办法让它悄悄消失。
+CI 那侧同样登记，同样是棘轮管的（删一行 CI 步骤一样没有症状，而 CI 是我们唯一拦得住「本地手快」的那一侧）：
+
+<!-- ci-gates -->
+- frontend: selftest-preview-gates.mjs, check-preview-registry.mjs, check-preview-docs.mjs, check-preview-gates.mjs, preview-seal.mjs --portable, check-preview-inputs.mjs, check-preview-baseline.mjs
+- ui-headless: selftest-preview-gates.mjs, check-preview-registry.mjs, check-preview-docs.mjs, check-preview-gates.mjs, preview-seal.mjs --portable, check-preview-inputs.mjs, check-preview-baseline.mjs, panel-persist-check.mjs, preview-probe.cjs --structure, preview-probe.cjs --skins --structure
+<!-- /ci-gates -->
+
+这道门自己也在清单里（hook 第一道、CI 两个作业各一步）：删掉它，快照里那一条就对不上，`--no-verify` 之外没有任何办法让它悄悄消失。
+
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
 前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十道，见三补三）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。

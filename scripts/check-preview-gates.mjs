@@ -46,6 +46,8 @@ if (argv.includes("--exit-codes")) {
 
 const HOOK = path.resolve(argOf("--hook") || path.join(HERE, "hooks", "pre-push"));
 const README = path.resolve(argOf("--readme") || path.join(HERE, "preview-README.md"));
+// CI 也在算：删一行 CI 步骤同样没有症状，而 CI 是我们唯一拦得住「本地手快」的那一侧
+const CI = path.resolve(argOf("--ci") || path.join(ROOT, ".github", "workflows", "ci.yml"));
 // 快照放仓库根，不放 scripts/：那一层所有 preview-* 都算判据，写快照会把自己的判据改旧（同封印那次）
 const SNAPSHOT = path.resolve(argOf("--snapshot") || path.join(ROOT, "preview-gates.json"));
 const WRITE = argv.includes("--write");
@@ -77,6 +79,44 @@ function gatesOfReadme(text) {
     .filter(Boolean);
 }
 
+/** ci.yml 里每个作业跑了哪些 `node scripts/…`，按出现顺序。（只收带门禁的作业） */
+function ciGates(text) {
+  const out = {};
+  let job = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const jobM = raw.match(/^ {2}([a-z][\w-]*):\s*$/);
+    if (jobM) {
+      job = jobM[1];
+      if (!out[job]) out[job] = [];
+      continue;
+    }
+    const m = raw.match(/^\s*run:\s*node\s+scripts\/([^\s]+)(.*)$/);
+    if (!m || !job) continue;
+    const flags = (m[2].match(/--[a-z][a-z-]*/g) || []).join(" ");
+    out[job].push(flags ? `${m[1]} ${flags}` : m[1]);
+  }
+  for (const k of Object.keys(out)) if (!out[k].length) delete out[k];
+  return out;
+}
+
+/** README 的 <!-- ci-gates --> 块：一行一个作业，`- 作业名: 门禁, 门禁`。 */
+function ciOfReadme(text) {
+  const m = text.match(/<!--\s*ci-gates\s*-->([\s\S]*?)<!--\s*\/ci-gates\s*-->/);
+  if (!m) return null;
+  const out = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s.startsWith("-")) continue;
+    const mm = s.replace(/^-\s*/, "").match(/^([a-z][\w-]*)\s*:\s*(.*)$/);
+    if (!mm) continue;
+    out[mm[1]] = mm[2]
+      .split(",")
+      .map((x) => x.trim().replace(/`/g, ""))
+      .filter(Boolean);
+  }
+  return out;
+}
+
 /** 判据规模：只数「不读浏览器就能数」的东西，全部来自入库的判据文件。 */
 function countsNow() {
   const cards = JSON.parse(fs.readFileSync(path.join(HERE, "preview-cards.json"), "utf8")).cards;
@@ -96,16 +136,16 @@ function countsNow() {
   return out;
 }
 
-function diffList(registered, actual) {
+function diffList(registered, actual, who = "hook") {
   const problems = [];
   const max = Math.max(registered.length, actual.length);
   for (let i = 0; i < max; i += 1) {
     const r = registered[i];
     const a = actual[i];
     if (r === a) continue;
-    if (r === undefined) problems.push(`第 ${i + 1} 道：hook 新加了「${a}」，登记簿没写`);
-    else if (a === undefined) problems.push(`第 ${i + 1} 道：登记簿有「${r}」，hook 里没有（被删或被注释了？）`);
-    else problems.push(`第 ${i + 1} 道：登记簿「${r}」≠ hook「${a}」（顺序变了或换了实现）`);
+    if (r === undefined) problems.push(`第 ${i + 1} 道：${who} 新加了「${a}」，登记簿没写`);
+    else if (a === undefined) problems.push(`第 ${i + 1} 道：登记簿有「${r}」，${who} 里没有（被删或被注释了？）`);
+    else problems.push(`第 ${i + 1} 道：登记簿「${r}」≠ ${who}「${a}」（顺序变了或换了实现）`);
   }
   return problems;
 }
@@ -126,34 +166,50 @@ function main() {
     }
   }
   const actual = gatesOfHook(fs.readFileSync(HOOK, "utf8"));
-  const registered = gatesOfReadme(fs.readFileSync(README, "utf8"));
+  const readmeText = fs.readFileSync(README, "utf8");
+  const registered = gatesOfReadme(readmeText);
   if (!registered) {
     console.error("[gates] preview-README.md 里没有 <!-- gates --> 登记块");
     return EXIT.mismatch;
   }
+  const ciActual = fs.existsSync(CI) ? ciGates(fs.readFileSync(CI, "utf8")) : {};
+  const ciRegistered = ciOfReadme(readmeText);
+  if (!ciRegistered) {
+    console.error("[gates] preview-README.md 里没有 <!-- ci-gates --> 登记块");
+    return EXIT.mismatch;
+  }
+  const ciProblems = [];
+  for (const job of [...new Set([...Object.keys(ciRegistered), ...Object.keys(ciActual)])].sort()) {
+    const reg = ciRegistered[job] ?? [];
+    const act = ciActual[job] ?? [];
+    if (reg.length !== act.length) ciProblems.push(`ci.yml/${job}：登记簿 ${reg.length} 步 / 实际 ${act.length} 步`);
+    for (const p of diffList(reg, act, "ci.yml 实际")) ciProblems.push(`ci.yml/${job} ${p}`);
+  }
   const counts = countsNow();
+  for (const job of Object.keys(ciActual)) counts[`ciSteps.${job}`] = ciActual[job].length;
 
   if (WRITE) {
     if (!NOTE) {
       console.error('[gates] --write 必须带 --note "为什么改"：这条理由会跟着快照入库，是删除判据的唯一说明');
       return EXIT.mismatch;
     }
-    const drift = diffList(registered, actual);
+    const drift = [...diffList(registered, actual), ...ciProblems];
     if (drift.length) {
-      console.error("[gates] hook 与登记簿还不一致，先改齐再盖快照：");
+      console.error("[gates] hook / CI 与登记簿还不一致，先改齐再盖快照：");
       for (const p of drift) console.error(`  · ${p}`);
       return EXIT.mismatch;
     }
     const prev = fs.existsSync(SNAPSHOT) ? JSON.parse(fs.readFileSync(SNAPSHOT, "utf8")) : { history: [] };
     const history = [...(prev.history ?? []), { at: new Date().toISOString(), head: head(), note: NOTE, gates: actual.length }].slice(-20);
-    const next = { version: 1, note: "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。", updatedAt: new Date().toISOString(), gates: actual, counts, history };
+    const next = { version: 1, note: "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。", updatedAt: new Date().toISOString(), gates: actual, ci: ciActual, counts, history };
     fs.writeFileSync(SNAPSHOT, `${JSON.stringify(next, null, 2)}\n`, "utf8");
-    console.log(`[gates] 已写快照：${path.relative(ROOT, SNAPSHOT)}  门禁 ${actual.length} 道 / 卡 ${counts.cards} / keyLines ${counts.keyLines} / must ${counts.must}`);
+    const ciTotal = Object.values(ciActual).reduce((a, v) => a + v.length, 0);
+    console.log(`[gates] 已写快照：${path.relative(ROOT, SNAPSHOT)}  钩子 ${actual.length} 道 / CI ${ciTotal} 步 / 卡 ${counts.cards} / keyLines ${counts.keyLines} / must ${counts.must}`);
     console.log(`[gates] 理由：${NOTE}`);
     return EXIT.pass;
   }
 
-  const problems = diffList(registered, actual);
+  const problems = [...diffList(registered, actual), ...ciProblems];
   if (registered.length !== actual.length) {
     problems.unshift(`道数对不上：登记簿 ${registered.length} 道 / hook ${actual.length} 道`);
   }
@@ -166,6 +222,15 @@ function main() {
       for (const p of d) problems.push(`与快照不符：${p}`);
       if (!d.length) problems.push("与快照不符：门禁清单变了（条数相同但内容不同）");
     }
+    for (const job of Object.keys(ciActual)) {
+      const was = (snap.ci ?? {})[job];
+      if (!was) problems.push(`快照里没有 CI 作业 ${job}：新作业要 --write 进快照`);
+      else if (JSON.stringify(was) !== JSON.stringify(ciActual[job])) {
+        const d = diffList(was, ciActual[job]);
+        for (const p of d.slice(0, 3)) problems.push(`与快照不符：ci.yml/${job} ${p}`);
+        if (!d.length) problems.push(`与快照不符：ci.yml/${job} 的步骤变了（条数相同但内容不同）`);
+      }
+    }
     for (const k of Object.keys(counts)) {
       const was = (snap.counts ?? {})[k];
       if (was === undefined) problems.push(`快照里没有判据 ${k}（现在 ${counts[k]}）：新判据要 --write 进快照`);
@@ -175,12 +240,12 @@ function main() {
   }
 
   if (problems.length === 0) {
-    console.log(`[gates] 通过：pre-push ${actual.length} 道与登记簿一致，判据规模与快照一致（卡 ${counts.cards} / keyLines ${counts.keyLines} / must ${counts.must}）`);
+    console.log(`[gates] 通过：pre-push ${actual.length} 道 + CI ${Object.values(ciActual).reduce((a, v) => a + v.length, 0)} 步与登记簿一致，判据规模与快照一致（卡 ${counts.cards} / keyLines ${counts.keyLines} / must ${counts.must}）`);
     return EXIT.pass;
   }
   console.error(`[gates] 不通过 ${problems.length} 处（登记簿 ${registered.length} 道 / hook ${actual.length} 道）：`);
   for (const p of problems) console.error(`  · ${p}`);
-  console.error("  改门禁就同时改 scripts/preview-README.md 的 gate-list 块；改判据规模就 --write --note \"为什么\"");
+  console.error("  改门禁就同时改 scripts/preview-README.md 的 gate-list / ci-gates 块；改判据规模就 --write --note \"为什么\"");
   return EXIT.mismatch;
 }
 

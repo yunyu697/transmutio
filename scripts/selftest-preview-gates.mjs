@@ -308,12 +308,20 @@ const gTmp = path.join(TMP, "gates");
 const gHook = path.join(gTmp, "pre-push");
 const gReadme = path.join(gTmp, "README.md");
 const gSnap = path.join(gTmp, "preview-gates.json");
+const gCi = path.join(gTmp, "ci.yml");
 const gLines = ["check-preview-gates.mjs", "selftest-preview-gates.mjs"];
+const gCiLines = ["check-preview-gates.mjs", "preview-seal.mjs --portable"];
 const hookOf = (lines) => lines.map((l) => `node scripts/${l}`).join("\n") + "\n";
-const readmeOf = (lines) => `# 假 README\n\n<!-- gate-list -->\n${lines.map((l) => `- ${l}`).join("\n")}\n<!-- /gate-list -->\n`;
+const readmeOf = (lines, ciLines = gCiLines) =>
+  `# 假 README\n\n<!-- gate-list -->\n${lines.map((l) => `- ${l}`).join("\n")}\n<!-- /gate-list -->\n\n` +
+  `<!-- ci-gates -->\n- frontend: ${ciLines.join(", ")}\n<!-- /ci-gates -->\n`;
+const ciOf = (lines, job = "frontend") =>
+  `jobs:\n  ${job}:\n    runs-on: windows-latest\n    steps:\n` +
+  lines.map((l) => `      - name: ${l}\n        run: node scripts/${l}\n`).join("");
+write(gCi, ciOf(gCiLines));
 write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines)}exit $fail\n`);
 write(gReadme, readmeOf(gLines));
-const gArgs = ["--hook", gHook, "--readme", gReadme, "--snapshot", gSnap];
+const gArgs = ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--snapshot", gSnap];
 expect("gates: 先盖一份快照 → 0", run("check-preview-gates.mjs", {}, [...gArgs, "--write", "--note", "自检"]), 0, "盖不出快照，后面几条就没意义");
 expect("gates: 清单与快照都一致 → 0", run("check-preview-gates.mjs", {}, gArgs), 0, "好输入必须通过");
 write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines.slice(0, 1))}exit $fail\n`);
@@ -328,7 +336,13 @@ write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines)}exit $fail\n`);
   write(gSnap, JSON.stringify(snap, null, 2));
 }
 expect("gates: 判据规模比快照少 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "卡/关键档位/must 变少必须 --write 并写理由");
-expect("gates: 没有快照 → 16", run("check-preview-gates.mjs", {}, ["--hook", gHook, "--readme", gReadme, "--snapshot", path.join(gTmp, "nope.json")]), 16, "缺快照不能当成通过");
+write(gCi, ciOf(gCiLines.slice(0, 1)));
+expect("gates: CI 少一步 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "CI 里删掉一步同样没有任何症状：这一侧才是拦得住「本地手快」的那边");
+write(gCi, ciOf(gCiLines, "frontend") + "  extra:\n    steps:\n      - run: node scripts/check-preview-docs.mjs\n");
+expect("gates: CI 多一个没登记的作业 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "新加的 CI 作业也要登记，否则它的步骤没人看着");
+write(gCi, ciOf(["check-preview-gates.mjs", "preview-seal.mjs"]));
+expect("gates: CI 步骤丢了开关 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "「--portable」这类开关是承诺的一部分，丢了等于换了个更弱的检查");
+write(gCi, ciOf(gCiLines));expect("gates: 没有快照 → 16", run("check-preview-gates.mjs", {}, ["--hook", gHook, "--readme", gReadme, "--snapshot", path.join(gTmp, "nope.json")]), 16, "缺快照不能当成通过");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });
