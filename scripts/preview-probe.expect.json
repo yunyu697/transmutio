@@ -2439,7 +2439,11 @@
         "hint": "8 张 · 333 ms · 3840×2160 · 看过校验再点开始",
         "overflowX": 0,
         "okDot": "color(srgb 0.15098 0.626471 0.269608)",
-        "ngDot": null
+        "ngDot": null,
+        "okRole": "ok",
+        "ngRole": null,
+        "warnColor": null,
+        "warnRole": null
       },
       "序列 1 张": {
         "card": [
@@ -2530,6 +2534,8 @@
           }
         ],
         "ngDot": "rgb(255, 146, 48)",
+        "ngRole": "warn",
+        "warnRole": "dangerInk",
         "btn": {
           "text": "开始成片",
           "disabled": true,
@@ -2782,6 +2788,9 @@
         "shotBorder": "rgba(255, 255, 255, 0.1)",
         "okDot": "color(srgb 0.15098 0.626471 0.269608)",
         "ngDot": "rgb(255, 146, 48)",
+        "okRole": "ok",
+        "ngRole": "warn",
+        "warnRole": "dangerInk",
         "badBorder": "color(srgb 1 0.258824 0.270588 / 0.42)",
         "cells": 3,
         "noteColor": "rgba(255, 255, 255, 0.38)",
@@ -2900,6 +2909,9 @@
         "shotBorder": "rgba(255, 255, 255, 0.1)",
         "okDot": "color(srgb 0.189216 0.658824 0.454902)",
         "ngDot": "rgb(245, 165, 36)",
+        "okRole": "ok",
+        "ngRole": "warn",
+        "warnRole": "dangerInk",
         "badBorder": "color(srgb 0.941176 0.329412 0.415686 / 0.42)",
         "cells": 3,
         "noteColor": "rgba(255, 255, 255, 0.38)",
@@ -5384,7 +5396,11 @@
         "hint": "8 张 · 333 ms · 3840×2160 · 看过校验再点开始",
         "overflowX": 0,
         "okDot": "color(srgb 0.15098 0.626471 0.269608)",
-        "ngDot": null
+        "ngDot": null,
+        "okRole": "ok",
+        "ngRole": null,
+        "warnColor": null,
+        "warnRole": null
       },
       "序列 1 张": {
         "card": [
@@ -5475,6 +5491,8 @@
           }
         ],
         "ngDot": "rgb(255, 146, 48)",
+        "ngRole": "warn",
+        "warnRole": "dangerInk",
         "btn": {
           "text": "开始成片",
           "disabled": true,
@@ -5656,5 +5674,5 @@
       }
     }
   },
-  "updatedAt": "2026-12-06T09:55:54.795Z"
+  "updatedAt": "2026-12-06T10:33:23.503Z"
 }

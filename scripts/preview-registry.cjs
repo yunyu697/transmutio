@@ -35,6 +35,9 @@ function literal(text) {
   if (text === "true") return { ok: true, value: true };
   if (text === "false") return { ok: true, value: false };
   if (/^-?\d+(\.\d+)?$/.test(text)) return { ok: true, value: Number(text) };
+  // 字符串字面量必须带引号：`ngRole="warn"`。不带引号的按路径解析，否则 `a=b` 里 b 是人名还是路径说不清。
+  const quoted = text.match(/^"([^"]*)"$/) || text.match(/^'([^']*)'$/);
+  if (quoted) return { ok: true, value: quoted[1] };
   return { ok: false };
 }
 function evalExpr(expr, payload) {

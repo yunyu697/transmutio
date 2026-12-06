@@ -1,7 +1,7 @@
 {
-  "version": 4,
+  "version": 5,
   "note": "预览卡注册表。id 是预览卡根节点上的 data-pv；lines 是这张卡必须存在的采集行；keyLines 是关键档位（这张卡最该量到的状态，必须是 lines 的子集）；must 是关键档位里必须量到的字段（点号取嵌套值，结尾加 ! 表示非空）。门禁分四层断言：渲染了没登记 / 登记了没渲染 / 关键档位缺行 / 关键档位缺字段，外加清单自身一致性。新加一张卡要交四样：根节点 data-pv、清单登记、采集行、关键档位的 must。",
-  "updatedAt": "2026-12-06T10:40:00.000Z",
+  "updatedAt": "2026-12-06T10:58:00.000Z",
   "cards": {
     "conv": {
       "name": "图片批量转换（格式去向）",
@@ -96,12 +96,13 @@
     "sq": {
       "name": "图片序列转视频（序列卡）",
       "lines": ["序列空态", "序列默认", "序列 1 张", "序列 2 张", "序列断号", "序列混尺寸-要求同尺寸", "序列混尺寸-按首帧", "序列混尺寸-裁切填满", "序列入队"],
-      "keyLines": ["序列 1 张", "序列 2 张", "序列断号", "序列混尺寸-按首帧"],
+      "keyLines": ["序列 1 张", "序列 2 张", "序列断号", "序列混尺寸-按首帧", "序列默认"],
       "must": {
         "序列 1 张": ["card", "strip", "cells.length=1", "room.padLeft≈room.padRight", "card.0>strip.0"],
         "序列 2 张": ["card", "strip", "cells.length=2", "room.padLeft≈room.padRight"],
-        "序列断号": ["count", "bad.length=1", "checks.length>=4", "ngDot", "btn.disabled=true"],
-        "序列混尺寸-按首帧": ["meta", "warns!", "cells.length>=2"]
+        "序列断号": ["count", "bad.length=1", "checks.length>=4", "ngRole=\"warn\"", "warnRole=\"dangerInk\"", "btn.disabled=true"],
+        "序列混尺寸-按首帧": ["meta", "warns!", "cells.length>=2"],
+      "序列默认": ["card", "strip", "cells.length=8", "okRole=\"ok\""]
       }
     },
     "lv": {

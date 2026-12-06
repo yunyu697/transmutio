@@ -161,6 +161,8 @@ function walkDiff(expected, actual, at, out) {
 }
 
 /** 收尾：写报告、（可选）更新基线、与基线比对、定退出码。 */
+// 颜色角色断言：跨皮肤 rgb 不同，角色名必须一致（写在探针里而不是清单里，因为它跨模式）
+const roleIssues = [];
 function finish(captureLines, errs) {
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   const captures = capturesOf(captureLines);
@@ -217,7 +219,12 @@ function finish(captureLines, errs) {
     say("新卡要同时写上三样：根节点 data-pv、scripts/preview-cards.json 登记、至少一条采集行。");
   }
 
-  process.exitCode = errs.length || drift || regIssues.length ? 1 : 0;
+  if (roleIssues.length) {
+    say(`颜色角色不通过 ${roleIssues.length} 处：`);
+    for (const s of roleIssues) say(`  ${s}`);
+    say("状态色必须取自 token（--pv-ok-dot / --ds-color-warn / --pv-danger-ink），自己写个近似的 hex 会被这条拦下。");
+  }
+  process.exitCode = errs.length || drift || regIssues.length || roleIssues.length ? 1 : 0;
 }
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -522,6 +529,54 @@ const GATE_EXIT = {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.message)));
+
+  // 颜色角色：把算出来的颜色认回「它取自哪个 token」。跨皮肤时 rgb 必然不同，
+  // 但角色名不变——于是「手写一个像橙的 hex」会被抓出来，而不是等基线漂移再 accept。
+  await page.addInitScript(() => {
+    const ROLES = {
+      ok: "--pv-ok-dot",
+      warn: "--ds-color-warn",
+      danger: "--ds-color-danger",
+      success: "--ds-color-success",
+      dangerInk: "--pv-danger-ink",
+      warnInk: "--pv-warn-ink",
+    };
+    const parse = (s) => {
+      if (!s) return null;
+      const m = s.match(/^rgba?\(([^)]+)\)$/) || s.match(/^color\(srgb\s+([^)]+)\)$/);
+      if (!m) return null;
+      const k = s.startsWith("color(") ? 255 : 1;
+      const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      if (parts.length < 3 || parts.slice(0, 3).some((v) => !Number.isFinite(v))) return null;
+      return parts.slice(0, 3).map((v) => v * k);
+    };
+    const near = (a, b) => Math.abs(a[0] - b[0]) <= 2.5 && Math.abs(a[1] - b[1]) <= 2.5 && Math.abs(a[2] - b[2]) <= 2.5;
+    window.__roleOf = (color) => {
+      const target = parse(color);
+      if (!target) return color ? "unparsed" : null;
+      const root = getComputedStyle(document.documentElement);
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden";
+      document.body.appendChild(probe);
+      let found = "other";
+      for (const [name, token] of Object.entries(ROLES)) {
+        const raw = root.getPropertyValue(token).trim();
+        if (!raw) continue;
+        probe.style.color = raw;
+        const rgb = parse(getComputedStyle(probe).color);
+        if (rgb && near(rgb, target)) { found = name; break; }
+      }
+      probe.remove();
+      return found;
+    };
+    // 同一元素上「色 + 角色」一起取，免得调用处两次 getComputedStyle
+    window.__paint = (el) => {
+      if (!el) return null;
+      const c = getComputedStyle(el).color;
+      const bg = getComputedStyle(el).backgroundColor;
+      return { color: c, bg, colorRole: window.__roleOf(c), bgRole: window.__roleOf(bg) };
+    };
+  });
 
   await page.addInitScript(
     ({ tools, caps, flavor, media, frame }) => {
@@ -2733,6 +2788,11 @@ const GATE_EXIT = {
         // 校验点的状态色：默认模式也要采，别只在「皮肤」段里采到（否则改色在默认基线里无感）
         okDot: q(".sq-check:not(.ng) i") ? getComputedStyle(q(".sq-check:not(.ng) i")).backgroundColor : null,
         ngDot: q(".sq-check.ng i") ? getComputedStyle(q(".sq-check.ng i")).backgroundColor : null,
+        // 角色名：rgb 跨皮肤必然不同，角色名才是可断言的语义
+        okRole: q(".sq-check:not(.ng) i") ? window.__roleOf(getComputedStyle(q(".sq-check:not(.ng) i")).backgroundColor) : null,
+        ngRole: q(".sq-check.ng i") ? window.__roleOf(getComputedStyle(q(".sq-check.ng i")).backgroundColor) : null,
+        warnColor: q(".sq-warn.bad") ? getComputedStyle(q(".sq-warn.bad")).color : null,
+        warnRole: q(".sq-warn.bad") ? window.__roleOf(getComputedStyle(q(".sq-warn.bad")).color) : null,
 
       };
     });
@@ -2796,7 +2856,7 @@ const GATE_EXIT = {
   await page.locator(".dz").first().click();
   await page.waitForTimeout(1200);
   const sqGap = await readSq();
-  console.log("序列断号", JSON.stringify({ count: sqGap.count, bad: sqGap.bad, checks: sqGap.checks, ngDot: sqGap.ngDot, btn: sqGap.btn, hint: sqGap.hint }));
+  console.log("序列断号", JSON.stringify({ count: sqGap.count, bad: sqGap.bad, checks: sqGap.checks, ngDot: sqGap.ngDot, ngRole: sqGap.ngRole, warnRole: sqGap.warnRole, btn: sqGap.btn, hint: sqGap.hint }));
   await shot(page, "88-seq-gap.png");
 
   // 混合画幅 + 「要求同尺寸」：必拒；换「按首帧」后要讲清谁被补了黑边
@@ -2984,6 +3044,9 @@ const GATE_EXIT = {
           shotBorder: cs(".sq-shot")?.borderColor,
           okDot: cs(".sq-check:not(.ng) i")?.backgroundColor,
           ngDot: ng ? getComputedStyle(ng).backgroundColor : null,
+          okRole: q(".sq-check:not(.ng) i") ? window.__roleOf(cs(".sq-check:not(.ng) i").backgroundColor) : null,
+          ngRole: ng ? window.__roleOf(getComputedStyle(ng).backgroundColor) : null,
+          warnRole: q(".sq-warn.bad") ? window.__roleOf(cs(".sq-warn.bad").color) : null,
           badBorder: cs(".sq-warn.bad")?.borderColor,
           cells: document.querySelectorAll(".sq-cell").length,
           noteColor: cs(".sq-foot p")?.color,
@@ -2992,6 +3055,9 @@ const GATE_EXIT = {
         };
       });
       console.log("皮肤 序列 " + skin, JSON.stringify(ms));
+      if (ms.okRole !== "ok") roleIssues.push(`皮肤 ${skin}：「序列」通过点颜色不是 --pv-ok-dot（实测 ${ms.okDot} → ${ms.okRole}）`);
+      if (ms.ngRole !== "warn") roleIssues.push(`皮肤 ${skin}：「序列」缺失点颜色不是 --ds-color-warn（实测 ${ms.ngDot} → ${ms.ngRole}）`);
+      if (ms.warnRole !== "dangerInk") roleIssues.push(`皮肤 ${skin}：断号条文字色不是 --pv-danger-ink（实测 → ${ms.warnRole}）`);
       await shot(page, `91-skin-seq-${skin}.png`);
 
       // 裁切填满的保留窗在两种皮肤下：虚线窗要压在白格子上也看得见
