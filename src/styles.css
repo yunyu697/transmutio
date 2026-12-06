@@ -6021,3 +6021,182 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.42);
   font-variant-numeric: tabular-nums;
 }
+
+/* —— 图片序列转视频：序列卡（校验 + 时序） —— */
+.pv-stage.sq {
+  height: auto;
+  display: flex;
+  flex-direction: column;
+}
+.sq-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px var(--ds-space-5) 8px;
+}
+.sq-title b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  font-variant-numeric: tabular-nums;
+}
+.sq-title span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+.sq-meta {
+  text-align: right;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+.sq-name {
+  display: block;
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.sq-warn {
+  margin: 0 var(--ds-space-5) 8px;
+  padding: 7px 10px;
+  border: var(--ds-border-hairline) solid rgba(240, 164, 60, 0.38);
+  border-radius: 6px;
+  background: rgba(240, 164, 60, 0.1);
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(255, 228, 196, 0.9);
+}
+.sq-warn.bad {
+  border-color: rgba(240, 92, 82, 0.42);
+  background: rgba(240, 92, 82, 0.12);
+  color: rgba(255, 214, 210, 0.92);
+}
+.sq-warn p + p {
+  margin-top: 4px;
+}
+.sq-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 0 var(--ds-space-5);
+}
+.sq-cell {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sq-shot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 96px;
+  border: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  background: #151a18;
+}
+.sq-shot span {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+.sq-cell figcaption {
+  margin-top: 3px;
+  font-size: 9px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.32);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-more {
+  align-self: center;
+  padding-bottom: 16px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.4);
+}
+.sq-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 5px 16px;
+  padding: 10px var(--ds-space-5) 2px;
+}
+.sq-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.sq-check i {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(143, 201, 162, 0.85);
+}
+.sq-check.ng i {
+  background: #f0a43c;
+}
+.sq-check b {
+  flex: 0 0 auto;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.74);
+}
+.sq-check span {
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-check.ng span {
+  color: rgba(240, 164, 60, 0.85);
+}
+.sq-foot {
+  padding: 10px var(--ds-space-5) 12px;
+  font-size: 10px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.38);
+}
+.sq-foot p + p {
+  margin-top: 3px;
+}
+
+/* 序列条格数多时不能把卡面撑过主区：flex 列的 min-width:auto 会按 min-content 顶开 */
+.sq {
+  width: 100%;
+  min-width: 0;
+}
+.sq-strip {
+  min-width: 0;
+  overflow: hidden;
+}
+.sq-checks {
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+}
+
+/* 卡面宽度归主区说了算：flex 列的 min-width:auto 会按内容顶开整块（抽帧 6 格时不显，序列 8 格就露） */
+.wb-stage > .fm-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+/* figure 自带 40px 左右外边距：8 格时被它吃掉大半个卡宽，格子只剩 7px */
+.sq-cell {
+  margin: 0;
+}
+
+/* 5 条校验排成 3+2 比 4+1 好读；名字太长就省略，别把头部撑开 */
+.sq-checks {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.sq-name {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

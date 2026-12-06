@@ -7,7 +7,9 @@ import { Icon } from "../components/Icon";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
 import { FramesPlanCard } from "../components/FramesPlan";
+import { SeqPlanCard } from "../components/SeqPlan";
 import { planFramesBatch } from "../lib/framesPlan";
+import { seqPlan } from "../lib/seqPlan";
 import { ExifPlan, exifWritable, EXIF_EXTENSIONS } from "../components/ExifPlan";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -216,8 +218,8 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
     setParams((prev) => ({ ...prev, [key]: value }));
   };
 
-  const start = async (extra?: MediaInfo[]) => {
-    const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
+  const start = async () => {
+    const picks = files.filter((file) => !file.error);
     if (picks.length < 1) return toast("请先添加图片序列", "error");
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
     setStarting(true);
@@ -246,10 +248,19 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
   };
 
   const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+    // 两步走：加入只进清单，看过「序列卡」里的校验再点「开始成片」——命名不成立时后端必拒，先在这里拦住。
+    await pick();
   };
+
+  const plan = useMemo(() => seqPlan(files, params), [files, params]);
+  const blocked = Boolean(plan?.problems.length);
+  const lenText = plan
+    ? plan.seconds !== null && plan.seconds < 1
+      ? `${Math.round(plan.seconds * 1000)} ms`
+      : plan.seconds !== null && plan.seconds >= 60
+        ? `${Math.floor(plan.seconds / 60)}:${String(Math.round(plan.seconds % 60)).padStart(2, "0")}`
+        : `${plan.seconds?.toFixed(1)} s`
+    : "";
 
   return (
     <div className="workbench">
@@ -257,10 +268,25 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
         <div className="wb-head">
           <div>
             <h1>图片序列转视频</h1>
-            <p>按文件名顺序成片 · 起始编号自动推导 · 帧率与尺寸在此统一</p>
+            <p>按文件名编号成片 · 每张 1 帧 · 帧率与尺寸在此统一</p>
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {plan ? (
+          <div className="wb-stage budget">
+            <div className="fm-wrap">
+              <SeqPlanCard files={files} plan={plan} />
+            </div>
+          </div>
+        ) : (
+          <div className="wb-blank">
+            <div className="wb-blank-h">
+              <Icon name="film" size={16} />
+              <b>先把图片加进来，再看能不能读成序列</b>
+            </div>
+            <span>这里按文件名核对编号与前缀、算出张数与成片时长，并把画幅统一的结果先摊开——命名不成立的会先被拦住</span>
+          </div>
+        )}
       </div>
       <aside className="inspector">
         <div className="inspector-body">
@@ -343,11 +369,23 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
         onApply={sc.applyScene}
         onPick={addAndGo}
         busy={busy || starting}
+        busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
-          files.length
-            ? `${files.length} 张 · ${formatBytes(files.reduce((sum, f) => sum + f.sizeBytes, 0))}`
-            : "按文件名顺序成片，加入图片后统计张数与体积"
+          !plan
+            ? "按文件名编号成片，加入图片后核对前缀、编号与张数"
+            : blocked
+              ? "序列读不通：按上面红条改文件名或尺寸策略，否则后端会直接拒单"
+              : `${plan.count} 张 · ${lenText} · ${plan.target ? `${plan.target.w}×${plan.target.h}` : "画幅待定"} · 看过校验再点开始`
         }
+        staged={{
+          count: files.length,
+          label: "开始成片",
+          title: blocked
+            ? "序列校验没通过：后端会拒单，先按提示改"
+            : `开始成片：${plan?.count ?? 0} 张 · ${lenText} · ${plan?.fps ?? 24} fps · 写进输出目录`,
+          disabled: blocked,
+          onStart: () => void start(),
+        }}
       />
     </div>
   );
