@@ -415,19 +415,23 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
     setStarting(true);
     try {
-      // 一个视频一个任务：各自按自己时长抽、按自己名字编号，互不影响
-      const jobs = await api.enqueue(
-        runnable.map(({ file }) => ({
+      // 一个任务跑完整批：逐个抽帧、各按自己的名字编号，队列里只占一行
+      const jobs = await api.enqueue([
+        {
           kind: "video-frames" as const,
-          input: file.path,
+          input: runnable[0].file.path,
+          inputs: runnable.map(({ file }) => file.path),
           outputDir,
-          outputStem: file.name.replace(/\.\w+$/, ""),
+          outputStem: runnable[0].file.name.replace(/\.\w+$/, ""),
           conflict: "suffix" as const,
           params: { ...params, __cfg: sc.cfg },
-        })),
-      );
+        },
+      ]);
       onEnqueued(jobs);
-      toast(`已加入 ${jobs.length} 个任务`, "ok");
+      toast(
+        runnable.length > 1 ? `已加入 1 个任务（${runnable.length} 个视频）` : `已加入 ${jobs.length} 个任务`,
+        "ok",
+      );
       // 只清掉真正入队的那几个；读不出信息的留在清单里，让人自己处理
       runnable.forEach(({ file }) => remove(file.path));
     } catch (error) {
@@ -452,7 +456,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         <div className="wb-head">
           <div>
             <h1>视频转图片序列</h1>
-            <p>按秒抽帧 · 逐帧导出为图片 · 每个视频各出一个任务</p>
+            <p>按秒抽帧 · 逐帧导出为图片 · 整批一个任务，各按自己名字编号</p>
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
@@ -558,7 +562,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
           label: "开始抽帧",
           title: fpsBroken
             ? `每秒帧数 ${params.fps} 不在 1–60：后端只接受 1 到 60 的整数`
-            : `开始抽帧：${files.length > 1 ? `${files.length} 个任务 · ${totalText}` : scopeText} · ${params.format.toUpperCase()} · 写进输出目录`,
+            : `开始抽帧：${files.length > 1 ? `1 个任务 · ${files.length} 个视频 · ${totalText}` : scopeText} · ${params.format.toUpperCase()} · 写进输出目录`,
           disabled: fpsBroken,
           onStart: () => void start(),
         }}

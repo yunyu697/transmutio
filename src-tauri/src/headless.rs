@@ -2585,7 +2585,80 @@ pub async fn run_checks(report_path: &str) -> i32 {
         }
         jobs::set_after_action(&ctx, "none").await;
 
-        // 11) 关机：只做命令构造断言，绝不执行
+        // 11) 抽帧：一个任务跑完整批视频，各自按自己名字编号、各自从 0001 起
+        let out_frames = workspace.join("frames");
+        let _ = std::fs::create_dir_all(&out_frames);
+        let frames_spec = JobSpec {
+            kind: "video-frames".into(),
+            input: src_short.to_string_lossy().to_string(),
+            inputs: vec![
+                src_short.to_string_lossy().to_string(),
+                src.to_string_lossy().to_string(),
+            ],
+            output_dir: out_frames.to_string_lossy().to_string(),
+            output_stem: Some("短片".into()),
+            name_template: None,
+            conflict: None,
+            params: json!({ "fps": 1, "width": 0, "format": "png", "quality": 90 }),
+        };
+        match run_one(&ctx, frames_spec, 240).await {
+            Ok(job) => {
+                let mut shorts: Vec<String> = Vec::new();
+                let mut longs: Vec<String> = Vec::new();
+                if let Ok(entries) = std::fs::read_dir(&out_frames) {
+                    for entry in entries.flatten() {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        if !name.ends_with(".png") {
+                            continue;
+                        }
+                        if name.starts_with("短片-") {
+                            shorts.push(name);
+                        } else if name.starts_with("src-60s-") {
+                            longs.push(name);
+                        }
+                    }
+                }
+                shorts.sort();
+                longs.sort();
+                let first_short = shorts.first().cloned().unwrap_or_default();
+                let last_short = shorts.last().cloned().unwrap_or_default();
+                let first_long = longs.first().cloned().unwrap_or_default();
+                let last_long = longs.last().cloned().unwrap_or_default();
+                let message = job.message.clone().unwrap_or_default();
+                // 8s@1fps ≈ 8 张、60s@1fps ≈ 60 张；两段各自从 0001 起编，消息要点明「2 个视频」
+                if job.status == "done"
+                    && (7..=9).contains(&shorts.len())
+                    && (59..=61).contains(&longs.len())
+                    && message.contains("2 个视频")
+                    && first_short == "短片-0001.png"
+                    && first_long == "src-60s-0001.png"
+                {
+                    pass(
+                        &mut results,
+                        "抽帧：一个任务整批两个视频，各自编号",
+                        format!(
+                            "{message}；短片 {first_short}..{last_short}（{} 张）、src-60s {first_long}..{last_long}（{} 张）",
+                            shorts.len(),
+                            longs.len()
+                        ),
+                    );
+                } else {
+                    fail(
+                        &mut results,
+                        "抽帧：一个任务整批两个视频，各自编号",
+                        format!(
+                            "status={} message={message} 短片={} 张（{first_short}..{last_short}）src-60s={} 张（{first_long}..{last_long}）",
+                            job.status,
+                            shorts.len(),
+                            longs.len()
+                        ),
+                    );
+                }
+            }
+            Err(e) => fail(&mut results, "抽帧：一个任务整批两个视频，各自编号", e),
+        }
+
+        // 12) 关机：只做命令构造断言，绝不执行
         let shutdown = crate::after::shutdown_command(60);
         // Windows 走 `shutdown /s /t 60`；Linux 走 `shutdown -h +1`（分秒语义不同，断言按平台分开）。
         let built = if cfg!(windows) {

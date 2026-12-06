@@ -700,6 +700,30 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
             total_duration = Some(inputs.len() as f64 / fps as f64);
         }
 
+        // 抽帧任务：一个任务跑完整批视频，总时长决定队列里的预计用时。
+        if spec.kind == "video-frames" {
+            let mut sum = 0.0f64;
+            let mut all_known = true;
+            for (index, input) in inputs.iter().enumerate() {
+                let part = if index == 0 {
+                    info.clone()
+                } else {
+                    match ffprobe.as_deref() {
+                        Some(probe_bin) => probe::probe_media(probe_bin, input).await,
+                        None => probe::MediaInfo {
+                            path: input.clone(),
+                            ..Default::default()
+                        },
+                    }
+                };
+                match part.duration_sec {
+                    Some(d) => sum += d,
+                    None => all_known = false,
+                }
+            }
+            total_duration = if all_known { Some(sum) } else { None };
+        }
+
         // 分割任务：探测到源时长后补校上界，并把任务时长改为本段请求时长。
         if spec.kind == "video-split" {
             let split = split_params(&spec.params);
@@ -2307,128 +2331,206 @@ async fn run_composite(
     finish_slot(&ctx, &id).await;
 }
 
-/// 视频 → 图片序列。先写临时目录，成功后再逐帧移入输出目录，失败不留半套。
+/// 抽帧失败 / 取消的统一收尾：清当前视频的临时目录，写状态与日志。
+async fn fail_frames(ctx: &Ctx, id: &str, kind: &str, message: &str, tmpdir: &Path, stderr: &str) {
+    let _ = std::fs::remove_dir_all(tmpdir);
+    let cancelled = kind == "cancelled";
+    let _ = set_job(ctx, id, |job| {
+        job.status = if cancelled {
+            "cancelled".into()
+        } else {
+            "failed".into()
+        };
+        job.error_kind = if cancelled {
+            None
+        } else {
+            Some(kind.to_string())
+        };
+        job.message = Some(message.to_string());
+        job.finished_at = Some(now_ms());
+        job.progress = 0.0;
+    })
+    .await;
+    write_job_log(
+        ctx,
+        id,
+        if cancelled { "cancelled" } else { "failed" },
+        &[],
+        if stderr.trim().is_empty() {
+            message
+        } else {
+            stderr
+        },
+    )
+    .await;
+    if !cancelled {
+        maybe_auto_retry(ctx, id, kind).await;
+    }
+    finish_slot(ctx, id).await;
+}
+
+/// 视频 → 图片序列。一个任务处理整批视频：逐个抽帧、各自按自己名字编号。
+/// 每个视频先写自己的临时目录，成功后逐帧移入输出目录；某个视频失败就停在那里并点名，
+/// 已经抽完的视频帧留在输出目录里，不会牵连前面的成果。
 async fn run_frames(ctx: Ctx, id: String, job: Job, ffmpeg: String, dir: PathBuf) {
     let p: args::FramesParams = serde_json::from_value(job.params.clone()).unwrap_or_default();
     let ext = if p.format == "jpg" { "jpg" } else { "png" };
-    let stem = file_stem(&job.output);
-    let tmpdir = dir.join(format!(".ff-tmp-frames-{id}"));
-    let _ = std::fs::remove_dir_all(&tmpdir);
-    if let Err(err) = std::fs::create_dir_all(&tmpdir) {
-        let message = format!("无法创建临时目录：{err}");
-        let _ = set_job(&ctx, &id, |job| {
-            job.status = "failed".into();
-            job.error_kind = Some("output".into());
-            job.message = Some(message.clone());
-            job.finished_at = Some(now_ms());
-        })
-        .await;
-        write_job_log(&ctx, &id, "failed", &[], &message).await;
-        finish_slot(&ctx, &id).await;
-        return;
-    }
-    let pattern = tmpdir.join(format!("frame-%04d.{ext}"));
-    let argv = args::build_video_frames(&job.input, pattern.to_string_lossy().as_ref(), &p);
-    let _ = set_job(&ctx, &id, |job| {
-        job.message = Some(format!("正在按 {} fps 抽帧…", p.fps.max(1)));
-    })
-    .await;
-    let outcome = execute_streaming(&ctx, &id, &ffmpeg, argv, job.duration_sec, (0.0, 0.92)).await;
-    if !outcome.success {
-        let (kind, message) = classify(&outcome.stderr);
-        let (kind, message) = if outcome.killed {
-            ("cancelled".to_string(), "已取消".to_string())
-        } else {
-            (kind, message)
-        };
-        let _ = set_job(&ctx, &id, |job| {
-            job.status = if kind == "cancelled" {
-                "cancelled".into()
-            } else {
-                "failed".into()
-            };
-            job.error_kind = if kind == "cancelled" {
-                None
-            } else {
-                Some(kind.clone())
-            };
-            job.message = Some(message.clone());
-            job.finished_at = Some(now_ms());
-            job.progress = 0.0;
-        })
-        .await;
-        write_job_log(
-            &ctx,
-            &id,
-            if kind == "cancelled" {
-                "cancelled"
-            } else {
-                "failed"
-            },
-            &[],
-            &outcome.stderr,
-        )
-        .await;
-        if kind != "cancelled" {
-            maybe_auto_retry(&ctx, &id, &kind).await;
-        }
-        let _ = std::fs::remove_dir_all(&tmpdir);
-        finish_slot(&ctx, &id).await;
-        return;
-    }
-
-    let mut frames: Vec<PathBuf> = std::fs::read_dir(&tmpdir)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| entry.ok().map(|e| e.path()))
-                .filter(|path| path.is_file())
-                .collect()
-        })
-        .unwrap_or_default();
-    frames.sort();
-    if frames.is_empty() {
-        let message = "抽帧没有产生任何图片".to_string();
-        let _ = set_job(&ctx, &id, |job| {
-            job.status = "failed".into();
-            job.error_kind = Some("input".into());
-            job.message = Some(message.clone());
-            job.finished_at = Some(now_ms());
-        })
-        .await;
-        write_job_log(&ctx, &id, "failed", &[], &message).await;
-        finish_slot(&ctx, &id).await;
-        return;
-    }
-
+    let videos: Vec<String> = if job.inputs.is_empty() {
+        vec![job.input.clone()]
+    } else {
+        job.inputs.clone()
+    };
+    let total = videos.len().max(1);
+    let fps = p.fps.max(1);
+    let probe_bin = {
+        let tools = ctx.state.tools.lock().await;
+        tools
+            .as_ref()
+            .and_then(|t| t.ffprobe.as_ref())
+            .map(|t| t.path.clone())
+    };
     let mut used: Vec<PathBuf> = Vec::new();
     let mut bytes = 0u64;
+    let mut frames_total = 0usize;
     let mut first: Option<PathBuf> = None;
-    for (index, frame) in frames.iter().enumerate() {
-        let target = unique_output(&dir, &format!("{stem}-{:04}", index + 1), ext, &used);
-        std::fs::rename(frame, &target)
-            .map_err(|e| e.to_string())
-            .ok();
-        if target.is_file() {
-            bytes += std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
-            used.push(target.clone());
-            first.get_or_insert(target);
+    let mut finished = 0usize;
+
+    for (index, video) in videos.iter().enumerate() {
+        let cancelled = {
+            let inner = ctx.state.inner.lock().await;
+            inner.cancel_requested.contains(&id)
+        };
+        if cancelled {
+            break;
         }
+        let label = Path::new(video)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| video.clone());
+        // 第一个跟着入队时算好的输出名（尊重命名模板），其余各按自己的文件名编号。
+        let stem = if index == 0 {
+            file_stem(&job.output)
+        } else {
+            file_stem(video)
+        };
+        let tmpdir = dir.join(format!(".ff-tmp-frames-{id}-{index}"));
+        let _ = std::fs::remove_dir_all(&tmpdir);
+        if let Err(err) = std::fs::create_dir_all(&tmpdir) {
+            let message = if total > 1 {
+                format!("{label}：无法创建临时目录：{err}")
+            } else {
+                format!("无法创建临时目录：{err}")
+            };
+            fail_frames(&ctx, &id, "output", &message, &tmpdir, "").await;
+            return;
+        }
+        let pattern = tmpdir.join(format!("frame-%04d.{ext}"));
+        let argv = args::build_video_frames(video, pattern.to_string_lossy().as_ref(), &p);
+        let _ = set_job(&ctx, &id, |job| {
+            job.message = Some(if total > 1 {
+                format!("正在抽第 {}/{} 个 · {label} · {fps} fps…", index + 1, total)
+            } else {
+                format!("正在按 {fps} fps 抽帧…")
+            });
+        })
+        .await;
+        // 每个视频各自时长，进度条才不会在第二个视频开头回落。
+        let duration = match probe_bin.as_deref() {
+            Some(bin) => probe::probe_media(bin, video).await.duration_sec,
+            None => None,
+        };
+        let lo = index as f64 / total as f64 * 0.98;
+        let hi = (index + 1) as f64 / total as f64 * 0.98;
+        let outcome = execute_streaming(&ctx, &id, &ffmpeg, argv, duration, (lo, hi)).await;
+        if !outcome.success {
+            let (kind, detail) = if outcome.killed {
+                ("cancelled".to_string(), "已取消".to_string())
+            } else {
+                classify(&outcome.stderr)
+            };
+            let message = if kind == "cancelled" {
+                if finished > 0 {
+                    format!("已取消（前面 {finished} 个视频的 {frames_total} 帧已保留）")
+                } else {
+                    "已取消".to_string()
+                }
+            } else if total > 1 {
+                format!("{label}：{detail}（前面 {finished} 个视频已出 {frames_total} 帧）")
+            } else {
+                detail
+            };
+            fail_frames(&ctx, &id, &kind, &message, &tmpdir, &outcome.stderr).await;
+            return;
+        }
+
+        let mut frames: Vec<PathBuf> = std::fs::read_dir(&tmpdir)
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok().map(|e| e.path()))
+                    .filter(|path| path.is_file())
+                    .collect()
+            })
+            .unwrap_or_default();
+        frames.sort();
+        if frames.is_empty() {
+            let message = if total > 1 {
+                format!("{label}：抽帧没有产生任何图片")
+            } else {
+                "抽帧没有产生任何图片".to_string()
+            };
+            fail_frames(&ctx, &id, "input", &message, &tmpdir, "").await;
+            return;
+        }
+        for (frame_index, frame) in frames.iter().enumerate() {
+            let target = unique_output(&dir, &format!("{stem}-{:04}", frame_index + 1), ext, &used);
+            let _ = std::fs::rename(frame, &target);
+            if target.is_file() {
+                bytes += std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+                used.push(target.clone());
+                first.get_or_insert(target);
+                frames_total += 1;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&tmpdir);
+        finished += 1;
     }
-    let _ = std::fs::remove_dir_all(&tmpdir);
-    let count = used.len();
+
+    let cancelled = {
+        let inner = ctx.state.inner.lock().await;
+        inner.cancel_requested.contains(&id)
+    };
+    let count = frames_total;
     let path_text = first
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| job.output.clone());
+    let message = if cancelled {
+        format!("已取消（{finished}/{total} 个视频已完成，共 {count} 帧）")
+    } else if total > 1 {
+        format!("已输出 {count} 帧（{total} 个视频）")
+    } else {
+        format!("已输出 {count} 帧")
+    };
     let _ = set_job(&ctx, &id, |job| {
-        job.status = "done".into();
-        job.progress = 1.0;
+        job.status = if cancelled {
+            "cancelled".into()
+        } else {
+            "done".into()
+        };
+        job.progress = if cancelled { 0.0 } else { 1.0 };
         job.output = path_text;
         job.output_size = Some(bytes);
-        job.message = Some(format!("已输出 {count} 帧"));
+        job.message = Some(message.clone());
         job.finished_at = Some(now_ms());
     })
     .await;
-    write_job_log(&ctx, &id, "done", &[], &format!("已输出 {count} 帧")).await;
+    write_job_log(
+        &ctx,
+        &id,
+        if cancelled { "cancelled" } else { "done" },
+        &[],
+        &message,
+    )
+    .await;
     finish_slot(&ctx, &id).await;
 }
 
