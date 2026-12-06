@@ -6,12 +6,15 @@
  * 每条结果都是「名字 + 一行 JSON」，写进 samples/preview-probe.json，跨轮直接 diff。
  *
  * 用法：
- *   npm run build && npm run verify:preview     # 默认一遍，出报告
- *   SKIN=1 npm run verify:preview               # 追加两套皮肤回归
+ *   npm run build && npm run verify:preview     # 默认一遍：采集 + 与基线比对（不一致即退出 1）
+ *   SKIN=1 npm run verify:preview               # 两套皮肤段（基线分 default / skins 两份，互不覆盖）
+ *   npm run verify:preview:update               # 有意改动后刷当前模式的基线
+ *   npm run verify:preview:diff                 # 不启浏览器，拿上一份报告秒级复核
  *   PROBE_SHOTS=<dir> npm run verify:preview    # 额外落截图（默认不落，免得往仓库塞图）
  *   PROBE_CHROME=<path>                         # 指定 Chrome，默认系统安装路径
  *
- * 退出码 = 页面报错数（0 才算过）。
+ * 基线是 scripts/preview-probe.expect.json：每条采集行归一化成「去掉路径类字段的 JSON」，按行名索引。
+ * 退出码 = 页面报错数 + 基线漂移处数（0 才算过）。
  */
 const http = require("node:http");
 const fs = require("node:fs");
@@ -45,7 +48,7 @@ console.log = (...args) => {
 /** 截图默认关掉：只有显式给 PROBE_SHOTS 才落盘，避免仓库里堆一次性图。 */
 const shot = async (page, name) => {
   if (!SHOTS) return;
-  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, name) });
 };
 
@@ -55,6 +58,125 @@ const shotEl = async (locator, name) => {
   fs.mkdirSync(SHOTS, { recursive: true });
   await locator.screenshot({ path: path.join(SHOTS, name) });
 };
+
+// —— 期望基线：脚本只负责采集，判定交给 scripts/preview-probe.expect.json ——
+// 采集行是「名字 + JSON」，归一化后按 name 索引；路径类字段（mock 出来的 C:\mock\…）丢掉，
+// 因为它们跟测量无关、还会让 diff 满屏。
+const EXPECT = path.join(ROOT, "scripts", "preview-probe.expect.json");
+const MODE = process.env.SKIN === "1" ? "skins" : "default";
+const ARGS = new Set(process.argv.slice(2));
+const PATH_KEY = /^(input|inputs|output|outputDir|outputStem|path|paths|cwd|dir|target)$/;
+
+function isPathLike(value) {
+  return typeof value === "string" && (/^[A-Za-z]:[\\/]/.test(value) || value.includes("\\\\") || value.startsWith("\\\\"));
+}
+
+function clean(value) {
+  if (Array.isArray(value)) return value.map(clean);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (PATH_KEY.test(k) || isPathLike(v)) continue;
+      out[k] = clean(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function capturesOf(captureLines) {
+  const out = {};
+  const used = new Set();
+  for (const line of captureLines) {
+    const at = line.indexOf(" {");
+    if (at < 0) continue;
+    const name = line.slice(0, at).trim();
+    let payload;
+    try {
+      payload = JSON.parse(line.slice(at + 1));
+    } catch {
+      continue;
+    }
+    if (!payload || typeof payload !== "object") continue;
+    let key = name;
+    for (let n = 2; used.has(key); n += 1) key = `${name}#${n}`;
+    used.add(key);
+    out[key] = clean(payload);
+  }
+  return out;
+}
+
+/** 逐字段比对，drift 每条是「路径  期望 → 实际」。 */
+function walkDiff(expected, actual, at, out) {
+  if (actual === undefined) {
+    out.push(`${at}  缺失（基线有、这次没采到）`);
+    return;
+  }
+  if (expected === undefined) {
+    out.push(`${at}  新增（基线没有、这次多出来）`);
+    return;
+  }
+  if (expected === null || typeof expected !== "object") {
+    if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+      out.push(`${at}  ${JSON.stringify(expected)} → ${JSON.stringify(actual)}`);
+    }
+    return;
+  }
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual)) {
+      out.push(`${at}  基线是数组，实际是 ${typeof actual}`);
+      return;
+    }
+    if (expected.length !== actual.length) {
+      out.push(`${at}  长度 ${expected.length} → ${actual.length}`);
+      return;
+    }
+    expected.forEach((v, i) => walkDiff(v, actual[i], `${at}[${i}]`, out));
+    return;
+  }
+  const keys = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+  for (const k of keys) walkDiff(expected[k], actual[k], at ? `${at}.${k}` : k, out);
+}
+
+/** 收尾：写报告、（可选）更新基线、与基线比对、定退出码。 */
+function finish(captureLines, errs) {
+  fs.mkdirSync(path.dirname(REPORT), { recursive: true });
+  const captures = capturesOf(captureLines);
+  fs.writeFileSync(
+    REPORT,
+    JSON.stringify({ generatedAt: new Date().toISOString(), mode: MODE, shots: SHOTS || null, lineCount: captureLines.length, errors: errs, lines: captureLines }, null, 2) + "\n",
+    "utf8",
+  );
+  say(`report: ${REPORT}  mode=${MODE}  lines=${captureLines.length}  captures=${Object.keys(captures).length}  errors=${errs.length}`);
+
+  const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { version: 1, modes: {} };
+  baseline.version ??= 1;
+  baseline.modes ??= {};
+
+  let drift = 0;
+  if (ARGS.has("--update")) {
+    baseline.modes[MODE] = captures;
+    baseline.updatedAt = new Date().toISOString();
+    fs.writeFileSync(EXPECT, JSON.stringify(baseline, null, 2) + "\n", "utf8");
+    say(`基线已更新：${EXPECT}  mode=${MODE}  captures=${Object.keys(captures).length}`);
+  } else if (!baseline.modes[MODE]) {
+    say(`基线缺失：mode=${MODE} 还没有基线，跑 npm run verify:preview -- --update 生成（本次只采集、不判定）。`);
+  } else {
+    const diffs = [];
+    walkDiff(baseline.modes[MODE], captures, "", diffs);
+    drift = diffs.length;
+    if (!drift) {
+      say(`基线一致：mode=${MODE}  captures=${Object.keys(captures).length}`);
+    } else {
+      say(`基线漂移：${drift} 处（mode=${MODE}）`);
+      for (const d of diffs.slice(0, 60)) say(`  ${d}`);
+      if (drift > 60) say(`  …还有 ${drift - 60} 处`);
+      say("确认是有意的改动后跑 npm run verify:preview -- --update 刷基线。");
+    }
+  }
+
+  process.exitCode = errs.length || drift ? 1 : 0;
+}
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 
@@ -151,6 +273,22 @@ function serve() {
 }
 
 (async () => {
+  // --compare-only：不启浏览器，直接拿上一份 samples/preview-probe.json 跟基线比
+  // （改基线、改判据时秒级验证，不用再等两三分钟）
+  if (ARGS.has("--compare-only")) {
+    if (!fs.existsSync(REPORT)) {
+      console.error(`没有可比的报告：${REPORT}\n先跑一次 npm run verify:preview。`);
+      process.exit(1);
+    }
+    const saved = JSON.parse(fs.readFileSync(REPORT, "utf8"));
+    if (saved.mode && saved.mode !== MODE) {
+      console.error(`报告是 mode=${saved.mode}，本次是 mode=${MODE}；用 SKIN=1 与否要和生成报告时一致。`);
+      process.exit(1);
+    }
+    finish(saved.lines ?? [], saved.errors ?? []);
+    return;
+  }
+
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}/`;
@@ -2444,7 +2582,7 @@ function serve() {
         };
       });
       console.log("皮肤 " + skin, JSON.stringify(m));
-      await shot(page, "71-skin-${skin}.png");
+      await shot(page, `71-skin-${skin}.png`);
 
       // EXIF 写入单在两种皮肤下：卡片底色只是白色透明层，按钮禁用态要跟底栏一致
       await page.evaluate(() => { window.__avifBad = false; window.__pictureBad = true; });
@@ -2473,7 +2611,7 @@ function serve() {
         };
       });
       console.log("皮肤 EXIF " + skin, JSON.stringify(mx));
-      await shot(page, "72-skin-exif-${skin}.png");
+      await shot(page, `72-skin-exif-${skin}.png`);
       await page.evaluate(() => { window.__pictureBad = false; });
 
       // 预检浮层在两种皮肤下：外壳、命令块、chip 与底栏入口都要读得到
@@ -2506,7 +2644,7 @@ function serve() {
         };
       });
       console.log("皮肤 预检 " + skin, JSON.stringify(mp));
-      await shot(page, "78-skin-precheck-${skin}.png");
+      await shot(page, `78-skin-precheck-${skin}.png`);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
 
@@ -2534,7 +2672,7 @@ function serve() {
         };
       });
       console.log("皮肤 抽帧 " + skin, JSON.stringify(mf));
-      await shot(page, "85-skin-frames-${skin}.png");
+      await shot(page, `85-skin-frames-${skin}.png`);
 
       // 序列卡在两种皮肤下：卡面、格边、校验点的通过/不通过两色、注脚
       await page.evaluate(() => { window.__seq = 3; window.__seqGap = true; window.__seqMix = false; });
@@ -2564,7 +2702,7 @@ function serve() {
         };
       });
       console.log("皮肤 序列 " + skin, JSON.stringify(ms));
-      await shot(page, "91-skin-seq-${skin}.png");
+      await shot(page, `91-skin-seq-${skin}.png`);
 
       // 裁切填满的保留窗在两种皮肤下：虚线窗要压在白格子上也看得见
       await page.evaluate(() => { window.__seqGap = false; window.__seqMix = true; });
@@ -2592,7 +2730,7 @@ function serve() {
         };
       });
       console.log("皮肤 序列裁切 " + skin, JSON.stringify(mc));
-      await shot(page, "93-skin-seq-crop-${skin}.png");
+      await shot(page, `93-skin-seq-crop-${skin}.png`);
       await page.getByText("补黑边", { exact: true }).first().click();
       await page.waitForTimeout(300);
       await page.evaluate(() => { window.__seq = 0; window.__seqGap = false; window.__seqMix = false; });
@@ -2602,17 +2740,5 @@ function serve() {
   console.log("errors:", errors.length ? errors : "none");
   await browser.close();
   server.close();
-
-  fs.mkdirSync(path.dirname(REPORT), { recursive: true });
-  const payload = {
-    generatedAt: new Date().toISOString(),
-    skins: process.env.SKIN === "1",
-    shots: SHOTS || null,
-    lineCount: lines.length,
-    errors,
-    lines,
-  };
-  fs.writeFileSync(REPORT, JSON.stringify(payload, null, 2) + "\n", "utf8");
-  console.log(`report: ${REPORT}  lines=${lines.length}  errors=${errors.length}`);
-  process.exitCode = errors.length ? 1 : 0;
+  finish(lines, errors);
 })();
