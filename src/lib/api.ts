@@ -559,6 +559,25 @@ export interface ExifWriteResult {
   message?: string | null;
 }
 
+/** 与 Rust ExifSnapshot 一一对应：只包含本模块会写的那 9 个字段。 */
+export interface ExifSnapshot {
+  description?: string | null;
+  artist?: string | null;
+  copyright?: string | null;
+  software?: string | null;
+  dateTimeOriginal?: string | null;
+  make?: string | null;
+  model?: string | null;
+  lensModel?: string | null;
+  orientation?: number | null;
+}
+
+export interface ExifSnapshotResult {
+  src: string;
+  snapshot?: ExifSnapshot | null;
+  error?: string | null;
+}
+
 export interface ToolsPlan {
   platform: string;
   arch: string;
@@ -822,6 +841,7 @@ export const api = {
   cancelToolDownload: () => invoke<void>("cancel_tool_download"),
   writeExif: (files: string[], fields: ExifFields, outputDir?: string) =>
     invoke<ExifWriteResult[]>("write_exif", { files, fields, outputDir: outputDir ?? null }),
+  readExif: (files: string[]) => invoke<ExifSnapshotResult[]>("read_exif", { files }),
   encodeAvif: (files: string[], params: AvifParams, outputDir?: string) =>
     invoke<AvifResult[]>("encode_avif", { files, params, outputDir: outputDir ?? null }),
   updateInfo: () => invoke<UpdaterInfo>("update_info"),

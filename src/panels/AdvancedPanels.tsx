@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@transmutio/design-tokens";
-import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
+import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Icon } from "../components/Icon";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
+import { ExifPlan, exifWritable, EXIF_EXTENSIONS } from "../components/ExifPlan";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 type CommonProps = {
@@ -695,11 +696,14 @@ const toExifDate = (local: string): string | undefined => {
 };
 
 export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: CommonProps) {
-  const list = useMediaFiles("image");
+  // 对话框只列 little_exif 真能写的格式：gif / bmp 拖进来由下面的守卫挡。
+  const list = useMediaFiles("image", { only: EXIF_EXTENSIONS });
   const { files, busy, notice, pick, remove, clear } = list;
   const [form, setForm] = useState<ExifForm>(() => loadPanelPrefs("exif:form", DEFAULT_EXIF));
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<ExifWriteResult[] | null>(null);
+  /** 预览用：每张图现有的 9 个标签快照（读不到不算错误，单独记在 error）。 */
+  const [snaps, setSnaps] = useState<Record<string, ExifSnapshotResult>>({});
   useEffect(() => savePanelPrefs("exif:form", form), [form]);
   const sc = useScenes<ExifForm>("image-exif", form, setForm, toast);
   const set = <K extends keyof ExifForm>(key: K, value: ExifForm[K]) => {
@@ -707,21 +711,56 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  /** 写入字段：预览与真正入队共用同一份，避免「卡上说写的」和「实际写的」不一致。 */
+  const fields: ExifFields = {
+    description: form.description.trim() || undefined,
+    artist: form.artist.trim() || undefined,
+    copyright: form.copyright.trim() || undefined,
+    software: form.software.trim() || undefined,
+    dateTimeOriginal: toExifDate(form.dateLocal),
+    make: form.make.trim() || undefined,
+    model: form.model.trim() || undefined,
+    lensModel: form.lensModel.trim() || undefined,
+    orientation: form.orientation === "0" ? undefined : Number(form.orientation),
+  };
+  const fieldCount =
+    Object.keys(fields).filter((key) => fields[key as keyof ExifFields] !== undefined).length;
+  /** 三种挡路情况：格式不在白名单 / 一个字段都没填 / 拍摄时间填了但没转过。 */
+  const blockedFiles = files.filter((file) => !exifWritable(file.path));
+  const dateBroken = form.dateLocal.trim().length > 0 && !fields.dateTimeOriginal;
+  const blocked = blockedFiles.length > 0 || fieldCount === 0 || dateBroken;
+
+  /** 清单一动，现值就变了：重读一遍快照（读失败只记 error，不挡流程）。 */
+  const pathsKey = files.map((file) => file.path).join("\n");
+  useEffect(() => {
+    let alive = true;
+    const paths = pathsKey ? pathsKey.split("\n") : [];
+    if (!paths.length) {
+      setSnaps({});
+      return;
+    }
+    api
+      .readExif(paths)
+      .then((list) => {
+        if (!alive) return;
+        setSnaps(Object.fromEntries(list.map((item) => [item.src, item])));
+      })
+      .catch(() => {
+        if (alive) setSnaps({});
+      });
+    return () => {
+      alive = false;
+    };
+  }, [pathsKey]);
+
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
     if (!picks.length) return toast("请先添加图片", "error");
+    const rejects = picks.filter((file) => !exifWritable(file.path));
+    if (rejects.length) {
+      return toast(`${rejects[0].name} 写不了 EXIF：这一版只认 jpg / png / tiff / webp / heic / avif / jxl`, "error");
+    }
     const paths = picks.map((file) => file.path);
-    const fields: ExifFields = {
-      description: form.description.trim() || undefined,
-      artist: form.artist.trim() || undefined,
-      copyright: form.copyright.trim() || undefined,
-      software: form.software.trim() || undefined,
-      dateTimeOriginal: toExifDate(form.dateLocal),
-      make: form.make.trim() || undefined,
-      model: form.model.trim() || undefined,
-      lensModel: form.lensModel.trim() || undefined,
-      orientation: form.orientation === "0" ? undefined : Number(form.orientation),
-    };
     setRunning(true);
     setResults(null);
     try {
@@ -745,9 +784,15 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
   ];
 
   const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+    // 两步走：加入只进清单，看过「EXIF 写入单」再点「开始写 EXIF」。
+    setResults(null);
+    await pick();
+  };
+
+  /** 移出一张：上一轮结果不再对应当前清单，先撤掉。 */
+  const dropOne = (path: string) => {
+    setResults(null);
+    remove(path);
   };
 
   return (
@@ -760,6 +805,17 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {files.length ? (
+          <div className="wb-stage budget">
+            <ExifPlan
+              files={files}
+              fields={fields}
+              dateRaw={form.dateLocal}
+              snaps={snaps}
+              onRemove={dropOne}
+            />
+          </div>
+        ) : null}
         {results ? (
           <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
             {results.map((item) => (
@@ -831,11 +887,33 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
         onApply={sc.applyScene}
         onPick={addAndGo}
         busy={busy || running}
+        busyLabel={running ? "写入中…" : "读取中…"}
         hint={
           results
             ? `${results.filter((item) => item.ok).length}/${results.length} 成功 · 只写副本`
-            : `${files.length} 张 · 只写副本`
+            : !files.length
+              ? "0 张 · 拖图片进来，或点「加入文件」"
+              : blockedFiles.length
+                ? `${blockedFiles.length} 张写不了：把标红的移出清单，剩下的才能写`
+                : dateBroken
+                  ? "拍摄时间没填全：补齐年月日与时分才会写"
+                  : fieldCount === 0
+                    ? "还没填字段：上栏填一项，卡上会列出将要写的标签"
+                    : `${files.length} 张 · 只写副本 · 看过「EXIF 写入单」再点开始`
         }
+        staged={{
+          count: files.length,
+          label: "开始写 EXIF",
+          title: blocked
+            ? blockedFiles.length
+              ? `${blockedFiles[0].name} 写不了 EXIF：先转成 JPG / PNG 或移出它`
+              : dateBroken
+                ? "拍摄时间没填全：要年月日 + 时分，落盘格式 YYYY:MM:DD HH:MM:SS"
+                : "先在上栏填至少一项要写的字段"
+            : `开始写 EXIF：${files.length} 张 · ${fieldCount} 个字段（只写副本）`,
+          disabled: blocked,
+          onStart: () => void start(),
+        }}
       />
     </div>
   );

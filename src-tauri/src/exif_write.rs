@@ -182,6 +182,34 @@ pub fn read_snapshot(path: &Path) -> Result<ExifSnapshot, String> {
     })
 }
 
+/// 单张现值的读取结果：读失败带 error，而不是让整批失败。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExifSnapshotResult {
+    pub src: String,
+    pub snapshot: Option<ExifSnapshot>,
+    pub error: Option<String>,
+}
+
+/// 批量读现值（预览卡用）：逐条返回，单张失败不影响其它文件。
+pub fn read_batch(files: &[String]) -> Vec<ExifSnapshotResult> {
+    files
+        .iter()
+        .map(|src| match read_snapshot(Path::new(src)) {
+            Ok(snapshot) => ExifSnapshotResult {
+                src: src.clone(),
+                snapshot: Some(snapshot),
+                error: None,
+            },
+            Err(e) => ExifSnapshotResult {
+                src: src.clone(),
+                snapshot: None,
+                error: Some(e),
+            },
+        })
+        .collect()
+}
+
 /// 写完后回读：字符串标签逐项比对，方向单独比对。
 fn verify_written(path: &Path, fields: &ExifFields) -> Result<(), String> {
     let metadata = load_metadata(path)?;
@@ -389,6 +417,30 @@ mod tests {
         // 源文件一个字节都不能变
         assert_eq!(before, std::fs::read(&src).unwrap(), "源文件必须原样保留");
         verify_written(&out, &sample_fields()).unwrap();
+    }
+
+    #[test]
+    fn reads_back_written_tags() {
+        // 预览卡靠 read_batch：先验空文件读成空快照，再验写完能读回同一批值。
+        let dir = std::env::temp_dir().join(format!("exif-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.png");
+        write_tiny_png(&src);
+
+        let before = read_batch(&[src.to_string_lossy().to_string()]);
+        assert_eq!(before.len(), 1);
+        assert!(before[0].error.is_none(), "{:?}", before[0].error);
+        let snap = before[0].snapshot.as_ref().unwrap();
+        assert!(snap.description.is_none() && snap.orientation.is_none(), "空图不该有值");
+
+        let out = output_path(&src, Some(&dir)).unwrap();
+        write_one(&src, &out, &sample_fields()).unwrap();
+        let after = read_batch(&[out.to_string_lossy().to_string()]);
+        let snap = after[0].snapshot.as_ref().unwrap();
+        assert_eq!(snap.description.as_deref(), Some("现场照片"));
+        assert_eq!(snap.artist.as_deref(), Some("Tyler"));
+        assert_eq!(snap.orientation, Some(6));
     }
 
     #[test]
