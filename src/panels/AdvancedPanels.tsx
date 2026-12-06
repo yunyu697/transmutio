@@ -6,6 +6,8 @@ import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNam
 import { Icon } from "../components/Icon";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
+import { FramesPlanCard } from "../components/FramesPlan";
+import { planFrames } from "../lib/framesPlan";
 import { ExifPlan, exifWritable, EXIF_EXTENSIONS } from "../components/ExifPlan";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -354,7 +356,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
 /** 视频 → 图片序列。 */
 export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack }: CommonProps) {
   const list = useMediaFiles("video");
-  const { files, busy, notice, pick, remove, clear } = list;
+  const { files, busy, notice, pick, remove } = list;
   const [params, setParams] = useState<FramesParams>(() => applyFirstScene("frames:params", loadPanelPrefs("frames:params", DEFAULT_FRAMES), scenesFor("video-frames")[0]));
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs("frames:params", params), [params]);
@@ -383,7 +385,8 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
       ]);
       onEnqueued(jobs);
       toast(`已加入 ${jobs.length} 个任务`, "ok");
-      clear();
+      // 一次只跑一个视频：只把跑掉的那个移出清单，别把用户排好的其余视频一起清掉
+      remove(chosen.path);
     } catch (error) {
       toast(`入队失败：${error instanceof Error ? error.message : String(error)}`, "error");
     } finally {
@@ -392,10 +395,13 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
   };
 
   const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+    // 两步走：加入只进清单，看过「抽帧样张」再点「开始抽帧」。
+    await pick();
   };
+
+  const plan = useMemo(() => planFrames(video ?? null, params, files.length), [video, params, files.length]);
+  const extraFiles = files.slice(1);
+  const fpsBroken = Boolean(plan?.fpsRejected);
 
   return (
     <div className="workbench">
@@ -407,6 +413,36 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {video && plan ? (
+          <div className="wb-stage budget">
+            <div className="fm-wrap">
+              <FramesPlanCard file={video} plan={plan} />
+              {extraFiles.length ? (
+                <div className="fm-extra">
+                  <span>{`另外 ${extraFiles.length} 个不会出帧：`}</span>
+                  {extraFiles.map((file) => (
+                    <button key={file.path} type="button" onClick={() => remove(file.path)} title="从清单移出">
+                      {file.name}
+                      <i aria-hidden="true">×</i>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <div className="wb-blank">
+            <div className="wb-blank-h">
+              <Icon name="camera" size={16} />
+              <b>{files.length ? "这个文件读不出画面信息" : "先加一个视频，再定每秒抽几帧"}</b>
+            </div>
+            <span>
+              {files.length
+                ? "探不到时长或画幅：仍能入队，但张数与刻度无法预估"
+                : "加入视频后，这里按当前 fps 等间隔取 6 帧真画面，并算出总张数、命名范围与输出画幅"}
+            </span>
+          </div>
+        )}
       </div>
       <aside className="inspector">
         <div className="inspector-body">
@@ -465,7 +501,23 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         onApply={sc.applyScene}
         onPick={addAndGo}
         busy={busy || starting}
-        hint={video ? `${video.width ?? "?"}x${video.height ?? "?"} · ${video.durationSec?.toFixed(1) ?? "?"}s` : "加入视频后显示分辨率与时长"}
+        busyLabel={starting ? "入队中…" : "读取中…"}
+        hint={
+          !plan
+            ? "加入视频后显示分辨率、时长与将出的张数"
+            : fpsBroken
+              ? `每秒帧数 ${params.fps} 不在 1–60：改成整数再开始，否则后端会拒单`
+              : `${video?.durationSec ? `${video.durationSec.toFixed(1)} s` : "时长未知"} × ${plan.fps} fps → ${plan.count === null ? "张数待定" : `约 ${plan.count} 张`}${extraFiles.length ? ` · 只处理第 1 个（另有 ${extraFiles.length} 个不出帧）` : " · 看过样张再点开始"}`
+        }
+        staged={{
+          count: files.length,
+          label: "开始抽帧",
+          title: fpsBroken
+            ? `每秒帧数 ${params.fps} 不在 1–60：后端只接受 1 到 60 的整数`
+            : `开始抽帧：${plan?.count === null ? "张数待定" : `约 ${plan?.count ?? 0} 张`} · ${plan?.ext.toUpperCase() ?? "PNG"} · 写进输出目录`,
+          disabled: fpsBroken,
+          onStart: () => void start(),
+        }}
       />
     </div>
   );
