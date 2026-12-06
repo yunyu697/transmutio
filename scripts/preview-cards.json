@@ -1,7 +1,7 @@
 {
-  "version": 3,
+  "version": 4,
   "note": "预览卡注册表。id 是预览卡根节点上的 data-pv；lines 是这张卡必须存在的采集行；keyLines 是关键档位（这张卡最该量到的状态，必须是 lines 的子集）；must 是关键档位里必须量到的字段（点号取嵌套值，结尾加 ! 表示非空）。门禁分四层断言：渲染了没登记 / 登记了没渲染 / 关键档位缺行 / 关键档位缺字段，外加清单自身一致性。新加一张卡要交四样：根节点 data-pv、清单登记、采集行、关键档位的 must。",
-  "updatedAt": "2026-12-06T10:25:00.000Z",
+  "updatedAt": "2026-12-06T10:40:00.000Z",
   "cards": {
     "conv": {
       "name": "图片批量转换（格式去向）",
@@ -71,7 +71,7 @@
       "lines": ["GIF 空态", "GIF 默认 10fps", "GIF 5fps 循环2", "GIF 目标宽 1280", "GIF 拖到最前", "GIF 开始后"],
       "keyLines": ["GIF 默认 10fps", "GIF 拖到最前"],
       "must": {
-        "GIF 默认 10fps": ["gf", "sub", "tiles!"],
+        "GIF 默认 10fps": ["gf", "sub", "tiles.length=3"],
         "GIF 拖到最前": ["tiles!"]
       }
     },
@@ -80,7 +80,7 @@
       "lines": ["拼图 空态", "拼图 默认 2x2", "拼图 裁剪填满", "拼图 越格", "拼图 底色非法", "拼图 开始后"],
       "keyLines": ["拼图 默认 2x2", "拼图 越格"],
       "must": {
-        "拼图 默认 2x2": ["cl", "paper", "paperBg", "cells!"],
+        "拼图 默认 2x2": ["cl", "paper", "paperBg", "cells.length=4"],
         "拼图 越格": ["sum", "warn!", "btnDisabled"]
       }
     },
@@ -89,7 +89,7 @@
       "lines": ["抽帧空态", "抽帧默认", "抽帧告警", "抽帧 fps 越界", "抽帧多文件", "抽帧入队后"],
       "keyLines": ["抽帧默认", "抽帧 fps 越界"],
       "must": {
-        "抽帧默认": ["card", "count", "cells!"],
+        "抽帧默认": ["card", "count", "cells.length>=6"],
         "抽帧 fps 越界": ["count", "warns!", "btn.disabled", "hint"]
       }
     },
@@ -98,10 +98,10 @@
       "lines": ["序列空态", "序列默认", "序列 1 张", "序列 2 张", "序列断号", "序列混尺寸-要求同尺寸", "序列混尺寸-按首帧", "序列混尺寸-裁切填满", "序列入队"],
       "keyLines": ["序列 1 张", "序列 2 张", "序列断号", "序列混尺寸-按首帧"],
       "must": {
-        "序列 1 张": ["card", "strip", "cells!", "room.padLeft", "room.padRight"],
-        "序列 2 张": ["card", "strip", "cells!", "room.padLeft", "room.padRight"],
-        "序列断号": ["count", "bad!", "checks!", "ngDot"],
-        "序列混尺寸-按首帧": ["meta", "warns!", "cells!"]
+        "序列 1 张": ["card", "strip", "cells.length=1", "room.padLeft≈room.padRight", "card.0>strip.0"],
+        "序列 2 张": ["card", "strip", "cells.length=2", "room.padLeft≈room.padRight"],
+        "序列断号": ["count", "bad.length=1", "checks.length>=4", "ngDot", "btn.disabled=true"],
+        "序列混尺寸-按首帧": ["meta", "warns!", "cells.length>=2"]
       }
     },
     "lv": {
@@ -117,7 +117,7 @@
       "lines": ["预检空态", "预检默认", "预检待点", "预检无音轨"],
       "keyLines": ["预检默认", "预检无音轨"],
       "must": {
-        "预检默认": ["open", "title", "paramLine", "rows!"],
+        "预检默认": ["open", "title", "paramLine", "rows.length>=1"],
         "预检无音轨": ["head", "rows!", "cmds!"]
       }
     }

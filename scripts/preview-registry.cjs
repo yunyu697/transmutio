@@ -18,6 +18,42 @@ function nonEmpty(v) {
   return hasValue(v);
 }
 
+/**
+ * must 里的一条「关系断言」：`a≈b`（数值相等，容差 1）、`a=b` / `a>=b` / `a<=b` / `a>b` / `a<b`。
+ * 两边都可以是点号路径（数组下标也走点号，如 `cells.length`），右边也可以是数字或 true/false。
+ * 之所以要它：只查字段在不在，`padLeft:239 / padRight:600` 也算「量到了」——几何已经不成立了，门禁却全绿。
+ */
+const OPS = ["≈", ">=", "<=", "=", ">", "<"];
+function parseExpr(raw) {
+  for (const op of OPS) {
+    const at = raw.indexOf(op);
+    if (at > 0 && at < raw.length - op.length) return { left: raw.slice(0, at).trim(), op, right: raw.slice(at + op.length).trim() };
+  }
+  return null;
+}
+function literal(text) {
+  if (text === "true") return { ok: true, value: true };
+  if (text === "false") return { ok: true, value: false };
+  if (/^-?\d+(\.\d+)?$/.test(text)) return { ok: true, value: Number(text) };
+  return { ok: false };
+}
+function evalExpr(expr, payload) {
+  const { left, op, right } = expr;
+  const lv = getPath(payload, left);
+  const asLit = literal(right);
+  const rv = asLit.ok ? asLit.value : getPath(payload, right);
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  if (op === "≈" || (op !== "=" && typeof rv !== "boolean")) {
+    const a = num(lv);
+    const b = num(rv);
+    if (a === null || b === null) return { ok: false, detail: `两边都要是数（${left}=${JSON.stringify(lv)} / ${right}=${JSON.stringify(rv)}）` };
+    const pass = op === "≈" ? Math.abs(a - b) <= 1 : op === ">=" ? a >= b : op === "<=" ? a <= b : op === ">" ? a > b : a < b;
+    return { ok: pass, detail: `${left}=${a} / ${right}=${b}` };
+  }
+  const pass = op === "=" && lv === rv;
+  return { ok: pass, detail: `${left}=${JSON.stringify(lv)} / ${right}=${JSON.stringify(rv)}` };
+}
+
 /** 注册表结构自检：keyLines ⊆ lines；每条关键档位都要写 must，且 must 里的名不能是空。 */
 function registrySelfIssues(reg) {
   const issues = [];
@@ -33,6 +69,7 @@ function registrySelfIssues(reg) {
       if (!fields || !fields.length) issues.push(`清单自身：${id} 的关键档位「${k}」没写 must，等于只要求这行存在、不要求量到东西`);
       for (const f of fields ?? []) {
         if (!f.replace(/!$/, "").trim()) issues.push(`清单自身：${id} 的关键档位「${k}」有空的 must 字段名`);
+        if (/[≈<>=]/.test(f) && !parseExpr(f)) issues.push(`清单自身：${id} 的关键档位「${k}」的关系断言写坏了：「${f}」`);
       }
     }
     for (const k of Object.keys(must)) {
@@ -67,6 +104,14 @@ function registryIssues(captures, reg) {
         continue;
       }
       for (const raw of card.must?.[line] ?? []) {
+        const expr = parseExpr(raw);
+        if (expr) {
+          const r = evalExpr(expr, payload);
+          if (!r.ok) {
+            issues.push(`关键档位关系不成立：${id}（${card.name}）的「${line}」${raw} —— ${r.detail}`);
+          }
+          continue;
+        }
         const wantNonEmpty = raw.endsWith("!");
         const field = wantNonEmpty ? raw.slice(0, -1) : raw;
         const value = getPath(payload, field);
