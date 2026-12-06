@@ -29,6 +29,20 @@
   --ds-color-warn-weak: color-mix(in srgb, var(--ff-warn) 10%, transparent);
   --ds-color-danger: var(--ff-danger);
   --ds-color-danger-weak: color-mix(in srgb, var(--ff-danger) 10%, transparent);
+  /* 预览卡里的「橙色提醒 / 红色阻断」只有一套色源。
+     之前每张卡各写一个橙（rgb(224,160,74) 与 rgb(240,164,60) 并存），同一个语义在不同卡上是两种颜色；
+     这里统一从 --ds-color-warn / --ds-color-danger 派生，卡片只决定几何（margin / padding / 字号），不再自己调色。 */
+  --pv-warn-line: color-mix(in srgb, var(--ds-color-warn) 45%, transparent);
+  --pv-warn-line-soft: color-mix(in srgb, var(--ds-color-warn) 38%, transparent);
+  --pv-warn-line-strong: color-mix(in srgb, var(--ds-color-warn) 78%, transparent);
+  --pv-warn-fill: color-mix(in srgb, var(--ds-color-warn) 10%, transparent);
+  --pv-warn-fill-soft: color-mix(in srgb, var(--ds-color-warn) 8%, transparent);
+  --pv-warn-fill-strong: color-mix(in srgb, var(--ds-color-warn) 16%, transparent);
+  --pv-warn-ink: color-mix(in srgb, var(--ds-color-warn) 22%, rgba(255, 255, 255, 0.92));
+  --pv-danger-line: color-mix(in srgb, var(--ds-color-danger) 42%, transparent);
+  --pv-danger-fill: color-mix(in srgb, var(--ds-color-danger) 12%, transparent);
+  --pv-danger-fill-strong: color-mix(in srgb, var(--ds-color-danger) 16%, transparent);
+  --pv-danger-ink: color-mix(in srgb, var(--ds-color-danger) 22%, rgba(255, 255, 255, 0.92));
   --ds-color-hover: var(--ff-surf3);
   --ds-color-selected: var(--ff-accent-soft);
   --ds-color-overlay: color-mix(in srgb, var(--ff-bg) 72%, transparent);
@@ -2441,14 +2455,14 @@ body.fl-marquee {
   color: var(--ds-color-text-2);
 }
 .pc-chip.note {
-  background: rgba(224, 160, 74, 0.16);
-  border: var(--ds-border-hairline) solid rgba(224, 160, 74, 0.45);
-  color: #e0a04a;
+  background: var(--pv-warn-fill-strong);
+  border: var(--ds-border-hairline) solid var(--pv-warn-line);
+  color: var(--pv-warn-ink);
 }
 .pc-chip.bad {
-  background: rgba(224, 90, 74, 0.16);
-  border: var(--ds-border-hairline) solid rgba(224, 90, 74, 0.5);
-  color: #e05a4a;
+  background: var(--pv-danger-fill-strong);
+  border: var(--ds-border-hairline) solid var(--pv-danger-line);
+  color: var(--pv-danger-ink);
 }
 .pc-line {
   display: flex;
@@ -2474,7 +2488,7 @@ body.fl-marquee {
   color: var(--ds-color-text-muted);
 }
 .pc-note.warn {
-  color: #e0a04a;
+  color: var(--pv-warn-ink);
 }
 .pc-cmds {
   display: flex;
@@ -4852,7 +4866,7 @@ body.fl-marquee {
   background: rgba(255, 255, 255, 0.55);
 }
 .cb-bar.over i {
-  background: #e0a04a;
+  background: var(--ds-color-warn);
 }
 .cb-pct {
   font-size: 11px;
@@ -4861,7 +4875,7 @@ body.fl-marquee {
   font-variant-numeric: tabular-nums;
 }
 .cb-pct.over {
-  color: #e0a04a;
+  color: var(--pv-warn-ink);
 }
 .cb-unk {
   grid-column: span 2;
@@ -4887,12 +4901,12 @@ body.fl-marquee {
 .cb-warn {
   margin: 10px var(--ds-space-5) 0;
   padding: 8px 10px;
-  border: var(--ds-border-hairline) solid rgba(224, 160, 74, 0.45);
+  border: var(--ds-border-hairline) solid var(--pv-warn-line);
   border-radius: var(--ds-radius-role-card);
-  background: rgba(224, 160, 74, 0.1);
+  background: var(--pv-warn-fill);
   font-size: 11px;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--pv-warn-ink);
 }
 .cb-note {
   padding: 10px var(--ds-space-5) 12px;
@@ -5006,12 +5020,12 @@ body.fl-marquee {
 .rf-warn {
   margin: 8px var(--ds-space-5) 0;
   padding: 8px 10px;
-  border: var(--ds-border-hairline) solid rgba(224, 160, 74, 0.45);
+  border: var(--ds-border-hairline) solid var(--pv-warn-line);
   border-radius: var(--ds-radius-role-card);
-  background: rgba(224, 160, 74, 0.08);
+  background: var(--pv-warn-fill-soft);
   font-size: 10.5px;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--pv-warn-ink);
 }
 
 /* 图片加水印「水印落点」 */
@@ -5218,7 +5232,7 @@ body.fl-marquee {
   margin-top: 3px;
   font-size: 10px;
   line-height: 1.45;
-  color: #e0a04a;
+  color: var(--pv-warn-ink);
 }
 .fc-frame {
   position: relative;
@@ -5242,8 +5256,8 @@ body.fl-marquee {
   box-shadow: none;
 }
 .fc-win.bad {
-  border-color: #e0a04a;
-  background: rgba(224, 160, 74, 0.16);
+  border-color: var(--ds-color-warn);
+  background: var(--pv-warn-fill-strong);
 }
 .fc-row .rm {
   width: 18px;
@@ -5272,12 +5286,12 @@ body.fl-marquee {
 .fp-warn {
   margin: 10px var(--ds-space-5) 0;
   padding: 8px 10px;
-  border: var(--ds-border-hairline) solid rgba(224, 160, 74, 0.45);
+  border: var(--ds-border-hairline) solid var(--pv-warn-line);
   border-radius: var(--ds-radius-role-card);
-  background: rgba(224, 160, 74, 0.08);
+  background: var(--pv-warn-fill-soft);
   font-size: 10.5px;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--pv-warn-ink);
 }
 .fp .cb-sum {
   text-align: right;
@@ -5399,8 +5413,8 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.88);
 }
 .fp-tag.up {
-  border-color: rgba(224, 160, 74, 0.45);
-  color: #e0a04a;
+  border-color: var(--pv-warn-line);
+  color: var(--pv-warn-ink);
 }
 .fp-tag.same {
   border-style: dashed;
@@ -6063,17 +6077,17 @@ body.fl-marquee {
 .sq-warn {
   margin: 0 var(--ds-space-5) 8px;
   padding: 7px 10px;
-  border: var(--ds-border-hairline) solid rgba(240, 164, 60, 0.38);
+  border: var(--ds-border-hairline) solid var(--pv-warn-line);
   border-radius: 6px;
-  background: rgba(240, 164, 60, 0.1);
+  background: var(--pv-warn-fill);
   font-size: 10.5px;
   line-height: 1.55;
-  color: rgba(255, 228, 196, 0.9);
+  color: var(--pv-warn-ink);
 }
 .sq-warn.bad {
-  border-color: rgba(240, 92, 82, 0.42);
-  background: rgba(240, 92, 82, 0.12);
-  color: rgba(255, 214, 210, 0.92);
+  border-color: var(--pv-danger-line);
+  background: var(--pv-danger-fill);
+  color: var(--pv-danger-ink);
 }
 .sq-warn p + p {
   margin-top: 4px;
@@ -6101,7 +6115,7 @@ body.fl-marquee {
 /* 裁切填满时画面里最终留下的那块：虚线窗 = 保留部分，窗外被居中裁掉 */
 .sq-keep {
   position: absolute;
-  border: 1px dashed rgba(240, 164, 60, 0.78);
+  border: 1px dashed var(--pv-warn-line-strong);
   border-radius: 3px;
   pointer-events: none;
 }
@@ -6147,7 +6161,7 @@ body.fl-marquee {
   background: rgba(143, 201, 162, 0.85);
 }
 .sq-check.ng i {
-  background: #f0a43c;
+  background: var(--ds-color-warn);
 }
 .sq-check b {
   flex: 0 0 auto;
@@ -6162,7 +6176,7 @@ body.fl-marquee {
   text-overflow: ellipsis;
 }
 .sq-check.ng span {
-  color: rgba(240, 164, 60, 0.85);
+  color: var(--pv-warn-ink);
 }
 .sq-foot {
   padding: 10px var(--ds-space-5) 12px;
