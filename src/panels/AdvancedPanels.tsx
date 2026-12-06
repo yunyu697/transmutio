@@ -5,6 +5,7 @@ import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from 
 import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Icon } from "../components/Icon";
 import { CollageLayout } from "../components/CollageLayout";
+import { AvifPlan } from "../components/AvifPlan";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 type CommonProps = {
@@ -852,9 +853,23 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
   useEffect(() => savePanelPrefs("avif:prefs", prefs), [prefs]);
   const sc = useScenes<AvifParams>("image-avif", prefs, setPrefs, toast);
 
+  /** 与 avif.rs 的 SUPPORTED / 已编解码器对齐：.avif 不是输入，.gif 没有解码器。 */
+  const extOf = (path: string) => {
+    const raw = path.split(/[\\/]/).pop() ?? "";
+    const dot = raw.lastIndexOf(".");
+    return dot < 0 ? "" : raw.slice(dot + 1).toLowerCase();
+  };
+  const notAnInput = files.filter((file) => extOf(file.path) === "avif");
+  const noDecoder = files.filter((file) => extOf(file.path) === "gif");
+  const blocked = notAnInput.length > 0 || noDecoder.length > 0;
+
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
     if (!picks.length) return toast("请先添加图片", "error");
+    const rejects = picks.filter((file) => ["avif", "gif"].includes(extOf(file.path)));
+    if (rejects.length) {
+      return toast(`${rejects[0].name} 转不了 AVIF：这一版只认 jpg / png / webp / bmp / tiff`, "error");
+    }
     const paths = picks.map((file) => file.path);
     setRunning(true);
     setResults(null);
@@ -871,10 +886,19 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
   };
 
   const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+    // 两步走：加入只进清单，看过「AVIF 去向」再点「开始转 AVIF」。
+    setResults(null);
+    await pick();
   };
+
+  /** 清单或参数一动，上一轮的结果就不再对应当前这批，先撤掉免得被当成「已经转好了」。 */
+  const dropOne = (path: string) => {
+    setResults(null);
+    remove(path);
+  };
+  useEffect(() => {
+    setResults(null);
+  }, [prefs]);
 
   return (
     <div className="workbench">
@@ -886,6 +910,11 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {files.length ? (
+          <div className="wb-stage budget">
+            <AvifPlan files={files} params={prefs} onRemove={dropOne} />
+          </div>
+        ) : null}
         {results ? (
           <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
             {results.map((item) => (
@@ -955,11 +984,27 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
         onApply={sc.applyScene}
         onPick={addAndGo}
         busy={busy || running}
+        busyLabel={running ? "编码中…" : "读取中…"}
         hint={
           results
             ? `${results.filter((item) => item.ok).length}/${results.length} 成功 · 只写副本`
-            : `${files.length} 张 · 只写副本`
+            : blocked
+              ? "按钮先按住不动：把上面标红的移出清单，剩下的才能转"
+              : files.length
+                ? `${files.length} 张 · 只写副本 · 看过「AVIF 去向」再点开始`
+                : "0 张 · 拖图片进来，或点「加入文件」"
         }
+        staged={{
+          count: files.length,
+          label: "开始转 AVIF",
+          title: blocked
+            ? noDecoder.length
+              ? `${noDecoder[0].name} 是 GIF：这一版没编入解码器，先转成 PNG / JPG 再来，或移出它`
+              : `${notAnInput[0].name} 已经是 AVIF：输入白名单不含 avif，先移出它`
+            : `开始转 AVIF：${files.length} 张 → .avif（只写副本）`,
+          disabled: blocked,
+          onStart: () => void start(),
+        }}
       />
     </div>
   );

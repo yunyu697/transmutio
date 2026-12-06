@@ -22,7 +22,7 @@ const QUALITY_FORMATS = ["jpg", "webp"];
 /** JPG 没有 alpha 通道，透明只能被丢弃。 */
 const ALPHA_FORMATS = ["png", "webp", "tiff", "bmp"];
 
-const extOf = (path: string) => {
+export const imageExt = (path: string) => {
   const raw = path.split(/[\\/]/).pop() ?? "";
   const dot = raw.lastIndexOf(".");
   if (dot < 0) return "";
@@ -61,7 +61,7 @@ export function FormatPlan({
   ].filter(Boolean);
 
   const rows = files.map((file) => {
-    const from = extOf(file.path);
+    const from = imageExt(file.path);
     const trend = trendOf(from, target);
     const changes = from !== target;
     const dims = imageFinalDims(params, file.width ?? 0, file.height ?? 0);

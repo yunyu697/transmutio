@@ -2228,6 +2228,9 @@ body.fl-marquee {
 .add .main {
   flex: 1;
   display: flex;
+  /* .main（主区列）也给这个按钮加了 flex-direction:column，这里必须显式收回成行，
+     否则图标被挤到按钮上沿、压成 8px 高（实测 svg 13×8、y=按钮 top+1）。 */
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -2241,9 +2244,16 @@ body.fl-marquee {
 .add .main:hover {
   filter: brightness(1.06);
 }
+.add .main > svg {
+  flex: 0 0 auto;
+}
 .add .main:disabled {
-  opacity: 0.55;
-  cursor: default;
+  cursor: not-allowed;
+  /* 按钮自身透明、底色在 .add 上，压 opacity 只是把字变淡、又被同一块蓝底透回来，
+     实测只暗到 rgb(0,99,207)，看着还像能点。要真的「按不动」就自己铺一层不透明底。 */
+  opacity: 1;
+  background: color-mix(in srgb, var(--ds-color-accent) 42%, #000);
+  color: rgba(255, 255, 255, 0.6);
 }
 .add .sw {
   position: relative;
@@ -5107,6 +5117,13 @@ body.fl-marquee {
 .fp-tag.same {
   border-style: dashed;
   color: rgba(255, 255, 255, 0.5);
+}
+.fp-tag.bad {
+  border-color: rgba(214, 96, 96, 0.5);
+  color: #e07a7a;
+}
+.fp-row.bad .fp-name b {
+  color: rgba(255, 255, 255, 0.62);
 }
 .fp-row .rm {
   width: 18px;
