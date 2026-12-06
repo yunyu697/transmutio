@@ -1,17 +1,42 @@
 // 预览卡注册表：清单加载 + 双向校验。
 // 单独成一个模块是为了能脱离浏览器单独验：probe 顶层有副作用，require 进来等于跑整轮。
 const fs = require("fs");
+const path = require("path");
 
-/** 注册表结构自检：keyLines 必须是 lines 的子集，每张卡至少一条关键档位。 */
+const getPath = (obj, p) => p.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
+
+/** 有值：存在、不是 null、不是空串、不是 NaN。空数组 / 空对象算「有」，但加了 `!` 就不算。 */
+function hasValue(v) {
+  if (v === undefined || v === null) return false;
+  if (typeof v === "number") return !Number.isNaN(v);
+  if (typeof v === "string") return v.trim().length > 0;
+  return true;
+}
+function nonEmpty(v) {
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === "object" && v) return Object.keys(v).length > 0;
+  return hasValue(v);
+}
+
+/** 注册表结构自检：keyLines ⊆ lines；每条关键档位都要写 must，且 must 里的名不能是空。 */
 function registrySelfIssues(reg) {
   const issues = [];
   for (const [id, card] of Object.entries(reg.cards ?? {})) {
     const lines = card.lines ?? [];
     const keys = card.keyLines ?? [];
+    const must = card.must ?? {};
     if (!lines.length) issues.push(`清单自身：${id} 一条 lines 都没有`);
     if (!keys.length) issues.push(`清单自身：${id} 没标关键档位（keyLines），等于这张卡可以整段被删掉而门禁不知道`);
     for (const k of keys) {
       if (!lines.includes(k)) issues.push(`清单自身：${id} 的 keyLines 里有「${k}」，但它不在 lines 里`);
+      const fields = must[k];
+      if (!fields || !fields.length) issues.push(`清单自身：${id} 的关键档位「${k}」没写 must，等于只要求这行存在、不要求量到东西`);
+      for (const f of fields ?? []) {
+        if (!f.replace(/!$/, "").trim()) issues.push(`清单自身：${id} 的关键档位「${k}」有空的 must 字段名`);
+      }
+    }
+    for (const k of Object.keys(must)) {
+      if (!keys.includes(k)) issues.push(`清单自身：${id} 的 must 里写了「${k}」，但它不在 keyLines 里`);
     }
   }
   return issues;
@@ -21,8 +46,8 @@ function registrySelfIssues(reg) {
  * 双向校验：
  *  1) DOM 里渲染过、清单没登记 —— 新卡偷偷上线；
  *  2) 清单登记了、这一轮没渲染 —— 卡坏了或没走到；
- *  3) 清单要求的关键档位不在报告里 —— 这张卡最该量的状态被删了（比缺普通采集行更严重）；
- *  4) 清单要求的普通采集行不在报告里。
+ *  3) 关键档位缺行，或行在但 must 里的字段被删空 —— 量过 ≠ 量到位；
+ *  4) 普通采集行缺失。
  */
 function registryIssues(captures, reg) {
   const declared = Object.keys(reg.cards ?? {});
@@ -36,7 +61,22 @@ function registryIssues(captures, reg) {
     const card = reg.cards[id];
     if (!seen.includes(id)) issues.push(`登记了但没渲染过：${id}（${card.name}）—— 卡没挂出来，或这一轮没走到它`);
     for (const line of card.keyLines ?? []) {
-      if (!(line in captures)) issues.push(`少了关键档位：${id}（${card.name}）必须量到「${line}」，报告里没有`);
+      const payload = captures[line];
+      if (!payload) {
+        issues.push(`少了关键档位：${id}（${card.name}）必须量到「${line}」，报告里没有`);
+        continue;
+      }
+      for (const raw of card.must?.[line] ?? []) {
+        const wantNonEmpty = raw.endsWith("!");
+        const field = wantNonEmpty ? raw.slice(0, -1) : raw;
+        const value = getPath(payload, field);
+        const ok = wantNonEmpty ? nonEmpty(value) : hasValue(value);
+        if (!ok) {
+          issues.push(
+            `关键档位量不到东西：${id}（${card.name}）的「${line}」少了 ${field}${wantNonEmpty ? "（要求非空）" : ""}——这行还在，但该量的数没了`,
+          );
+        }
+      }
     }
     for (const line of card.lines ?? []) {
       if (!(line in captures)) issues.push(`缺采集行：${id}（${card.name}）要求「${line}」，报告里没有`);
@@ -50,4 +90,14 @@ function loadRegistry(file) {
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
-module.exports = { loadRegistry, registryIssues, registrySelfIssues };
+/** 判据文件的最大 mtime：报告只证明「量过」，还得分清「按哪把尺子量的」。 */
+function judgeStamp(scriptsDir) {
+  let max = 0;
+  for (const e of fs.readdirSync(scriptsDir, { withFileTypes: true })) {
+    if (!e.isFile() || !/^preview-.*\.(cjs|mjs|json)$/.test(e.name)) continue;
+    max = Math.max(max, fs.statSync(path.join(scriptsDir, e.name)).mtimeMs);
+  }
+  return max;
+}
+
+module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp };

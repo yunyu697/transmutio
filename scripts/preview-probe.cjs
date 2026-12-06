@@ -164,9 +164,22 @@ function walkDiff(expected, actual, at, out) {
 function finish(captureLines, errs) {
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   const captures = capturesOf(captureLines);
+  const judge = new Date(judgeStamp(path.join(ROOT, "scripts"))).toISOString();
   fs.writeFileSync(
     REPORT,
-    JSON.stringify({ generatedAt: new Date().toISOString(), mode: MODE, shots: SHOTS || null, lineCount: captureLines.length, errors: errs, lines: captureLines }, null, 2) + "\n",
+    JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        judgeStamp: judge,
+        mode: MODE,
+        shots: SHOTS || null,
+        lineCount: captureLines.length,
+        errors: errs,
+        lines: captureLines,
+      },
+      null,
+      2,
+    ) + "\n",
     "utf8",
   );
   say(`report: ${REPORT}  mode=${MODE}  lines=${captureLines.length}  captures=${Object.keys(captures).length}  errors=${errs.length}`);
@@ -337,7 +350,7 @@ function sourceStamps() {
 // 基线只能发现「量到的数变了」，发现不了「新加一张卡却根本没量」。所以另立一张清单：
 // 卡片 id（根节点 data-pv）↔ 必须存在的采集行 ↔ 关键档位，双向对齐，缺一头都算失败。
 // 校验逻辑单独放 scripts/preview-registry.cjs：能脱离浏览器单测，不必跑整轮。
-const { loadRegistry, registryIssues: checkRegistry } = require("./preview-registry.cjs");
+const { loadRegistry, registryIssues: checkRegistry, judgeStamp } = require("./preview-registry.cjs");
 const REGISTRY = path.join(ROOT, "scripts", "preview-cards.json");
 function registryIssues(captures) {
   let reg;
@@ -351,6 +364,8 @@ function registryIssues(captures) {
 
 const GATE_EXIT = {
   pass: 0,
+  drift: 1,
+  missing: 2,
   staleReport: 3,
   staleDist: 4,
   mode: 5,
@@ -358,6 +373,59 @@ const GATE_EXIT = {
 };
 
 (async () => {
+  // --judge：只重判、不重测。改了判据（探针 / 校验模块 / 清单）而界面没动时，
+  // 同一份报告换把尺子再判一遍就够，不必再花 7 分钟跑两段浏览器。
+  // 判过之后把 judgeStamp 盖成当前判据时间，gate 才放行。
+  if (ARGS.has("--judge")) {
+    if (!fs.existsSync(REPORT)) {
+      console.error(`[judge] 没有报告：${REPORT}`);
+      console.error(`[judge] 先跑 npm run build && ${MODE === "skins" ? "npm run verify:preview:skins" : "npm run verify:preview"} 采集一次。`);
+      process.exit(GATE_EXIT.missing);
+    }
+    const saved = JSON.parse(fs.readFileSync(REPORT, "utf8"));
+    if (saved.mode && saved.mode !== MODE) {
+      console.error(`[judge] 报告是 mode=${saved.mode}，本次是 mode=${MODE}；两份报告不能混判。`);
+      process.exit(GATE_EXIT.mode);
+    }
+    const stamp = sourceStamps();
+    const generated = Date.parse(saved.generatedAt || 0);
+    if (!(generated >= stamp.ui)) {
+      console.error(`[judge] 报告比源码旧（${saved.generatedAt} < ${new Date(stamp.ui).toISOString()}）：重判没有意义，必须重测。`);
+      process.exit(GATE_EXIT.staleReport);
+    }
+    const distStamp = fs.statSync(path.join(DIST, "index.html")).mtimeMs;
+    if (distStamp < stamp.ui) {
+      console.error(`[judge] dist 早于源码：量的不是当前界面，重判没有意义。先 npm run build 再采集。`);
+      process.exit(GATE_EXIT.staleDist);
+    }
+    const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { modes: {} };
+    if (!baseline.modes?.[MODE]) {
+      console.error(`[judge] 基线缺失：mode=${MODE}。`);
+      process.exit(GATE_EXIT.missing);
+    }
+    const captures = capturesOf(saved.lines ?? []);
+    const errs = saved.errors ?? [];
+    const diffs = [];
+    walkDiff(baseline.modes[MODE], captures, "", diffs);
+    const regIssues = registryIssues(captures);
+    say(`[judge] 报告 ${saved.generatedAt}  mode=${MODE}  采集 ${Object.keys(captures).length} 对象  页面报错 ${errs.length}`);
+    for (const e of errs) say(`  报错 ${e}`);
+    if (regIssues.length) {
+      say(`[judge] 预览卡注册表不通过 ${regIssues.length} 处：`);
+      for (const s of regIssues.slice(0, 20)) say(`  ${s}`);
+      process.exit(GATE_EXIT.registry);
+    }
+    if (diffs.length) {
+      say(`[judge] 基线漂移 ${diffs.length} 处（mode=${MODE}）：`);
+      for (const d of diffs.slice(0, 60)) say(`  ${d}`);
+      process.exit(GATE_EXIT.drift);
+    }
+    saved.judgeStamp = new Date().toISOString();
+    fs.writeFileSync(REPORT, JSON.stringify(saved, null, 2) + "\n", "utf8");
+    say(`[judge] 通过：同一份报告按当前判据重判合格，judgeStamp 已盖为 ${saved.judgeStamp}。可以提交。`);
+    process.exit(GATE_EXIT.pass);
+  }
+
   // --gate：提交前门禁。不启浏览器，只看「上一份报告」还作不作数：报告要比源码新、dist 要比源码新、
   // 基线一致、无页面报错。它不负责「改完到哪一步」，所以四条路各自给一句下一步。
   if (ARGS.has("--gate")) {
@@ -380,9 +448,16 @@ const GATE_EXIT = {
 
     const stamp = sourceStamps();
     const generated = Date.parse(saved.generatedAt || 0);
-    if (!(generated >= stamp.all)) {
-      console.error(`[gate] 报告早于源码：报告 ${saved.generatedAt}，最新源码改动 ${new Date(stamp.all).toISOString()}`);
+    if (!(generated >= stamp.ui)) {
+      console.error(`[gate] 报告早于源码：报告 ${saved.generatedAt}，最新源码改动 ${new Date(stamp.ui).toISOString()}`);
       console.error("[gate] 旧报告不能判合格：先 npm run build && npm run verify:preview 重跑。");
+      process.exit(GATE_EXIT.staleReport);
+    }
+    // 判据（探针 / 校验模块 / 清单）比报告新时，不必重测：同一份报告按新尺子重判一次即可
+    const judged = Date.parse(saved.judgeStamp || 0);
+    if (!(judged >= stamp.all)) {
+      console.error(`[gate] 报告是按旧判据判的：判据 ${new Date(stamp.all).toISOString()}，报告判于 ${saved.judgeStamp || "（无记录）"}`);
+      console.error(`[gate] 界面没变、只是尺子变了：npm run verify:preview:judge${MODE === "skins" ? ":skins" : ""}（秒级，不启浏览器）`);
       process.exit(GATE_EXIT.staleReport);
     }
     const distStamp = fs.statSync(path.join(DIST, "index.html")).mtimeMs;

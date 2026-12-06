@@ -32,6 +32,8 @@
     "verify:preview:skins": "node scripts/preview-probe.cjs --skins",
     "verify:preview:accept:skins": "node scripts/preview-probe.cjs --skins --accept",
     "verify:preview:diff:skins": "node scripts/preview-probe.cjs --skins --compare-only",
+    "verify:preview:judge": "node scripts/preview-probe.cjs --judge",
+    "verify:preview:judge:skins": "node scripts/preview-probe.cjs --skins --judge",
     "verify:preview:diff": "node scripts/preview-probe.cjs --compare-only",
     "verify:preview:gate": "node scripts/preview-probe.cjs --gate",
     "hooks:install": "git config core.hooksPath scripts/hooks",
