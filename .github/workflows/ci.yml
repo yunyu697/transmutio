@@ -82,6 +82,12 @@ jobs:
         run: node scripts/check-preview-registry.mjs
       - name: 面板持久化 / 旧前缀不读取（headless，无可见窗口）
         run: node scripts/panel-persist-check.mjs
+      # 结构比对：跨机器只比「哪一行采到了」，不比值。几何与颜色依赖字体与浏览器版本，
+      # 换台机器必然不等；但「13 张卡在这一版构建里还渲染得出来吗」是可比的。
+      - name: 预览结构比对 · 默认段（headless，约 3 分钟；只比行名，不比分值）
+        run: node scripts/preview-probe.cjs --structure
+      - name: 预览结构比对 · 皮肤段（约 4 分钟；只比行名，不比分值）
+        run: node scripts/preview-probe.cjs --skins --structure
 
   # 依赖真实 FFmpeg 的用例（verify:core / p2-check / flavor 真实转码）
   # 依赖本机或自托管 runner 上的 FFmpeg，GitHub 默认 runner 不执行。

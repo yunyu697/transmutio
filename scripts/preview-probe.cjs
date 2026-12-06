@@ -12,12 +12,14 @@
  *   npm run verify:preview:accept               # 刚看过漂移清单：直接拿上一份报告刷基线（不启浏览器）
  *   npm run verify:preview:diff                 # 不启浏览器，拿上一份报告秒级复核
  *   npm run verify:preview:gate                 # 提交前门禁：报告比源码新 + 基线一致 + 无页面报错
+ *   node scripts/preview-probe.cjs --structure   # 跨机器只比结构：行名逐项相同即过，不写报告、不碰基线
  *   PROBE_SHOTS=<dir> npm run verify:preview    # 额外落截图（默认不落，免得往仓库塞图）
  *   PROBE_CHROME=<path>                         # 指定 Chrome，默认系统安装路径
  *
  * 基线是 scripts/preview-probe.expect.json：每条采集行归一化成「去掉路径类字段的 JSON」，按行名索引。
  * 退出码 = 页面报错数 + 基线漂移处数（0 才算过）。
  * --gate 的退出码单独定义（见 gateExit 常量）：0 过 / 1 漂移或报错 / 2 没有报告或没有基线 / 3 报告早于源码。
+ * --structure 的退出码：0 结构一致 / 8 行名集合不等 / 1 结构没变但有页面报错或注册表问题。
  */
 const http = require("node:http");
 const fs = require("node:fs");
@@ -31,6 +33,10 @@ const ARGS = new Set(process.argv.slice(2));
 // 两段各存一份报告：skin 段跑完不再把默认段那份覆盖掉，钩子才能把两段都判一遍。
 const SKINS = process.env.SKIN === "1" || ARGS.has("--skins");
 const MODE = SKINS ? "skins" : "default";
+// --structure：跨机器只比「结构」，不比「数值」。
+// 几何与颜色依赖字体与浏览器版本，换台机器必然不等；但「哪一行采到了、哪一行丢了」是可比的事实。
+// CI 用它回答一个问题：这张卡在当前构建里还渲染得出来吗。
+const STRUCTURE = ARGS.has("--structure");
 const REPORT = path.join(ROOT, "samples", `preview-probe.${MODE}.json`);
 const CHROME_CANDIDATES = [
   process.env.PROBE_CHROME,
@@ -189,8 +195,9 @@ let RUN_ENV = null;
 // 颜色角色断言：跨皮肤 rgb 不同，角色名必须一致（写在探针里而不是清单里，因为它跨模式）
 const roleIssues = [];
 function finish(captureLines, errs, env = RUN_ENV) {
-  fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   const captures = capturesOf(captureLines);
+  if (STRUCTURE) return finishStructure(captures, captureLines.length, errs, env);
+  fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   const judge = new Date(judgeStamp(path.join(ROOT, "scripts"))).toISOString();
   fs.writeFileSync(
     REPORT,
@@ -252,6 +259,47 @@ function finish(captureLines, errs, env = RUN_ENV) {
     say("状态色必须取自 token（--pv-ok-dot / --ds-color-warn / --pv-danger-ink），自己写个近似的 hex 会被这条拦下。");
   }
   process.exitCode = errs.length || drift || regIssues.length || roleIssues.length ? 1 : 0;
+}
+
+/**
+ * --structure 的收尾：只比行名集合，不比值，也不写报告、不碰基线。
+ * 能落地的判断就三条：页面没报错、注册表齐全、该采到的行一行不少也不多。
+ */
+function finishStructure(captures, lineCount, errs, env) {
+  const names = Object.keys(captures);
+  console.log(`[structure] mode=${MODE}  行 ${lineCount}  采集 ${names.length} 对象  报错 ${errs.length}`);
+  if (env) console.log(`[structure] 环境 ${env.platform} / Chrome ${env.chrome} / node ${env.node} / dpr ${env.dpr} / ${env.viewport}`);
+
+  const regIssues = registryIssues(captures);
+  const problems = [];
+  if (errs.length) for (const e of errs.slice(0, 20)) problems.push(`页面报错：${e}`);
+  if (regIssues.length) for (const s of regIssues.slice(0, 20)) problems.push(`注册表：${s}`);
+  if (roleIssues.length) for (const s of roleIssues) problems.push(`颜色角色：${s}`);
+
+  let structural = 0;
+  const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { modes: {} };
+  const expected = Object.keys(baseline.modes?.[MODE] ?? {});
+  if (!expected.length) {
+    problems.push(`基线里没有 mode=${MODE} 的行名清单：${EXPECT}`);
+  } else {
+    const had = new Set(expected);
+    const got = new Set(names);
+    const missing = expected.filter((k) => !got.has(k));
+    const extra = names.filter((k) => !had.has(k));
+    structural = missing.length + extra.length;
+    for (const k of missing) problems.push(`少了一行：${k}（基线有、这次没采到）`);
+    for (const k of extra) problems.push(`多了一行：${k}（基线里没有、这次采到了）`);
+    if (!structural) console.log(`[structure] 结构一致：${expected.length} 行，名字逐项相同（数值不参与比对）`);
+  }
+
+  if (problems.length) {
+    console.log(`[structure] 不通过 ${problems.length} 处：`);
+    for (const p of problems) console.log(`  ${p}`);
+    // 8 = 行名集合不等（结构变了）；1 = 结构没变但有页面报错 / 注册表 / 颜色角色问题
+    process.exit(structural ? 8 : 1);
+  }
+  console.log(`[structure] 通过：${expected.length} 行在、13 张卡齐全、无页面报错。换机器只证结构，不证几何。`);
+  process.exit(0);
 }
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
