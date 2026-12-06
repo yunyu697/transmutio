@@ -274,26 +274,22 @@ function finish(captureLines, errs, env = RUN_ENV) {
 /**
  * 落「这一版 dist 的结构比对过了」的戳，钩子靠它 0 ms 判断。
  * 记 dist 的 mtime 而不是自己的时间——重建 dist 就等于旧戳作废，不用人记。
+ * 两段各写一个文件（samples/preview-structure.<mode>.json）：两段并行跑时不会互相覆盖。
  * 两条路都会调它：--structure（只比结构）与一次干净的全量采集（逐字段一致，结构自然成立）。
  */
 function stampStructure(lineCount, objectCount, env) {
-  const stampPath = path.join(ROOT, "samples", "preview-structure.json");
+  const stampPath = path.join(ROOT, "samples", `preview-structure.${MODE}.json`);
   const distMs = fs.existsSync(path.join(DIST, "index.html"))
     ? Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs)
     : 0;
-  let stamp = { version: 1, dist: 0, modes: {} };
-  if (fs.existsSync(stampPath)) {
-    try { stamp = JSON.parse(fs.readFileSync(stampPath, "utf8")); } catch { /* 戳坏了就当没有 */ }
-  }
-  if (stamp.dist !== distMs) {
-    stamp = { version: 1, dist: distMs, modes: {} };
-    say("[structure] 这是一版新的 dist，旧的结构记录作废。");
-  }
-  stamp.modes ??= {};
-  stamp.modes[MODE] = { at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null };
+  const prev = (() => {
+    try { return JSON.parse(fs.readFileSync(stampPath, "utf8")); } catch { return null; }
+  })();
+  if (prev && prev.dist !== distMs) say("[structure] 这是一版新的 dist，旧的结构记录作废。");
+  const rec = { version: 1, mode: MODE, dist: distMs, at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null };
   fs.mkdirSync(path.dirname(stampPath), { recursive: true });
-  fs.writeFileSync(stampPath, JSON.stringify(stamp, null, 2) + "\n", "utf8");
-  say(`[structure] 已记录：${stampPath}  ${Object.keys(stamp.modes).join(" + ")}`);
+  fs.writeFileSync(stampPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
+  say(`[structure] 已记录：${stampPath}`);
 }
 
 function finishStructure(captures, lineCount, errs, env) {
