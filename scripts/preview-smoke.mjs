@@ -109,6 +109,9 @@ if (gate) {
   ]) {
     gate = step(script, expect, () => node(script)) && gate;
   }
+  // 封印必须能在别人 clone 出来的空目录里复现：这条会在 Windows 的 CRLF 检出上真的红过
+  // （内容哈希没归一换行，54 个输入全「变了」），所以它本身就是「跨机成立」的回归。
+  gate = step("preview-seal --portable（封印里的哈希要在这个空目录里复现）", 0, () => node("preview-seal.mjs", ["--portable"])) && gate;
 }
 
 if (gate) {

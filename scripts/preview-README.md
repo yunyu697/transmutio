@@ -33,7 +33,7 @@ seal: 0 12 13 14
 
 ## 一补、新机器从零跑一遍（已固化成脚本）
 
-这件事现在是 `node scripts/preview-smoke.mjs` 干的，不用再照着表手敲。它在系统临时目录里 clone 一份、装依赖、build、逐道跑门禁，跑完把目录删掉（不可逆，不进回收站）。
+这件事现在是 `node scripts/preview-smoke.mjs` 干的，不用再照着表手敲。它在系统临时目录里 clone 一份、装依赖、build、逐道跑门禁，跑完把目录删掉（不可逆，不进回收站）。里面有一条 `preview-seal --portable`：封印记的哈希必须在**别人 clone 出来的目录**里算得出来，这条就是「换台机器还成立」的日常回归（它在 Windows 的 CRLF 检出上真的红过一次，见下）。
 
 ```
 node scripts/preview-smoke.mjs                 # 全流程，约 70 s（Windows / node 22 / Chrome 158 实测 71.7 s）
@@ -201,7 +201,7 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 | frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 封印 `--portable` + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错、封印没过期 | 几何数值 |
 | 本机 pre-push | selftest → registry → inputs → baseline → docs → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
-| 预览冒烟（手动 `smoke.yml`） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
+| 预览冒烟（手动 `smoke.yml`） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 + 封印 `--portable` → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
 
