@@ -43,6 +43,8 @@
   --pv-danger-fill: color-mix(in srgb, var(--ds-color-danger) 12%, transparent);
   --pv-danger-fill-strong: color-mix(in srgb, var(--ds-color-danger) 16%, transparent);
   --pv-danger-ink: color-mix(in srgb, var(--ds-color-danger) 22%, rgba(255, 255, 255, 0.92));
+  /* 「通过」的绿同样是状态色，也要跟皮肤走；它是语义（校验通过），不是强调色，别拿 accent 代替。 */
+  --pv-ok-dot: color-mix(in srgb, var(--ds-color-success) 82%, transparent);
   --ds-color-hover: var(--ff-surf3);
   --ds-color-selected: var(--ff-accent-soft);
   --ds-color-overlay: color-mix(in srgb, var(--ff-bg) 72%, transparent);
@@ -5421,8 +5423,8 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.5);
 }
 .fp-tag.bad {
-  border-color: rgba(214, 96, 96, 0.5);
-  color: #e07a7a;
+  border-color: var(--pv-danger-line);
+  color: var(--pv-danger-ink);
 }
 .fp-row.bad .fp-name b {
   color: rgba(255, 255, 255, 0.62);
@@ -5825,7 +5827,7 @@ body.fl-marquee {
   color: rgba(255, 255, 255, 0.42);
 }
 .cl-row.lost .cl-w {
-  color: #f0b37e;
+  color: var(--pv-warn-ink);
 }
 .cl-n {
   color: rgba(255, 255, 255, 0.36);
@@ -6158,7 +6160,7 @@ body.fl-marquee {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(143, 201, 162, 0.85);
+  background: var(--pv-ok-dot);
 }
 .sq-check.ng i {
   background: var(--ds-color-warn);
