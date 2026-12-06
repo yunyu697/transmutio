@@ -5674,5 +5674,23 @@
       }
     }
   },
-  "updatedAt": "2026-12-06T10:33:23.503Z"
+  "updatedAt": "2026-12-06T10:43:59.404Z",
+  "env": {
+    "default": {
+      "platform": "win32-x64",
+      "chrome": "158.0.8127.108",
+      "chromeMajor": "158",
+      "node": "22.23.2",
+      "dpr": 2,
+      "viewport": "1440x900"
+    },
+    "skins": {
+      "platform": "win32-x64",
+      "chrome": "158.0.8127.108",
+      "chromeMajor": "158",
+      "node": "22.23.2",
+      "dpr": 2,
+      "viewport": "1440x900"
+    }
+  }
 }

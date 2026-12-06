@@ -32,16 +32,39 @@ const ARGS = new Set(process.argv.slice(2));
 const SKINS = process.env.SKIN === "1" || ARGS.has("--skins");
 const MODE = SKINS ? "skins" : "default";
 const REPORT = path.join(ROOT, "samples", `preview-probe.${MODE}.json`);
-const CHROME = process.env.PROBE_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const CHROME_CANDIDATES = [
+  process.env.PROBE_CHROME,
+  process.env.CHROME_PATH,
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/usr/bin/microsoft-edge",
+].filter(Boolean);
+// 找到哪个用哪个：默认取第一个存在的，PROBE_CHROME 指定时只认它（指错了要立刻报，不能悄悄换别的）
+const CHROME = process.env.PROBE_CHROME ? process.env.PROBE_CHROME : CHROME_CANDIDATES.find((p) => fs.existsSync(p)) || "";
 
 if (!fs.existsSync(path.join(DIST, "index.html"))) {
   console.error(`dist 不存在：${DIST}\n先跑 npm run build（它包含 tsc 与色源自检）。`);
   process.exit(1);
 }
-if (!fs.existsSync(CHROME)) {
-  console.error(`找不到 Chrome：${CHROME}\n用 PROBE_CHROME=<path> 指一个 Chromium 内核的浏览器。`);
+// 显式指了就必须在：指错时不能悄悄换成别的浏览器，否则数就不是你以为的那台机器产的
+if (process.env.PROBE_CHROME && !fs.existsSync(process.env.PROBE_CHROME)) {
+  console.error(`PROBE_CHROME 指的文件不存在：${process.env.PROBE_CHROME}`);
   process.exit(1);
 }
+const chromeProblem = () =>
+  [
+    `找不到 Chromium 内核的浏览器（试过：${CHROME_CANDIDATES.join("、")}）`,
+    "指一个：PROBE_CHROME=/path/to/chrome npm run verify:preview",
+    "或装上：npx playwright install chromium（playwright-core 不自带浏览器）",
+  ].join("\n");
 
 // 每行 console.log 都进报告，stdout 照旧打印（既给人看，也给跨轮 diff 用）
 const lines = [];
@@ -161,9 +184,11 @@ function walkDiff(expected, actual, at, out) {
 }
 
 /** 收尾：写报告、（可选）更新基线、与基线比对、定退出码。 */
+// 本轮实际用的浏览器/平台：写进报告，门禁据此判断「这份数能不能跟那份基线比」
+let RUN_ENV = null;
 // 颜色角色断言：跨皮肤 rgb 不同，角色名必须一致（写在探针里而不是清单里，因为它跨模式）
 const roleIssues = [];
-function finish(captureLines, errs) {
+function finish(captureLines, errs, env = RUN_ENV) {
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   const captures = capturesOf(captureLines);
   const judge = new Date(judgeStamp(path.join(ROOT, "scripts"))).toISOString();
@@ -174,6 +199,7 @@ function finish(captureLines, errs) {
         generatedAt: new Date().toISOString(),
         judgeStamp: judge,
         mode: MODE,
+        env: env ?? null,
         shots: SHOTS || null,
         lineCount: captureLines.length,
         errors: errs,
@@ -194,6 +220,7 @@ function finish(captureLines, errs) {
   if (ARGS.has("--update") || ARGS.has("--accept")) {
     baseline.modes[MODE] = captures;
     baseline.updatedAt = new Date().toISOString();
+    if (env) { baseline.env ??= {}; baseline.env[MODE] = env; }
     fs.writeFileSync(EXPECT, JSON.stringify(baseline, null, 2) + "\n", "utf8");
     say(`基线已更新：${EXPECT}  mode=${MODE}  captures=${Object.keys(captures).length}`);
   } else if (!baseline.modes[MODE]) {
@@ -377,7 +404,21 @@ const GATE_EXIT = {
   staleDist: 4,
   mode: 5,
   registry: 6,
+  env: 7,
 };
+
+/** 报告与基线的运行环境能不能比：平台不同、Chrome 大版本不同，几何与颜色都不保证一致。 */
+function envMismatch(report, baseline) {
+  const a = report.env;
+  const b = baseline.env?.[MODE];
+  if (!a || !b) return null; // 老报告/老基线没有环境记录：不拦，只提示
+  const out = [];
+  if (a.platform !== b.platform) out.push(`平台 ${b.platform} → ${a.platform}`);
+  if (a.chromeMajor !== b.chromeMajor) out.push(`Chrome ${b.chromeMajor} → ${a.chromeMajor}`);
+  if (a.dpr !== b.dpr) out.push(`dpr ${b.dpr} → ${a.dpr}`);
+  if (a.viewport !== b.viewport) out.push(`视口 ${b.viewport} → ${a.viewport}`);
+  return out.length ? out : null;
+}
 
 (async () => {
   // --judge：只重判、不重测。改了判据（探针 / 校验模块 / 清单）而界面没动时，
@@ -410,6 +451,13 @@ const GATE_EXIT = {
       console.error(`[judge] 基线缺失：mode=${MODE}。`);
       process.exit(GATE_EXIT.missing);
     }
+    const envJudge = process.env.PROBE_ALLOW_ENV_MISMATCH ? null : envMismatch(saved, baseline);
+    if (envJudge) {
+      console.error(`[judge] 报告与基线不是同一个环境产的：${envJudge.join("；")}，不重判、也不放行。`);
+      console.error("[judge] 在本机重建基线：npm run verify:preview:update（或 :accept:skins）；确实要比：PROBE_ALLOW_ENV_MISMATCH=1");
+      process.exit(GATE_EXIT.env);
+    }
+
     const captures = capturesOf(saved.lines ?? []);
     const errs = saved.errors ?? [];
     const diffs = [];
@@ -453,6 +501,14 @@ const GATE_EXIT = {
       process.exit(GATE_EXIT.missing);
     }
 
+    const envDiff = process.env.PROBE_ALLOW_ENV_MISMATCH ? null : envMismatch(saved, baseline);
+    if (envDiff) {
+      console.error(`[gate] 这份报告与基线不是同一个环境产的：${envDiff.join("；")}`);
+      console.error("[gate] 几何/颜色只在同环境内可比。要么在基线那台机上重跑，要么在本机重建基线：");
+      console.error("[gate]   npm run verify:preview:update" + (MODE === "skins" ? "  （或 :accept:skins）" : ""));
+      console.error("[gate] 确实要比（例如临时换浏览器排查）：PROBE_ALLOW_ENV_MISMATCH=1 npm run verify:preview:gate");
+      process.exit(GATE_EXIT.env);
+    }
     const stamp = sourceStamps();
     const generated = Date.parse(saved.generatedAt || 0);
     if (!(generated >= stamp.ui)) {
@@ -515,17 +571,35 @@ const GATE_EXIT = {
       console.error(`报告是 mode=${saved.mode}，本次是 mode=${MODE}；两份报告不能混判（default 用 npm run verify:preview，skins 用 :skins）。`);
       process.exit(1);
     }
-    finish(saved.lines ?? [], saved.errors ?? []);
+    finish(saved.lines ?? [], saved.errors ?? [], saved.env ?? null);
     return;
   }
 
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  if (!CHROME) {
+    console.error(chromeProblem());
+    process.exit(1);
+  }
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({
     executablePath: CHROME,
     headless: true,
+    // 让颜色与滚动条不随机器变：sRGB 避免色彩配置把 rgb 算偏，隐藏滚动条避免平台差异撑宽 15px
+    args: ["--force-color-profile=srgb", "--hide-scrollbars"],
   });
+  const browserVersion = browser.version();
+  const ENV = {
+    platform: `${process.platform}-${process.arch}`,
+    chrome: browserVersion,
+    chromeMajor: String(browserVersion).split(".")[0],
+    node: process.versions.node,
+    dpr: 2,
+    viewport: "1440x900",
+  };
+  RUN_ENV = ENV;
+  say(`环境 ${JSON.stringify(ENV)}  可执行 ${CHROME}`);
+
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.message)));
