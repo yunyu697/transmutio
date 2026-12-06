@@ -5385,3 +5385,147 @@ body.fl-marquee {
   flex: 1 1 auto;
   border-right: 0;
 }
+
+/* ---------- 拼图版式（图片拼图）：按真实画布比例画格子，回答「每张落在哪、会不会被裁」 ---------- */
+.cl {
+  height: auto;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+.cl-paper {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  margin: 12px auto 0;
+  padding: 0;
+  border-radius: 2px;
+  outline: 1px solid rgba(255, 255, 255, 0.16);
+  outline-offset: 0;
+  flex: 0 0 auto;
+}
+.cl-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.cl-cell + .cl-cell {
+  /* 间距靠外层 gap；这里只补一条极淡的分隔，便于在浅底色上数格子 */
+  box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.06);
+}
+.cl-img {
+  background: rgba(0, 0, 0, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+.cl-cell.crop .cl-img {
+  background: rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.42);
+}
+/* 裁剪填满：虚线贴着格子四边，表示「切就在这里」——不往里缩，缩进去会被读成「留下的框」 */
+.cl-cell.crop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px dashed rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.cl-cell.blank {
+  outline: 1px dashed rgba(0, 0, 0, 0.22);
+  outline-offset: -3px;
+}
+.cl-blank {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: rgba(0, 0, 0, 0.38);
+}
+.cl-idx {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.5);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 9px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cl-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 1px 5px;
+  background: rgba(0, 0, 0, 0.5);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 9px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cl-cell .rm {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-role-control);
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cl-cell .rm:hover {
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+}
+.cl-rows {
+  margin: 10px var(--ds-space-5) 0;
+}
+.cl-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 34%) 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.05);
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.cl-row:first-child {
+  border-top: 0;
+}
+.cl-row.blank {
+  color: rgba(255, 255, 255, 0.42);
+}
+.cl-row.lost .cl-w {
+  color: #f0b37e;
+}
+.cl-n {
+  color: rgba(255, 255, 255, 0.36);
+  font-variant-numeric: tabular-nums;
+}
+.cl-f {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cl-r {
+  color: rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+.cl-w {
+  color: rgba(255, 255, 255, 0.55);
+}
+.cl-hint {
+  margin: 6px var(--ds-space-5) 0;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.45);
+}

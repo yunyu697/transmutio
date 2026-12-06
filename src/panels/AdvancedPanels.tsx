@@ -4,6 +4,7 @@ import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFie
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Icon } from "../components/Icon";
+import { CollageLayout } from "../components/CollageLayout";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 type CommonProps = {
@@ -102,7 +103,7 @@ function SceneBlock({
   );
 }
 
-/** 稿的底栏三段：输出位置 / 加入文件＋配置 / 提示行。加入文件即入队，没有单独的「开始」。 */
+/** 稿的底栏三段：输出位置 / 加入文件＋配置 / 提示行。默认「加入文件即入队」；给了 staged 才是两步走。 */
 function PanelFoot({
   outputDir,
   onChangeOutputDir,
@@ -115,6 +116,8 @@ function PanelFoot({
   onPick,
   busy,
   hint,
+  staged,
+  busyLabel = "读取中…",
 }: {
   outputDir: string;
   onChangeOutputDir: (dir: string) => void;
@@ -127,14 +130,23 @@ function PanelFoot({
   onPick: () => void;
   busy: boolean;
   hint: React.ReactNode;
+  busyLabel?: string;
+  /** 两步走：清单里已有文件时按钮变「开始 X」，点了才入队。 */
+  staged?: { count: number; label: string; title: string; disabled?: boolean; onStart: () => void };
 }) {
+  const started = staged && staged.count > 0;
   return (
     <div className="bottombar">
       <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
       <div className="add">
-        <button className="main" onClick={onPick} disabled={busy}>
-          <Icon name="plus" size={13} />
-          {busy ? "读取中…" : "加入文件"}
+        <button
+          className="main"
+          onClick={started ? staged.onStart : onPick}
+          disabled={busy || Boolean(started && staged.disabled)}
+          title={started ? staged.title : "按当前参数挑文件"}
+        >
+          <Icon name={started ? "play" : "plus"} size={13} />
+          {busy ? busyLabel : started ? staged.label : "加入文件"}
         </button>
         <label className="sw" title="这批文件用哪个配置">
           <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
@@ -479,6 +491,11 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
     }),
     [params.cols, params.cellWidth, params.gap, params.cellHeight, rows],
   );
+  const capacity = params.cols * rows;
+  const over = files.length - capacity;
+  const colorOk = /^#?[0-9a-fA-F]{6}$/.test(params.background.trim());
+  const cellOk = params.cellWidth > 0 && params.cellHeight > 0;
+  const blocked = over > 0 || !colorOk || !cellOk;
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
@@ -487,6 +504,8 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
     if (picks.length > params.cols * rows) {
       return toast(`当前网格 ${params.cols}x${rows} 最多放 ${params.cols * rows} 张，已超出`, "error");
     }
+    if (!colorOk) return toast(`底色「${params.background}」不是合法的 #RRGGBB`, "error");
+    if (!cellOk) return toast("拼图单元格的宽高必须大于 0", "error");
     setStarting(true);
     try {
       const paths = picks.map((file) => file.path);
@@ -512,9 +531,9 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
   };
 
   const addAndGo = async () => {
+    // 两步走：加入只进清单，确认版式后点「开始拼图」才入队。
     const added = await pick();
     if (!added.length) return;
-    await start(added);
   };
 
   return (
@@ -523,10 +542,18 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         <div className="wb-head">
           <div>
             <h1>图片拼图</h1>
-            <p>按行列铺成一张图 · 行数留 0 自动排 · 画布 {canvas.w}x{canvas.h} px</p>
+            <p>
+              按行列铺成一张图 · 行数留 0 自动排 ·{" "}
+              {files.length ? `画布 ${canvas.w}x${canvas.h} px` : "加入图片后按张数排版"}
+            </p>
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {files.length ? (
+          <div className="wb-stage budget">
+            <CollageLayout files={files} params={params} onRemove={remove} />
+          </div>
+        ) : null}
       </div>
       <aside className="inspector">
         <div className="inspector-body">
@@ -610,7 +637,25 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         onApply={sc.applyScene}
         onPick={addAndGo}
         busy={busy || starting}
-        hint={`${files.length} 张 · 画布 ${canvas.w}x${canvas.h} · ${params.cols}x${rows} 格`}
+        busyLabel={starting ? "正在入队…" : "读取中…"}
+        hint={
+          files.length
+            ? `${files.length} 张 · 画布 ${canvas.w}x${canvas.h} · ${params.cols}x${rows} 格 · 确认版式后点「开始拼图」`
+            : "0 张 · 拖图片进来，或点「加入文件」按当前版式排版"
+        }
+        staged={{
+          count: files.length,
+          label: "开始拼图",
+          title: over > 0
+            ? `网格 ${params.cols}x${rows} 最多放 ${capacity} 张，现在 ${files.length} 张：先把行数改大或移出 ${over} 张`
+            : !colorOk
+              ? `底色「${params.background}」不是合法的 #RRGGBB：改好才会变成「开始拼图」`
+              : !cellOk
+                ? "单元格宽高必须大于 0：改好才会变成「开始拼图」"
+                : `开始拼图：按当前版式把 ${files.length} 张拼成一张`,
+          disabled: blocked,
+          onStart: () => void start(),
+        }}
       />
     </div>
   );
