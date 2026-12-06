@@ -11,11 +11,13 @@
  *   npm run verify:preview:update               # 有意改动后重跑一遍并刷当前模式的基线
  *   npm run verify:preview:accept               # 刚看过漂移清单：直接拿上一份报告刷基线（不启浏览器）
  *   npm run verify:preview:diff                 # 不启浏览器，拿上一份报告秒级复核
+ *   npm run verify:preview:gate                 # 提交前门禁：报告比源码新 + 基线一致 + 无页面报错
  *   PROBE_SHOTS=<dir> npm run verify:preview    # 额外落截图（默认不落，免得往仓库塞图）
  *   PROBE_CHROME=<path>                         # 指定 Chrome，默认系统安装路径
  *
  * 基线是 scripts/preview-probe.expect.json：每条采集行归一化成「去掉路径类字段的 JSON」，按行名索引。
  * 退出码 = 页面报错数 + 基线漂移处数（0 才算过）。
+ * --gate 的退出码单独定义（见 gateExit 常量）：0 过 / 1 漂移或报错 / 2 没有报告或没有基线 / 3 报告早于源码。
  */
 const http = require("node:http");
 const fs = require("node:fs");
@@ -273,7 +275,97 @@ function serve() {
   });
 }
 
+/**
+ * 门禁用的时间戳：报告必须晚于「会影响采集结果的东西」，否则拿旧报告判合格就是假绿。
+ * - ui：会进 dist 的源码（src/**、index.html、package.json、构建配置）——比它旧说明 dist 过期，量的是旧界面。
+ * - all：再加上探针脚本自身（改了采集逻辑就必须重跑，不能沿用旧报告）。
+ */
+function sourceStamps() {
+  const ui = ["index.html", "package.json", "vite.config.ts", "vite.config.js", "tsconfig.json", "tsconfig.node.json"];
+  let uiMax = 0;
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else uiMax = Math.max(uiMax, fs.statSync(p).mtimeMs);
+    }
+  };
+  walk(path.join(ROOT, "src"));
+  for (const f of ui) {
+    const p = path.join(ROOT, f);
+    if (fs.existsSync(p)) uiMax = Math.max(uiMax, fs.statSync(p).mtimeMs);
+  }
+  const allMax = Math.max(uiMax, fs.statSync(path.join(ROOT, "scripts", "preview-probe.cjs")).mtimeMs);
+  return { ui: uiMax, all: allMax };
+}
+
+const GATE_EXIT = {
+  pass: 0,
+  drift: 1,
+  missing: 2,
+  staleReport: 3,
+  staleDist: 4,
+  mode: 5,
+};
+
 (async () => {
+  // --gate：提交前门禁。不启浏览器，只看「上一份报告」还作不作数：报告要比源码新、dist 要比源码新、
+  // 基线一致、无页面报错。它不负责「改完到哪一步」，所以四条路各自给一句下一步。
+  if (ARGS.has("--gate")) {
+    if (!fs.existsSync(REPORT)) {
+      console.error(`[gate] 没有报告：${REPORT}`);
+      console.error("[gate] 先跑 npm run build && npm run verify:preview（皮肤段加 SKIN=1）。");
+      process.exit(GATE_EXIT.missing);
+    }
+    const saved = JSON.parse(fs.readFileSync(REPORT, "utf8"));
+    if (saved.mode && saved.mode !== MODE) {
+      console.error(`[gate] 报告是 mode=${saved.mode}，本次是 mode=${MODE}；SKIN=1 要与生成报告时一致。`);
+      process.exit(GATE_EXIT.mode);
+    }
+    const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { modes: {} };
+    if (!baseline.modes?.[MODE]) {
+      console.error(`[gate] 基线缺失：mode=${MODE} 还没有基线。`);
+      console.error("[gate] 先跑 npm run verify:preview -- --update 生成基线。");
+      process.exit(GATE_EXIT.missing);
+    }
+
+    const stamp = sourceStamps();
+    const generated = Date.parse(saved.generatedAt || 0);
+    if (!(generated >= stamp.all)) {
+      console.error(`[gate] 报告早于源码：报告 ${saved.generatedAt}，最新源码改动 ${new Date(stamp.all).toISOString()}`);
+      console.error("[gate] 旧报告不能判合格：先 npm run build && npm run verify:preview 重跑。");
+      process.exit(GATE_EXIT.staleReport);
+    }
+    const distStamp = fs.statSync(path.join(DIST, "index.html")).mtimeMs;
+    if (distStamp < stamp.ui) {
+      console.error(`[gate] dist 早于源码：dist ${new Date(distStamp).toISOString()}，源码 ${new Date(stamp.ui).toISOString()}`);
+      console.error("[gate] 量的是旧界面：先 npm run build 再跑 verify:preview。");
+      process.exit(GATE_EXIT.staleDist);
+    }
+
+    const captures = capturesOf(saved.lines ?? []);
+    const errs = saved.errors ?? [];
+    const diffs = [];
+    walkDiff(baseline.modes[MODE], captures, "", diffs);
+    say(`[gate] 报告 ${saved.generatedAt}  mode=${MODE}  采集 ${Object.keys(captures).length} 对象  页面报错 ${errs.length}`);
+    for (const e of errs) say(`  报错 ${e}`);
+    if (!diffs.length && !errs.length) {
+      say("[gate] 通过：报告比源码新、基线一致、无页面报错。可以提交。");
+      process.exit(GATE_EXIT.pass);
+    }
+    if (diffs.length) {
+      say(`[gate] 基线漂移 ${diffs.length} 处（mode=${MODE}）：`);
+      for (const d of diffs.slice(0, 60)) say(`  ${d}`);
+      if (diffs.length > 60) say(`  …还有 ${diffs.length - 60} 处`);
+      say("[gate] 逐条确认都是自己改的，再选一条：");
+      say("  ① 只动了已确认的文案 / 几何 / 颜色   → npm run verify:preview:accept（拿这份报告刷基线，不重跑）");
+      say("  ② 改了采集或增删字段，或想重跑确认   → npm run verify:preview:update（重跑后刷）");
+      say("  ③ 不想接受这些变化                   → 改代码，回到 npm run verify:preview");
+    }
+    process.exit(GATE_EXIT.drift);
+  }
+
   // --compare-only：不启浏览器，直接拿上一份 samples/preview-probe.json 跟基线比
   // --accept：同样不启浏览器，把上一份报告直接升为新基线（前提是刚看过它的漂移清单）
   if (ARGS.has("--compare-only") || ARGS.has("--accept")) {
