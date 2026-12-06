@@ -1,8 +1,13 @@
 name: 预览冒烟（干净克隆）
 
-# 只手动触发。它和 push CI 做的事有重叠，但问的不是同一个问题：
+# 它和 push CI 做的事有重叠，但问的不是同一个问题：
 # push CI 拿的是 actions/checkout 给的树（带 runner 自己的东西），
 # 这里要的是「一个人在新机器上 git clone 完，照 README 走一遍会不会红」。
+#
+# 除了手动触发，也挂在「门禁脚本自己变了」的 push 上：钩子、探针、封印这些
+# 只在门禁改动时才会坏，而它们的坏法恰好是「本机绿、别人红」（644 的钩子、
+# CRLF 检出的哈希都是这么漏的）。paths 只放门禁自己，界面改动交给 ci.yml——
+# 否则每推一次界面都要花四分钟问一遍同一个问题。
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +19,15 @@ on:
         description: 克隆源（留空 = 用它自己 checkout 出来的那份）
         type: string
         default: ""
-
+  push:
+    branches: [main]
+    paths:
+      - "scripts/preview-*.mjs"
+      - "scripts/preview-*.cjs"
+      - "scripts/preview-*.json"
+      - "scripts/hooks/**"
+      - "preview-seal.json"
+      - ".github/workflows/smoke.yml"
 permissions:
   contents: read
 

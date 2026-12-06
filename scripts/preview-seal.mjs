@@ -17,7 +17,7 @@
  *   node scripts/preview-seal.mjs              # 全量校验：哈希 + 报告都在且没被改
  *   node scripts/preview-seal.mjs --portable   # 只校验跨机可复现的那部分（CI 用）
  *
- * 退出码：0 一致 / 12 没有封印 / 13 封印过期 / 14 封印形态不对
+ * 退出码：0 一致 / 12 没有封印 / 13 封印过期 / 14 封印形态不对 / 15 封印不是为这条历史线盖的
  */
 
 import crypto from "node:crypto";
@@ -35,7 +35,7 @@ const ROOT = path.resolve(HERE, "..");
 // 于是「写封印 → 判据变旧 → 要重判 → 报告变 → 要重写封印」变成死循环。
 const SEAL = process.env.PREVIEW_SEAL ? path.resolve(process.env.PREVIEW_SEAL) : path.join(ROOT, "preview-seal.json");
 const MODES = ["default", "skins"];
-const EXIT = { pass: 0, missing: 12, stale: 13, shape: 14 };
+const EXIT = { pass: 0, missing: 12, stale: 13, shape: 14, lineage: 15 };
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
@@ -52,7 +52,10 @@ const { sha256Text, yardstickHash } = require("./preview-registry.cjs");
 const sha = (buf) => sha256Text(buf);
 const shaFile = (p) => sha256Text(fs.readFileSync(p));
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join("/");
-const reportPath = (mode) => path.join(ROOT, "samples", `preview-probe.${mode}.json`);
+// samples/ 可被 PREVIEW_SAMPLES 覆盖：门禁自检要在**没有报告**的干净克隆里也能跑，
+// 否则「自检」这一步本身就只在本机能过（smoke 实测：干净克隆 selftest=1）。
+const SAMPLES = process.env.PREVIEW_SAMPLES ? path.resolve(process.env.PREVIEW_SAMPLES) : path.join(ROOT, "samples");
+const reportPath = (mode) => path.join(SAMPLES, `preview-probe.${mode}.json`);
 
 // —— 三个可跨机复现的哈希 ——
 function yardstick() {
@@ -174,6 +177,20 @@ if (problems.length) {
   process.exit(EXIT.shape);
 }
 
+// —— 来历：封印必须是为「当前这条历史线」盖的 ——
+// 只防一种事：把别的分支/旧线上的封印 merge / revert 回来当新的用。哈希那关拦不住它
+// （有人把源码一起回退时哈希全对）。
+// 浅克隆里那个提交对象不在本地，判不了就跳过——CI 的 checkout 默认 depth 1，
+// 硬判会在 CI 上假红，那正是上一轮刚修过的那种错。
+function lineageProblem(head) {
+  const known = spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${head}^{commit}`]).status === 0;
+  if (!known) return null;
+  const anc = spawnSync("git", ["-C", ROOT, "merge-base", "--is-ancestor", head, "HEAD"]).status;
+  if (anc === 0) return null;
+  if (anc === 1) return `封印记的 head ${head} 不是当前 HEAD 的祖先（这份封印来自另一条历史线，不是为这一版盖的）`;
+  return null; // git 自己出错（不是仓库 / 没装 git）：不假装判过
+}
+
 const stale = [];
 const inp = inputs();
 if (seal.yardstick !== yardstick()) stale.push(`尺子变了：封印 ${seal.yardstick} / 现在 ${yardstick()}`);
@@ -200,6 +217,13 @@ if (!has("--portable")) {
     else if (now.judgeStamp !== sealed.judgeStamp) stale.push(`${mode} 段报告的 judgeStamp 变了`);
     else if (now.envForced) stale.push(`${mode} 段报告标了 envForced，封印不该认它`);
   }
+}
+
+const lineage = lineageProblem(seal.head);
+if (lineage) {
+  console.error(`[seal] 封印来历不对（${rel(SEAL)}）：\n  ${lineage}`);
+  console.error("  在这条线上重跑两段 --judge → --write。");
+  process.exit(EXIT.lineage);
 }
 
 if (stale.length) {

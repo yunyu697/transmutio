@@ -12,7 +12,7 @@ structure-check: 0 8
 inputs: 0 9
 baseline: 0 11
 smoke: 0 1
-seal: 0 12 13 14
+seal: 0 12 13 14 15
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -143,7 +143,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 `check-preview-structure`：0 通过；8 没戳 / 戳过期 / 缺一段。
 `check-preview-inputs`：0 通过；9 根目录有「像构建输入却没人收」的文件。
 `check-preview-baseline`：0 通过；11 基线形态不对（没有 history / 留痕被清空 / updatedAt 对不上）。
-`preview-seal`：0 通过；12 没有封印；13 封印过期；14 封印形态不对（凭据本身不可信）。
+`preview-seal`：0 通过；12 没有封印；13 封印过期；14 封印形态不对（凭据本身不可信）；15 封印不是为这条历史线盖的（`head` 不在当前提交的祖先里；浅克隆里判不了就跳过，不假装判过）。
 
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
@@ -168,6 +168,8 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 为什么用**内容哈希**而不是 mtime：mtime 过不了 `git clone`（检出时间全变），而内容哈希在别人的机器上算出来一模一样。这是它能进 CI 的唯一前提。
 
 `--write` 有前置条件，不是「随便盖」：两段报告都得在、都得有 `judgeStamp`、页面报错为 0、且没有 `envForced`（强制放过环境差异的报告不许盖章，和 `--gate` / `--judge` 同一条规矩）。
+
+封印还有一道「来历」校验（退出码 `15`）：`head` 必须**是当前 HEAD 的祖先**。哈希那关拦不住「把别的分支的封印 merge / revert 回来当新的用」（有人把源码一起回退时哈希全对），这道能。浅克隆里那个提交对象不在本地（CI 的 `checkout` 默认 `depth 1`），判不了就**跳过而不是判红**——上一轮刚被这种假红咬过。
 
 封印里还有 `head`（封的时候的提交号）：它随下一次提交一起入库，所以总指向前一个提交——它回答的是「盖章那一刻这版是怎么验的」，不是「现在这版验过了」。分工是这样的：**本机 pre-push 跑全量封印**（连报告一起核，`--no-verify` 想推就先过这道，否则得手动跳过）；**CI 两个 job 跑 `--portable`**（只核源码 / 判据 / 基线哈希）——所以就算有人跳过钩子，PR 上也会因为「源码变了但封印没重写」而红。封印不放进 `scripts/`：那个目录下所有 `preview-*.(cjs|mjs|json)` 都算判据，封印进去就会变成「写封印 → 判据变旧 → 要重判 → 报告变 → 又要重写封印」的死循环。
 
@@ -201,7 +203,7 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 | frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 封印 `--portable` + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错、封印没过期 | 几何数值 |
 | 本机 pre-push | selftest → registry → inputs → baseline → docs → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
-| 预览冒烟（手动 `smoke.yml`） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 + 封印 `--portable` → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
+| 预览冒烟（`smoke.yml`：手动 + 门禁脚本改动的 push） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 + 封印 `--portable` → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
 

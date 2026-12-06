@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -262,8 +262,16 @@ expect("docs: 源码多了没登记的开关 → 1", run("check-preview-docs.mjs
 // ---------- 封印：写一份能过、再逐项破坏 ----------
 // 用真仓库的现状盖一份临时封印（PREVIEW_SEAL 指到 TMP），所以不依赖仓库里那份是否新鲜；
 // 随后只改这一个文件，看它认不认得出。
+//
+// 报告要自己造（PREVIEW_SAMPLES 指到 TMP）：干净克隆里 samples/ 不存在（gitignore），
+// 而 --write 的前置是「两段报告都在」。第一版没造，结果这条自检只在有报告的机器上过，
+// smoke 一跑就 selftest=1——自检自己变成了「只在本机能跑」。
 const sealTmp = path.join(TMP, "seal", "preview-seal.json");
-const sealEnv = { PREVIEW_SEAL: sealTmp };
+const sealSamples = path.join(TMP, "seal", "samples");
+for (const mode of ["default", "skins"]) {
+  write(path.join(sealSamples, `preview-probe.${mode}.json`), JSON.stringify({ generatedAt: "2026-01-01T00:00:00.000Z", judgeStamp: 1, mode, lineCount: 1, errors: [] }));
+}
+const sealEnv = { PREVIEW_SEAL: sealTmp, PREVIEW_SAMPLES: sealSamples };
 expect("seal: 盖一份临时封印 → 0", run("preview-seal.mjs", sealEnv, ["--write"]), 0, "现状盖不出封印，后面几条就没意义");
 expect("seal: 盖完立刻校验 → 0", run("preview-seal.mjs", sealEnv, ["--portable"]), 0, "跨机可比部分必须自洽");
 // 换行符是检出的产物，不是内容：Windows 的 core.autocrlf=true 会把仓库里的 LF 写成 CRLF，
@@ -288,6 +296,11 @@ expect("seal: 没有封印 → 12", run("preview-seal.mjs", { PREVIEW_SEAL: path
 const sealBrokenJson = path.join(TMP, "seal", "broken.json");
 write(sealBrokenJson, "{ not json");
 expect("seal: 封印不是 JSON → 14", run("preview-seal.mjs", { PREVIEW_SEAL: sealBrokenJson }, ["--portable"]), 14, "解析失败也是「不可信」，不是「过期」");
+// 封印记的 head 在本地不存在（CI 的 depth-1 检出就是这样）：判不了就跳过，不能判红。
+// 上一轮刚被「本机绿、别人红」咬过，这条锁住「不要用假红替代判不了」。
+const sealAbsentHead = path.join(TMP, "seal", "head-absent.json");
+write(sealAbsentHead, sealGood.replace(/"head": "[0-9a-f]+"/, '"head": "abc1234"'));
+expect("seal: head 不在本地（浅克隆）→ 跳过而不判红 0", run("preview-seal.mjs", { PREVIEW_SEAL: sealAbsentHead }, ["--portable"]), 0, "浅克隆里判不了就必须跳过；判红等于让 CI 永远绿不了");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });
