@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -301,6 +301,34 @@ expect("seal: 封印不是 JSON → 14", run("preview-seal.mjs", { PREVIEW_SEAL:
 const sealAbsentHead = path.join(TMP, "seal", "head-absent.json");
 write(sealAbsentHead, sealGood.replace(/"head": "[0-9a-f]+"/, '"head": "abc1234"'));
 expect("seal: head 不在本地（浅克隆）→ 跳过而不判红 0", run("preview-seal.mjs", { PREVIEW_SEAL: sealAbsentHead }, ["--portable"]), 0, "浅克隆里判不了就必须跳过；判红等于让 CI 永远绿不了");
+
+// ---------- 门禁清单：hook ↔ 登记簿 ↔ 快照 三方 ----------
+// 这道门防的是「把钩子里的一道门删掉」：删了不会有任何症状，所以它自己必须也验一遍。
+const gTmp = path.join(TMP, "gates");
+const gHook = path.join(gTmp, "pre-push");
+const gReadme = path.join(gTmp, "README.md");
+const gSnap = path.join(gTmp, "preview-gates.json");
+const gLines = ["check-preview-gates.mjs", "selftest-preview-gates.mjs"];
+const hookOf = (lines) => lines.map((l) => `node scripts/${l}`).join("\n") + "\n";
+const readmeOf = (lines) => `# 假 README\n\n<!-- gate-list -->\n${lines.map((l) => `- ${l}`).join("\n")}\n<!-- /gate-list -->\n`;
+write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines)}exit $fail\n`);
+write(gReadme, readmeOf(gLines));
+const gArgs = ["--hook", gHook, "--readme", gReadme, "--snapshot", gSnap];
+expect("gates: 先盖一份快照 → 0", run("check-preview-gates.mjs", {}, [...gArgs, "--write", "--note", "自检"]), 0, "盖不出快照，后面几条就没意义");
+expect("gates: 清单与快照都一致 → 0", run("check-preview-gates.mjs", {}, gArgs), 0, "好输入必须通过");
+write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines.slice(0, 1))}exit $fail\n`);
+expect("gates: hook 少了一道 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "删掉一道门不能不留痕");
+write(gHook, `#!/bin/sh\nfail=0\n${hookOf([...gLines].reverse())}exit $fail\n`);
+expect("gates: 顺序调换 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "顺序也是承诺的一部分（自检要排在第一道之前）");
+write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines)}exit $fail\n`);
+{
+  // 判据规模缩水：快照说 13 张卡，实际只剩 12 张——「少登记一张卡」比删一道门更隐蔽
+  const snap = JSON.parse(read_utf8(gSnap));
+  snap.counts.cards += 1;
+  write(gSnap, JSON.stringify(snap, null, 2));
+}
+expect("gates: 判据规模比快照少 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "卡/关键档位/must 变少必须 --write 并写理由");
+expect("gates: 没有快照 → 16", run("check-preview-gates.mjs", {}, ["--hook", gHook, "--readme", gReadme, "--snapshot", path.join(gTmp, "nope.json")]), 16, "缺快照不能当成通过");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });

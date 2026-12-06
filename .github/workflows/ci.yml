@@ -31,6 +31,8 @@ jobs:
         run: node scripts/check-preview-registry.mjs
       - name: 预览文档校对（README 的退出码表 ↔ 代码里的常量）
         run: node scripts/check-preview-docs.mjs
+      - name: 门禁清单对账（pre-push 实际跑的道 ↔ README 登记簿 ↔ 入库快照；删一道门就红）
+        run: node scripts/check-preview-gates.mjs
       - name: 封印（--portable：源码/判据/基线哈希与入库封印是否一致；--no-verify 也绕不过）
         run: node scripts/preview-seal.mjs --portable
       - name: 构建输入覆盖（0 ms：根目录不留「会进 dist 却没人收」的文件）
@@ -94,6 +96,8 @@ jobs:
         run: node scripts/check-preview-registry.mjs
       - name: 预览文档校对（同上）
         run: node scripts/check-preview-docs.mjs
+      - name: 门禁清单对账（同上：Windows 下也验一遍钩子与登记簿）
+        run: node scripts/check-preview-gates.mjs
       - name: 封印（同上，Windows 路径下的哈希也跑一遍）
         run: node scripts/preview-seal.mjs --portable
       - name: 构建输入覆盖（同上：Windows 的路径派生也跑一遍）

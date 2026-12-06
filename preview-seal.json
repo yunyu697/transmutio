@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-06T21:15:46.402Z",
-  "head": "1e14588",
+  "sealedAt": "2026-12-06T22:36:37.542Z",
+  "head": "52e4527",
   "yardstick": "ed84520150052470",
   "baseline": "17ce8f6895f31790cf3d442171c6eda111c5a658ec114f71fa43d1f99fba43d5",
   "inputs": {
@@ -296,9 +296,9 @@
   },
   "reports": {
     "default": {
-      "digest": "a1400725160c4c67d887c7be235a3c610e2cce27674c914816c5c19b0652511a",
+      "digest": "690b04cb58852e8cbe5936bbaaed2c3fea24d4cfb737133d43b39e6cb1b18ece",
       "generatedAt": "2026-12-06T16:57:36.283Z",
-      "judgeStamp": "2026-12-06T21:15:46.082Z",
+      "judgeStamp": "2026-12-06T22:36:37.147Z",
       "mode": "default",
       "lineCount": 162,
       "errors": 0,
@@ -310,9 +310,9 @@
       }
     },
     "skins": {
-      "digest": "f4cef386be2f5d02f47d66e49b4dfb2c7a4b792ae455c08d71596fbe65be250b",
+      "digest": "a1083221075321fb2a25228eccceb8890138102c96ce88e1e7eb4bdfa24cbbd2",
       "generatedAt": "2026-12-06T16:58:16.210Z",
-      "judgeStamp": "2026-12-06T21:15:46.118Z",
+      "judgeStamp": "2026-12-06T22:36:37.199Z",
       "mode": "skins",
       "lineCount": 174,
       "errors": 0,

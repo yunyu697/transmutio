@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
+  "updatedAt": "2026-12-06T22:34:33.236Z",
+  "gates": [
+    "check-preview-gates.mjs",
+    "selftest-preview-gates.mjs",
+    "check-preview-registry.mjs",
+    "check-preview-inputs.mjs",
+    "check-preview-baseline.mjs",
+    "check-preview-docs.mjs",
+    "preview-seal.mjs",
+    "check-preview-structure.mjs",
+    "preview-probe.cjs --gate",
+    "preview-probe.cjs --skins --gate"
+  ],
+  "counts": {
+    "cards": 13,
+    "keyLines": 28,
+    "must": 93,
+    "scenarios.skins": 139,
+    "scenarios.default": 127
+  },
+  "history": [
+    {
+      "at": "2026-12-06T22:34:33.087Z",
+      "head": "52e4527",
+      "note": "初次快照：十道门 + 判据规模（13 卡 / 28 keyLines / 93 must / 127+139 场景）",
+      "gates": 10
+    }
+  ]
+}

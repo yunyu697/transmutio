@@ -29,6 +29,7 @@ const BUILDISH_RE = /\.(ts|tsx|js|jsx|mjs|cjs|json|html|css|scss|svg|png|jpg|jpe
 const EXCLUDED = new Map([
   ["package.json.bak", "编辑器备份文件"],
   ["preview-seal.json", "入库的门禁凭据（封印），不进 dist；见 scripts/preview-seal.mjs"],
+  ["preview-gates.json", "入库的门禁清单快照（棘轮），不进 dist；见 scripts/check-preview-gates.mjs"],
 ]);
 
 const SCRIPT_RE = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss)$/i;

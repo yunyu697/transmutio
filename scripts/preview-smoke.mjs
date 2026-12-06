@@ -106,6 +106,7 @@ if (gate) {
     ["check-preview-inputs.mjs", 0],
     ["check-preview-baseline.mjs", 0],
     ["check-preview-docs.mjs", 0],
+  ["check-preview-gates.mjs", 0],
   ]) {
     gate = step(script, expect, () => node(script)) && gate;
   }

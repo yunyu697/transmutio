@@ -4,6 +4,10 @@
 # 判据：报告比源码新、dist 比源码新、基线一致、无页面报错；任何一段不成立就拒绝推送。
 # 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview 与 :skins，再 --write 重封）。
 fail=0
+# 清单对账：0.1 s，钩子里实际跑了哪几道、判据规模有没有缩水（少一道门不留痕 = 最省事的绕过）
+node scripts/check-preview-gates.mjs
+g=$?
+[ "$g" -ne 0 ] && fail=1
 # 门禁自检最先跑：约 1 s，验证「检查本身」对好输入给 0、对坏输入给各自的码。
 # 它坏掉时其余几道会一起变成「永远绿」，所以这一道必须排在它们前面。
 node scripts/selftest-preview-gates.mjs
@@ -43,7 +47,7 @@ b=$?
 [ "$b" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过（清单=$g / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"

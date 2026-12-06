@@ -13,6 +13,7 @@ inputs: 0 9
 baseline: 0 11
 smoke: 0 1
 seal: 0 12 13 14 15
+gates-check: 0 16
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -56,14 +57,14 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 | 1 | `git clone --depth 1 <repo>` | 0 | 5.8 s |
 | 2 | `npm ci` | 0 | 8.7 s（81 包） |
 | 3 | `npm run build` | 0（含色源自检 + `tsc` + `vite build`） | 20.7 s |
-| 4 | `selftest` / `registry` / `inputs` / `baseline` / `docs` | 全 0 | 10.4 / 0.2 / 0.6 / 0.2 / 1.3 s |
+| 4 | `selftest` / `registry` / `inputs` / `baseline` / `docs` / `gates` | 全 0 | 11.5 / 0.2 / 0.6 / 0.2 / 1.3 / 0.1 s |
 | 5 | `preview-probe.cjs --gate` | **2**（还没有报告，属预期，不是坏了） | 0.5 s |
 | 6 | `check-preview-structure.mjs` | **8**（还没跑过结构，属预期） | 0.1 s |
 | 7 | `npm run hooks:install` + 查 `pre-push` 索引位 | 0 且 `100755` | 1.4 s |
 
 `--with-structure` 会在这之后接着跑两段结构，并要求 `check-preview-structure` 从 8 变成 0——这一步才第一次写 `samples/`。
 
-**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有八道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
+**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
 
 四条容易踩的：
 
@@ -78,6 +79,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 | 命令 | 干什么 | 启浏览器 | 大约 |
 | --- | --- | --- | --- |
+| `node scripts/check-preview-gates.mjs` | pre-push 的门禁清单与判据规模有没有缩水 | 否 | 0.1 s |
 | `node scripts/check-preview-registry.mjs` | 源码 `data-pv` ↔ 清单 ↔ 采集行三方对齐 | 否 | 0.2 s |
 | `node scripts/check-preview-inputs.mjs` | 会进 dist 的输入有没有被完整收下（根目录不留没登记的构建输入） | 否 | 0 ms |
 | `node scripts/check-preview-baseline.mjs` | 基线里的「接受留痕」是否完整（每次 accept 都留下时间/提交/接受了什么） | 否 | 0 ms |
@@ -145,9 +147,43 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 `check-preview-baseline`：0 通过；11 基线形态不对（没有 history / 留痕被清空 / updatedAt 对不上）。
 `preview-seal`：0 通过；12 没有封印；13 封印过期；14 封印形态不对（凭据本身不可信）；15 封印不是为这条历史线盖的（`head` 不在当前提交的祖先里；浅克隆里判不了就跳过，不假装判过）。
 
+## 三补三、门禁清单本身也有判据（exit 16）
+
+前面那道封印挡的是「跳过钩子」，挡不住更省事的一种：**把钩子里的一道门删掉**。少一行 `node scripts/…` 不会有任何症状——本地照样绿、CI 只判封印也不管，而「这次没验」和「验过了」在推送记录里长得一模一样。
+
+所以清单本身也立一条判据，三份东西互相对：
+
+| 文件 | 角色 |
+| --- | --- |
+| `scripts/hooks/pre-push` | 事实：实际跑了哪几道、什么顺序（`node scripts/…` 那一行就是一道） |
+| 本页的 `gate-list` 块 | 登记簿：对外承诺的清单 |
+| `preview-gates.json`（仓库根，入库） | 棘轮：清单与判据规模的快照 + 每次改动的理由 |
+
+两件事会红：**清单对不上**（少一道、多一道没登记、顺序换了），以及**判据规模缩水**（门禁道数、卡数、keyLines、must 关系数、基线场景数变少）。想真删一道门，必须 `--write --note "为什么"`——于是删除在 diff 里必然跟着一句理由，而不是一次静默瘦身。
+
+```
+node scripts/check-preview-gates.mjs                         # 对账（约 0.1 s）
+node scripts/check-preview-gates.mjs --write --note "理由"    # 改完清单/判据后盖新快照
+node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
+```
+
+<!-- gate-list -->
+- check-preview-gates.mjs
+- selftest-preview-gates.mjs
+- check-preview-registry.mjs
+- check-preview-inputs.mjs
+- check-preview-baseline.mjs
+- check-preview-docs.mjs
+- preview-seal.mjs
+- check-preview-structure.mjs
+- preview-probe.cjs --gate
+- preview-probe.cjs --skins --gate
+<!-- /gate-list -->
+
+这道门自己也在清单里（第一道）：删掉它，快照里那一条就对不上，`--no-verify` 之外没有任何办法让它悄悄消失。
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
-前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
+前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十道，见三补三）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
 
 `preview-seal.json`（仓库根，入库）补这个洞。它只记**可跨机复现的哈希**，不记任何几何数值：
 
@@ -200,10 +236,10 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 
 | 作业 | 内容 | 断得住 | 断不住 |
 | --- | --- | --- | --- |
-| frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
+| frontend（ubuntu） | `check:colors`（在 build 里）→ 门禁清单对账 → 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 封印 `--portable` + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错、封印没过期 | 几何数值 |
-| 本机 pre-push | selftest → registry → inputs → baseline → docs → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
-| 预览冒烟（`smoke.yml`：手动 + 门禁脚本改动的 push） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 + 封印 `--portable` → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
+| 本机 pre-push | 清单 → selftest → registry → inputs → baseline → docs → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| 预览冒烟（`smoke.yml`：手动 + 门禁脚本改动的 push） | `preview-smoke.mjs`：clone → `npm ci` → build → 六道静态 + 封印 `--portable` → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
 
