@@ -24,6 +24,8 @@ structure-check: 0 8
 
 判据集合 = `scripts/preview-*.{cjs,mjs,json}`，**但排除 `preview-probe.expect.json`**（基线是被量的对象，不是尺子）。
 
+结构戳里另存一个「尺子指纹」`than`：探针、注册表模块、清单、基线四份内容的短哈希。改了其中任何一份而不重跑结构比对，戳立刻过期（`structure-check=8`）。只记 `dist` mtime 的老做法治不了这个——改完探针，旧戳照样替新尺子背书。
+
 ## 二、命令与代价
 
 | 命令 | 干什么 | 启浏览器 | 大约 |
@@ -57,7 +59,6 @@ structure-check: 0 8
 `--structure`：0 一致；8 行名集合不等；1 结构没变但有报错或注册表问题。
 `check-preview-registry`：0 通过；6 不通过。
 `check-preview-structure`：0 通过；8 没戳 / 戳过期 / 缺一段。
-
 ## 四、红了按这个顺序修
 
 1. **`registry=6`** → 先修登记。新卡要三样齐：根节点 `data-pv`、`preview-cards.json` 登记、至少一条采集行。

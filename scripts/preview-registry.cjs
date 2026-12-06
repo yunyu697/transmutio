@@ -151,4 +151,19 @@ function judgeStamp(scriptsDir) {
   return max;
 }
 
-module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp };
+/**
+ * 结构戳要记「当时用的哪把尺子」：结构比对拿基线里的行名清单当期望，
+ * 所以基线也算尺子的一部分。只记 dist mtime 的话，改完探针不重跑，
+ * 旧戳照样通过——那一版 dist 从没按新行名清单比过。
+ */
+function yardstickHash(files) {
+  const crypto = require("crypto");
+  const h = crypto.createHash("sha256");
+  for (const f of [...files].sort()) {
+    h.update(path.basename(f));
+    h.update(fs.existsSync(f) ? fs.readFileSync(f) : Buffer.from("missing"));
+  }
+  return h.digest("hex").slice(0, 16);
+}
+
+module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp, yardstickHash };

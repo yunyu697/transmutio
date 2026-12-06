@@ -11,7 +11,9 @@
  *   samples/preview-structure.skins.json
  *   { version, mode, dist: <dist/index.html 的 mtime ms>, at, lines, objects, chrome }
  *
- * 判据：两段的戳都在，且每段戳里的 dist 与当前 dist 一致（重建过就作废）。
+ * 判据：两段的戳都在，戳里的 dist 与当前 dist 一致（重建过就作废），
+ * 且戳里记的「尺子指纹」（探针 / 注册表模块 / 清单 / 基线）与现在一致——
+ * 改了尺子却不重跑，旧戳不能替新尺子背书。
  * 退出码：0 通过 / 8 没有有效戳。
  *
  * 用法：node scripts/check-preview-structure.mjs [--json]
@@ -19,12 +21,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
+const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SAMPLES = path.join(ROOT, "samples");
 const DIST = path.join(ROOT, "dist", "index.html");
 const WANT = ["default", "skins"];
 const JSON_OUT = process.argv.includes("--json");
+const YARDSTICK_FILES = ["preview-probe.cjs", "preview-registry.cjs", "preview-cards.json", "preview-probe.expect.json"].map(
+  (f) => path.join(ROOT, "scripts", f),
+);
 const EXIT = { pass: 0, missing: 8 };
 // 机器可读出口：scripts/check-preview-docs.mjs 用它校对 README 里的退出码表
 if (process.argv.includes("--exit-codes")) {
@@ -35,6 +42,7 @@ if (process.argv.includes("--exit-codes")) {
 const problems = [];
 const notes = [];
 const distMs = fs.existsSync(DIST) ? Math.floor(fs.statSync(DIST).mtimeMs) : 0;
+const nowThan = require("./preview-registry.cjs").yardstickHash(YARDSTICK_FILES);
 
 if (!distMs) problems.push("dist/index.html 不存在：先 npm run build");
 
@@ -54,6 +62,12 @@ for (const mode of WANT) {
   if (distMs && rec.dist !== distMs) {
     problems.push(
       `${mode} 段的结构戳不是这一版 dist 跑的（戳 ${new Date(rec.dist).toISOString()}，dist ${new Date(distMs).toISOString()}）：dist 重建过，戳作废`,
+    );
+    continue;
+  }
+  if (rec.than !== nowThan) {
+    problems.push(
+      `${mode} 段的结构戳是旧尺子跑的（戳 ${rec.than ?? "无指纹"}，现在 ${nowThan}）：改过探针 / 清单 / 基线，却没重跑结构比对`,
     );
     continue;
   }

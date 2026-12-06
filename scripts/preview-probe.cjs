@@ -116,6 +116,14 @@ const shotEl = async (locator, name) => {
 // 采集行是「名字 + JSON」，归一化后按 name 索引；路径类字段（mock 出来的 C:\mock\…）丢掉，
 // 因为它们跟测量无关、还会让 diff 满屏。
 const EXPECT = path.join(ROOT, "scripts", "preview-probe.expect.json");
+// 结构戳的「尺子指纹」：探针、注册表模块、清单、基线。任一改动都让旧结构戳过期。
+const YARDSTICK = () =>
+  require("./preview-registry.cjs").yardstickHash([
+    path.join(ROOT, "scripts", "preview-probe.cjs"),
+    path.join(ROOT, "scripts", "preview-registry.cjs"),
+    path.join(ROOT, "scripts", "preview-cards.json"),
+    EXPECT,
+  ]);
 const PATH_KEY = /^(input|inputs|output|outputDir|outputStem|path|paths|cwd|dir|target)$/;
 
 function isPathLike(value) {
@@ -286,7 +294,7 @@ function stampStructure(lineCount, objectCount, env) {
     try { return JSON.parse(fs.readFileSync(stampPath, "utf8")); } catch { return null; }
   })();
   if (prev && prev.dist !== distMs) say("[structure] 这是一版新的 dist，旧的结构记录作废。");
-  const rec = { version: 1, mode: MODE, dist: distMs, at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null };
+  const rec = { version: 2, mode: MODE, dist: distMs, at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null, than: YARDSTICK() };
   fs.mkdirSync(path.dirname(stampPath), { recursive: true });
   fs.writeFileSync(stampPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
   say(`[structure] 已记录：${stampPath}`);
