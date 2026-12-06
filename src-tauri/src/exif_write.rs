@@ -432,7 +432,10 @@ mod tests {
         assert_eq!(before.len(), 1);
         assert!(before[0].error.is_none(), "{:?}", before[0].error);
         let snap = before[0].snapshot.as_ref().unwrap();
-        assert!(snap.description.is_none() && snap.orientation.is_none(), "空图不该有值");
+        assert!(
+            snap.description.is_none() && snap.orientation.is_none(),
+            "空图不该有值"
+        );
 
         let out = output_path(&src, Some(&dir)).unwrap();
         write_one(&src, &out, &sample_fields()).unwrap();

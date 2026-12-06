@@ -1081,26 +1081,23 @@ pub async fn recfg(
             for (key, value) in patch {
                 params.insert(key.clone(), value.clone());
             }
-            params.insert(
-                "__cfg".into(),
-                {
-                    // 保留旧的 __cfg（method 是图片/多方法行定位配置的唯一线索），
-                    // 只换 letter / name / tone：tone 跟着字母走，A=0 … D=3。
-                    let mut mark = match params.get("__cfg") {
-                        Some(Value::Object(map)) => map.clone(),
-                        _ => serde_json::Map::new(),
-                    };
-                    let tone = letter
-                        .chars()
-                        .next()
-                        .map(|ch| (ch as u32).saturating_sub('A' as u32) % 4)
-                        .unwrap_or(0);
-                    mark.insert("letter".into(), Value::String(letter.to_string()));
-                    mark.insert("name".into(), Value::String(name.to_string()));
-                    mark.insert("tone".into(), Value::from(tone));
-                    Value::Object(mark)
-                },
-            );
+            params.insert("__cfg".into(), {
+                // 保留旧的 __cfg（method 是图片/多方法行定位配置的唯一线索），
+                // 只换 letter / name / tone：tone 跟着字母走，A=0 … D=3。
+                let mut mark = match params.get("__cfg") {
+                    Some(Value::Object(map)) => map.clone(),
+                    _ => serde_json::Map::new(),
+                };
+                let tone = letter
+                    .chars()
+                    .next()
+                    .map(|ch| (ch as u32).saturating_sub('A' as u32) % 4)
+                    .unwrap_or(0);
+                mark.insert("letter".into(), Value::String(letter.to_string()));
+                mark.insert("name".into(), Value::String(name.to_string()));
+                mark.insert("tone".into(), Value::from(tone));
+                Value::Object(mark)
+            });
             job.params = Value::Object(params);
             report.changed += 1;
             touched.push(job.clone());

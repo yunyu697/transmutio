@@ -217,6 +217,11 @@ check(
     : "api.ts 定义 SubtitleParams（11 个 camelCase 字段）、VideoParams.subtitle 与 Capabilities.subtitleBurn",
 );
 
+// 「开始」按钮的禁用条件：必须含三条字幕约束的合成 subtitleBlocked，但**不该**再含 !files.length。
+// 空清单时这颗按钮改成「加入文件」（onClick 走 addFiles），「没文件不能开始」这条承诺
+// 已经从 disabled 搬到行为上——2026-12-07 之前这条断言按字面 JSX 匹配整行，重构后一直假红。
+const subtitleDisabledExpr =
+  (videoPanel.match(/disabled=\{[^}]*\}/g) || []).find((m) => m.includes("subtitleBlocked")) ?? "";
 const subtitleBlockTokens = [
   "SUBTITLE_SOFT_CONTAINERS",
   "subtitleSoftContainerBad",
@@ -224,15 +229,22 @@ const subtitleBlockTokens = [
   "不承载内嵌字幕轨",
   "请改 MP4/MKV/MOV 或改用烧录",
   "变速时不能烧录字幕",
-  "disabled={starting || !files.length || subtitleBlocked}",
 ];
 const missingSubtitleBlock = subtitleBlockTokens.filter((token) => !videoPanel.includes(token));
 check(
   "视频面板阻止容器不兼容与变速 + 烧录",
-  missingSubtitleBlock.length === 0,
+  missingSubtitleBlock.length === 0 && subtitleDisabledExpr.length > 0,
   missingSubtitleBlock.length
     ? `缺少 ${missingSubtitleBlock.join(", ")}`
-    : "soft 容器白名单、容器不兼容提示、变速 + 烧录提示与开始按钮禁用均在 VideoPanel 中",
+    : subtitleDisabledExpr.length === 0
+      ? "开始按钮的 disabled 里没有 subtitleBlocked（三条字幕约束没接进按钮）"
+      : "soft 容器白名单、容器不兼容提示、变速 + 烧录提示与开始按钮禁用均在 VideoPanel 中",
+);
+check(
+  "空清单时主按钮改为「加入文件」，不靠置灰",
+  videoPanel.includes("onClick={files.length ? () => void start() : addFiles}") &&
+    !subtitleDisabledExpr.includes("!files.length"),
+  "空清单时按钮要能点（onClick 走 addFiles），disabled 里不该再出现 !files.length；两件事缺一件，空态要么点不动、要么能被点着开始",
 );
 
 const subtitleModule = readFileSync(join(root, "src/lib/subtitle.ts"), "utf8");
@@ -300,20 +312,30 @@ check(
     : "api.ts 定义 CompressParams（7 个 camelCase 字段）、ImageParams.compress、JobKind 含 image-compress，Job 含 targetMet/targetBytes/attemptsUsed/qualityUsed",
 );
 
+const compressDisabledExpr =
+  (imagePanel.match(/disabled=\{[^}]*\}/g) || []).find((m) => m.includes("compressUnsupported")) ?? "";
 const compressBlockTokens = [
   "PNG 重编码几乎不减小体积",
   "BMP / TIFF 不支持压缩",
   "compressUnsupported",
-  "disabled={starting || !files.length || compressUnsupported}",
   'kind: isCompress ? ("image-compress" as const)',
 ];
 const missingCompressBlock = compressBlockTokens.filter((token) => !imagePanel.includes(token));
 check(
   "PNG 提示与 BMP/TIFF 阻止逻辑",
-  missingCompressBlock.length === 0,
+  missingCompressBlock.length === 0 && compressDisabledExpr.length > 0,
   missingCompressBlock.length
     ? `缺少 ${missingCompressBlock.join(", ")}`
-    : "PNG 重编码提示、BMP/TIFF 不支持提示、开始按钮禁用与 image-compress 入队 kind 均在 ImagePanel 中",
+    : compressDisabledExpr.length === 0
+      ? "开始按钮的 disabled 里没有 compressUnsupported（BMP/TIFF 拦不住）"
+      : "PNG 重编码提示、BMP/TIFF 不支持提示、开始按钮禁用与 image-compress 入队 kind 均在 ImagePanel 中",
+);
+check(
+  "图片面板空态同样不靠置灰：两步入队 / 一步直发都有可点的入口",
+  imagePanel.includes("stagedCount") &&
+    imagePanel.includes("addAndGo") &&
+    !compressDisabledExpr.includes("!files.length"),
+  "ImagePanel 的 onClick 要按 twoStep / stagedCount / addAndGo 分支给空态留一个能点的入口；disabled 里不该再出现 !files.length",
 );
 
 const taskCenterSource = readFileSync(join(root, "src/components/TaskCenter.tsx"), "utf8");

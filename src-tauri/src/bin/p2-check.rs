@@ -1478,6 +1478,7 @@ fn image_sequence_to_video(ffmpeg: &Path, ffprobe: &Path, dir: &Path, report: &m
     let params = args::SeqParams {
         fps: 10,
         size_mode: "source".into(),
+        fit: "pad".into(),
         width: 0,
         height: 0,
         encoder: "libopenh264".into(),

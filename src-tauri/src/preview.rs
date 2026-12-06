@@ -180,7 +180,14 @@ pub async fn preview(ctx: &Ctx, spec: &PreviewSpec) -> Result<Option<String>, St
                 None
             };
             args::validate_subtitle_burn(&p.subtitle, true)?;
-            let argv = args::build_video(&encoder, &input, &output, &p, container_audio, accel.as_deref())?;
+            let argv = args::build_video(
+                &encoder,
+                &input,
+                &output,
+                &p,
+                container_audio,
+                accel.as_deref(),
+            )?;
             render(&argv)
         }
         "audio-mp3" | "audio-aac" => {
@@ -251,7 +258,11 @@ pub async fn preview(ctx: &Ctx, spec: &PreviewSpec) -> Result<Option<String>, St
                 let list = if spec.output_dir.trim().is_empty() {
                     "<临时清单.txt>".to_string()
                 } else {
-                    format!("{}{}.txt", spec.output_dir, if cfg!(windows) { "\\" } else { "/" })
+                    format!(
+                        "{}{}.txt",
+                        spec.output_dir,
+                        if cfg!(windows) { "\\" } else { "/" }
+                    )
                 };
                 render(&args::build_concat_copy(&list, &output))
             } else {
@@ -290,12 +301,7 @@ pub async fn preview(ctx: &Ctx, spec: &PreviewSpec) -> Result<Option<String>, St
                     if cfg!(windows) { "\\" } else { "/" }
                 );
                 let line1 = render(&args::build_merge_segment(
-                    &encoder,
-                    first,
-                    &seg,
-                    &p,
-                    target_h,
-                    target_fps,
+                    &encoder, first, &seg, &p, target_h, target_fps,
                 ));
                 format!(
                     "# 第 1/{total} 段（每段一条，参数相同）\n{line1}\n\n# 全部段转好后拼接\n{}",
@@ -434,7 +440,10 @@ mod tests {
     async fn audio_preview_uses_the_same_builder_as_execution() {
         let cmd = preview(
             &ctx(),
-            &spec("audio-mp3", serde_json::json!({ "format": "mp3", "bitrateKbps": 192 })),
+            &spec(
+                "audio-mp3",
+                serde_json::json!({ "format": "mp3", "bitrateKbps": 192 }),
+            ),
         )
         .await
         .unwrap()
@@ -448,7 +457,10 @@ mod tests {
 
     #[tokio::test]
     async fn video_preview_falls_back_to_placeholder_without_input() {
-        let mut s = spec("video-mp4", serde_json::json!({ "codec": "h264", "container": "mp4" }));
+        let mut s = spec(
+            "video-mp4",
+            serde_json::json!({ "codec": "h264", "container": "mp4" }),
+        );
         s.input = String::new();
         s.output_dir = String::new();
         let cmd = preview(&ctx(), &s).await.unwrap().unwrap();

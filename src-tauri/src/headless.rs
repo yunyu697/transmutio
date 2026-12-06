@@ -243,10 +243,12 @@ fn corner_gray(ffmpeg: &str, path: &Path, frame: u32) -> Result<u8, String> {
         .stderr(std::process::Stdio::piped())
         .output()
         .map_err(|e| format!("启动 ffmpeg 失败：{e}"))?;
-    out.stdout
-        .first()
-        .copied()
-        .ok_or_else(|| format!("未取到灰度像素：{}", String::from_utf8_lossy(&out.stderr).trim()))
+    out.stdout.first().copied().ok_or_else(|| {
+        format!(
+            "未取到灰度像素：{}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )
+    })
 }
 
 fn run_ffmpeg(ffmpeg: &str, args: &[String]) -> Result<(), String> {
@@ -2755,7 +2757,11 @@ pub async fn run_checks(report_path: &str) -> i32 {
                                     ok &= hit;
                                     detail.push(format!(
                                         "{fit} 第 2 帧左上角灰度 {gray}（期望{}，{}）",
-                                        if corner_should_be_white { "白 >180" } else { "黑 <60" },
+                                        if corner_should_be_white {
+                                            "白 >180"
+                                        } else {
+                                            "黑 <60"
+                                        },
                                         if hit { "符合" } else { "不符" }
                                     ));
                                 }
@@ -2781,9 +2787,17 @@ pub async fn run_checks(report_path: &str) -> i32 {
                 }
                 let text = detail.join("；");
                 if ok {
-                    pass(&mut results, "序列成片：补黑边与裁切填满的角落像素相反", text);
+                    pass(
+                        &mut results,
+                        "序列成片：补黑边与裁切填满的角落像素相反",
+                        text,
+                    );
                 } else {
-                    fail(&mut results, "序列成片：补黑边与裁切填满的角落像素相反", text);
+                    fail(
+                        &mut results,
+                        "序列成片：补黑边与裁切填满的角落像素相反",
+                        text,
+                    );
                 }
             }
         }

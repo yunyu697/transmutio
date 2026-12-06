@@ -4313,7 +4313,14 @@ mod tests {
             height: 240,
             ..Default::default()
         };
-        let args = build_seq_video("dir/frame_%04d.png", "out.mp4", &crop, Some((320, 240)), 7, 7);
+        let args = build_seq_video(
+            "dir/frame_%04d.png",
+            "out.mp4",
+            &crop,
+            Some((320, 240)),
+            7,
+            7,
+        );
         let vf = args[args.iter().position(|a| a == "-vf").unwrap() + 1].clone();
         assert!(vf.contains("force_original_aspect_ratio=increase"), "{vf}");
         assert!(vf.contains("crop=320:240"), "{vf}");
@@ -4326,7 +4333,14 @@ mod tests {
             height: 240,
             ..Default::default()
         };
-        let args = build_seq_video("dir/frame_%04d.png", "out.mp4", &pad, Some((320, 240)), 7, 7);
+        let args = build_seq_video(
+            "dir/frame_%04d.png",
+            "out.mp4",
+            &pad,
+            Some((320, 240)),
+            7,
+            7,
+        );
         let vf = args[args.iter().position(|a| a == "-vf").unwrap() + 1].clone();
         assert!(vf.contains("force_original_aspect_ratio=decrease"), "{vf}");
         assert!(vf.contains("pad=320:240"), "{vf}");

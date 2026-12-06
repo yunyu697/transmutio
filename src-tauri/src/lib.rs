@@ -351,9 +351,7 @@ async fn write_exif(
 /// 预览用：读每张图现有的 EXIF 快照（只读本模块会写的 9 个字段）。
 /// 读不到不是错误——文件本来就没元数据时回空快照；解析失败才带 error。
 #[tauri::command]
-async fn read_exif(
-    files: Vec<String>,
-) -> Result<Vec<exif_write::ExifSnapshotResult>, String> {
+async fn read_exif(files: Vec<String>) -> Result<Vec<exif_write::ExifSnapshotResult>, String> {
     tokio::task::spawn_blocking(move || exif_write::read_batch(&files))
         .await
         .map_err(|e| format!("EXIF 读取任务失败：{e}"))

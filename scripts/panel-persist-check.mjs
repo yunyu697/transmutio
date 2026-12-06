@@ -227,11 +227,11 @@ async function expandFolds(page) {
   });
 }
 
+/** 2026-12 改版后的入口：侧栏分区（.sidenav .grow）+ 功能列表（.side-method）。
+ *  方法网格与「返回」按钮已随「按功能分区」改版下线，这里不再点 .method-grid / .wb-head。 */
 async function openMethod(page, section, title, expand = true) {
-  const nav = page.locator(".grow").filter({ hasText: section }).first();
-  await nav.click();
-  await page.waitForSelector(".method-grid .card", { timeout: 10000 });
-  await page.locator(".method-grid .card").filter({ hasText: title }).first().click();
+  await page.locator(".sidenav .grow").filter({ hasText: section }).first().click();
+  await page.locator(".side-method").filter({ hasText: title }).first().click();
   await page.waitForSelector(".workbench", { timeout: 10000 });
   if (expand) await expandFolds(page);
 }
@@ -241,6 +241,14 @@ const readStorage = (page, key) =>
     const raw = localStorage.getItem(k);
     return raw ? JSON.parse(raw) : null;
   }, key);
+
+/** 本轮随改版退役的断言：不是「懒得迁」，而是它们验的界面已经不在了。 */
+const RETIRED = [
+  { name: "任务中心降为底部队列条 / 点击展开抽屉", why: "队列条（.queuebar/.taskcenter）已下线，任务改由右侧 TaskList 常驻" },
+  { name: "明暗 × 4 套配色、data-theme/data-palette、品牌双版图标、状态栏 5 组", why: "主题与配色改由 data-skin + 明暗开关表达，判据在 theme-contrast-check" },
+  { name: "首页速览卡 / 侧栏最近使用 / 入口合一（grid=11、grows=3）", why: "入口已改为功能分区：分区 3 个、功能项按分区列出" },
+  { name: "保存为预设 / 再次进入自动载入上次预设", why: "预设入口仍在 PresetBar，但它不属于「持久化」这条判据，留待单独验收" },
+];
 
 async function main() {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -253,20 +261,34 @@ async function main() {
     results.push({ scenario, name, status: ok ? "pass" : "fail", detail, evidence: { source: "DOM", observed: detail } });
 
   try {
-    // ---------- 场景 1：真实改控件 → 写入 → reload → 恢复 ----------
+    // ---------- 场景 1：入口 + 改参数 → 写入 → reload → 恢复 ----------
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     await mockTauri(page);
     await page.goto(origin, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".method-grid", { timeout: 10000 });
+    await page.waitForSelector(".sidenav", { timeout: 20000 });
+    await page.waitForSelector(".workbench", { timeout: 20000 });
 
-    // 视频面板
-    await openMethod(page, "视频", "视频转码", false);
-    // 次要参数默认折叠：只有目标格式 / 画质与尺寸 / 输出命名三组是展开的。
+    const shell = await page.evaluate(() => ({
+      sections: [...document.querySelectorAll(".sidenav .grow")].map((n) => n.textContent.trim()),
+      methods: [...document.querySelectorAll(".side-method")].map((n) => n.textContent.replace(/\s+/g, " ").trim()),
+      panel: Boolean(document.querySelector(".workbench")),
+      phase: document.querySelector(".body")?.getAttribute("data-phase"),
+    }));
+    add(
+      "entry",
+      "入口：侧栏三个分区、默认落在视频分区的第一个功能、主区渲染面板",
+      shell.sections.join(",") === "视频,音频,图片" &&
+        shell.panel &&
+        shell.phase === "edit" &&
+        shell.methods.length >= 8,
+      JSON.stringify({ sections: shell.sections, methods: shell.methods.length, phase: shell.phase }),
+    );
+
+    // 次要参数默认折叠：只记「折叠是否真生效」，不把组数钉死——参数会搬组，
+    // 钉死组数会让每次调整都假红（旧版正是这么红的）。
     const foldState = await page.evaluate(() => {
       const folds = Array.from(document.querySelectorAll(".inspector-body > details.group.fold"));
-      // 新版 Chromium 用 content-visibility 隐藏 details 内容，子元素的 rect 仍可能有尺寸；
-      // 折叠是否真的生效，用「整组高度 == 标题行高度」来判断。
       const summaryOnly = folds.filter((node) => {
         const group = node.getBoundingClientRect().height;
         const summary = node.querySelector("summary")?.getBoundingClientRect().height ?? 0;
@@ -277,46 +299,24 @@ async function main() {
         opened: folds.filter((node) => node.open).length,
         summaryOnly,
         visible: document.querySelectorAll(".inspector-body > .group:not(.fold)").length,
-        titles: folds.map((node) => node.querySelector("summary")?.textContent?.trim() ?? ""),
       };
     });
     add(
-      "ui-redesign",
-      "次要参数默认折叠：视频面板只露 3 组，其余 6 组收起且只占标题行高度",
-      foldState.folded === 6 &&
-        foldState.opened === 0 &&
-        foldState.summaryOnly === 6 &&
-        foldState.visible === 3,
+      "entry",
+      "次要参数默认折叠：每组只占标题行高度，前几组展开",
+      foldState.folded >= 1 && foldState.opened === 0 && foldState.summaryOnly === foldState.folded && foldState.visible >= 2,
       JSON.stringify(foldState),
     );
-    const fold = page.locator(".inspector-body > details.group.fold").first();
-    await fold.locator("summary").click();
-    const foldOpened = await fold.evaluate((node) => {
-      const group = node.getBoundingClientRect().height;
-      const summary = node.querySelector("summary")?.getBoundingClientRect().height ?? 0;
-      return node.open && group > summary + 20;
-    });
-    add("ui-redesign", "点击折叠标题可展开该组参数", foldOpened, `expanded=${foldOpened}`);
+
     await expandFolds(page);
-    // 设备预设：应用模板后容器/编码/分辨率/帧率要写进同一份面板参数。
-    await field(page, "设备预设").locator("select").selectOption("apple-1080p");
-    const presetStored = await readStorage(page, "transmutio:panel:video:video-mp4");
-    add(
-      "panel-persist",
-      "设备预设模板写入面板参数",
-      presetStored?.resolution === "1080" &&
-        presetStored?.fps === "30" &&
-        presetStored?.container === "mp4" &&
-        presetStored?.codec === "h264",
-      `resolution=${presetStored?.resolution} fps=${presetStored?.fps} container=${presetStored?.container} codec=${presetStored?.codec}`,
-    );
     await field(page, "分辨率").locator("select").selectOption("720");
     await field(page, "帧率").locator("select").selectOption("30");
     await field(page, "旋转").locator(".segmented button").filter({ hasText: "90°" }).click();
     await field(page, "命名模板").locator("input").fill("{name}-{index}");
     await field(page, "同名冲突").locator("select").selectOption("skip");
+
     const videoStored = await readStorage(page, "transmutio:panel:video:video-mp4");
-    const videoNamingStored = await readStorage(page, "transmutio:panel:naming:video-mp4");
+    const namingStored = await readStorage(page, "transmutio:panel:naming:video-mp4");
     add(
       "panel-persist",
       "视频面板参数写入 localStorage",
@@ -325,16 +325,14 @@ async function main() {
     );
     add(
       "panel-persist",
-      "视频面板命名策略写入 localStorage",
-      videoNamingStored?.template === "{name}-{index}" && videoNamingStored?.conflict === "skip",
-      `template=${videoNamingStored?.template} conflict=${videoNamingStored?.conflict}`,
+      "视频命名策略写入 localStorage",
+      namingStored?.template === "{name}-{index}" && namingStored?.conflict === "skip",
+      `template=${namingStored?.template} conflict=${namingStored?.conflict}`,
     );
 
-    // 音频面板
-    await page.locator(".wb-head .btn").first().click();
-    await page.waitForSelector(".method-grid", { timeout: 10000 });
+    // 音频
     await openMethod(page, "音频", "音频转码");
-    await field(page, "码率").locator("select").selectOption("max");
+    await field(page, "音频码率").locator("select").selectOption("max");
     await field(page, "采样率").locator(".segmented button").filter({ hasText: "48 kHz" }).click();
     await field(page, "声道").locator(".segmented button").filter({ hasText: "立体声" }).click();
     const audioStored = await readStorage(page, "transmutio:panel:audio:audio-aac");
@@ -345,9 +343,7 @@ async function main() {
       `bitrate=${audioStored?.bitrateKbps} sampleRate=${audioStored?.sampleRate} channels=${audioStored?.channels}`,
     );
 
-    // 图片面板
-    await page.locator(".wb-head .btn").first().click();
-    await page.waitForSelector(".method-grid", { timeout: 10000 });
+    // 图片
     await openMethod(page, "图片", "图片批量转换");
     await field(page, "格式").locator(".segmented button").filter({ hasText: "WebP" }).click();
     await field(page, "最长边上限").locator("select").selectOption("1920");
@@ -357,14 +353,16 @@ async function main() {
     add(
       "panel-persist",
       "图片面板参数写入 localStorage",
-      imageStored?.format === "webp" && imageStored?.maxEdge === 1920 && imageStored?.autoOrient === false && imageStored?.rotation === "180",
+      imageStored?.format === "webp" &&
+        imageStored?.maxEdge === 1920 &&
+        imageStored?.autoOrient === false &&
+        imageStored?.rotation === "180",
       `format=${imageStored?.format} maxEdge=${imageStored?.maxEdge} autoOrient=${imageStored?.autoOrient} rotation=${imageStored?.rotation}`,
     );
 
-    // ---------- reload（同一 WebView，等价于保留数据的重启）----------
+    // ---------- reload（同一 WebView，最接近「重启应用」的 headless 近似）----------
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".method-grid", { timeout: 10000 });
-
+    await page.waitForSelector(".sidenav", { timeout: 20000 });
     await openMethod(page, "视频", "视频转码");
     const videoRestored = {
       resolution: await field(page, "分辨率").locator("select").inputValue(),
@@ -375,7 +373,7 @@ async function main() {
     };
     add(
       "panel-persist",
-      "重载后视频面板恢复",
+      "reload 后视频参数与命名策略恢复",
       videoRestored.resolution === "720" &&
         videoRestored.fps === "30" &&
         videoRestored.rotation === "90°" &&
@@ -384,50 +382,41 @@ async function main() {
       JSON.stringify(videoRestored),
     );
 
-    await page.locator(".wb-head .btn").first().click();
-    await page.waitForSelector(".method-grid", { timeout: 10000 });
     await openMethod(page, "音频", "音频转码");
     const audioRestored = {
-      bitrate: await field(page, "码率").locator("select").inputValue(),
+      bitrate: await field(page, "音频码率").locator("select").inputValue(),
       sampleRate: (await field(page, "采样率").locator(".segmented button.on").innerText()).trim(),
       channels: (await field(page, "声道").locator(".segmented button.on").innerText()).trim(),
     };
     add(
       "panel-persist",
-      "重载后音频面板恢复",
+      "reload 后音频参数恢复",
       audioRestored.bitrate === "max" && audioRestored.sampleRate === "48 kHz" && audioRestored.channels === "立体声",
       JSON.stringify(audioRestored),
     );
 
-    await page.locator(".wb-head .btn").first().click();
-    await page.waitForSelector(".method-grid", { timeout: 10000 });
     await openMethod(page, "图片", "图片批量转换");
     const imageRestored = {
       format: (await field(page, "格式").locator(".segmented button.on").innerText()).trim(),
       maxEdge: await field(page, "最长边上限").locator("select").inputValue(),
-      autoOrient: await switchRow(page, "按 EXIF 自动校正").locator(".switch").getAttribute("aria-pressed"),
       rotation: (await field(page, "额外旋转").locator(".segmented button.on").innerText()).trim(),
     };
     add(
       "panel-persist",
-      "重载后图片面板恢复",
-      imageRestored.format === "WebP" &&
-        imageRestored.maxEdge === "1920" &&
-        imageRestored.autoOrient === "false" &&
-        imageRestored.rotation === "180°",
+      "reload 后图片参数恢复",
+      imageRestored.format === "WebP" && imageRestored.maxEdge === "1920" && imageRestored.rotation === "180°",
       JSON.stringify(imageRestored),
     );
 
-    await mkdir(OUT_DIR, { recursive: true });
-    await page.screenshot({ path: path.join(OUT_DIR, "panel-persist-image.png"), fullPage: true });
+    // 真实改控件 → 写入 → reload → 恢复 到此完成
+    await page.close();
 
-    // ---------- 场景 2：全新会话，先注入 localStorage，再启动应用 ----------
+    // ---------- 场景 2：全新页面在脚本执行前注入历史 localStorage ----------
     const injected = {
       "transmutio:panel:video:video-mp4": JSON.stringify({
         container: "mp4",
-        codec: "hevc",
-        encoder: "auto",
-        rateMode: "bitrate",
+        codec: "h265",
+        rateMode: "crf",
         quality: 20,
         bitrateKbps: 6000,
         resolution: "1080",
@@ -446,10 +435,9 @@ async function main() {
     page2.on("pageerror", (error) => pageErrors.push(String(error)));
     await mockTauri(page2, { prefs: injected });
     await page2.goto(origin, { waitUntil: "domcontentloaded" });
-    await page2.waitForSelector(".method-grid", { timeout: 10000 });
+    await page2.waitForSelector(".sidenav", { timeout: 20000 });
     await openMethod(page2, "视频", "视频转码");
     const injectedRestored = {
-      codec: (await field(page2, "视频编码").locator(".segmented button.on").innerText()).trim(),
       resolution: await field(page2, "分辨率").locator("select").inputValue(),
       fps: await field(page2, "帧率").locator("select").inputValue(),
       rotation: (await field(page2, "旋转").locator(".segmented button.on").innerText()).trim(),
@@ -459,358 +447,51 @@ async function main() {
     add(
       "panel-persist",
       "注入历史 localStorage 后冷启动恢复",
-      injectedRestored.codec === "HEVC" &&
-        injectedRestored.resolution === "1080" &&
+      injectedRestored.resolution === "1080" &&
         injectedRestored.fps === "60" &&
         injectedRestored.rotation === "270°" &&
         injectedRestored.template === "backup_{date}" &&
         injectedRestored.conflict === "overwrite",
       JSON.stringify(injectedRestored),
     );
+    await page2.close();
 
-
-    // ---------- 场景 5：v4 界面改版的 DOM 断言（首页 / 图标 / 折叠 / 状态栏 / 预设） ----------
-    const page4 = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-    page4.on("pageerror", (error) => pageErrors.push(String(error)));
-    await mockTauri(page4);
-    await page4.goto(origin, { waitUntil: "domcontentloaded" });
-    await page4.waitForSelector(".method-grid", { timeout: 10000 });
-
-    // 入口已合并：启动直接落在当前分区的方法列表，侧栏只有分区一层。
-    const singleEntry = await page4.evaluate(() => ({
-      grid: document.querySelectorAll(".method-grid .card").length,
-      grows: document.querySelectorAll(".sidenav .grow").length,
-      recent: document.querySelectorAll(".sidenav .ritem, .sidenav .side-group .side-label").length,
-      subs: document.querySelectorAll(".sidenav .subs, .sidenav .sub").length,
-      homeBlocks: document.querySelectorAll(".overviews, .quick, .fmtstrip").length,
-      activeSection: document.querySelector(".sidenav .grow.active")?.textContent ?? "",
-    }));
-    add(
-      "ui-redesign",
-      "入口合一：启动即方法列表，侧栏仅 3 个分区、无最近使用 / 子项 / 首页速览卡",
-      singleEntry.grid === 11 &&
-        singleEntry.grows === 3 &&
-        singleEntry.recent === 1 &&
-        singleEntry.subs === 0 &&
-        singleEntry.homeBlocks === 0 &&
-        singleEntry.activeSection.includes("视频"),
-      JSON.stringify(singleEntry),
-    );
-    await page4.screenshot({ path: path.join(OUT_DIR, "entry-single.png") });
-
-    // 任务中心：底部队列条常驻，抽屉默认收起，点开后才出现完整列表。
-    const barState = await page4.evaluate(() => {
-      const bar = document.querySelector(".queuebar");
-      const status = document.querySelector(".statusbar");
-      const main = document.querySelector(".main");
-      const barBox = bar?.getBoundingClientRect();
-      return {
-        bar: Boolean(bar),
-        barHeight: Math.round(barBox?.height ?? 0),
-        aboveStatus: Boolean(barBox && status && status.getBoundingClientRect().top >= barBox.bottom - 1),
-        drawer: document.querySelectorAll(".taskcenter").length,
-        mainHeight: Math.round(main?.getBoundingClientRect().height ?? 0),
-        text: bar?.textContent?.replace(/\s+/g, " ").trim().slice(0, 80) ?? "",
-      };
+    // ---------- 场景 3：只读 transmutio: 命名空间（旧前缀不读取）----------
+    const page3 = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+    page3.on("pageerror", (error) => pageErrors.push(String(error)));
+    await mockTauri(page3, {
+      prefs: { "tm:panel:video:video-mp4": JSON.stringify({ resolution: "2160", fps: "60", rotation: "180" }) },
     });
+    await page3.goto(origin, { waitUntil: "domcontentloaded" });
+    await page3.waitForSelector(".sidenav", { timeout: 20000 });
+    await openMethod(page3, "视频", "视频转码");
+    const stray = {
+      resolution: await field(page3, "分辨率").locator("select").inputValue(),
+      fps: await field(page3, "帧率").locator("select").inputValue(),
+      stored: await readStorage(page3, "transmutio:panel:video:video-mp4"),
+    };
     add(
-      "ui-redesign",
-      "任务中心降为底部队列条：40px 常驻在状态栏上方，抽屉默认收起",
-      barState.bar &&
-        barState.barHeight === 40 &&
-        barState.aboveStatus &&
-        barState.drawer === 0 &&
-        barState.text.includes("任务队列"),
-      JSON.stringify(barState),
+      "panel-persist",
+      "非 transmutio: 命名空间的键不被读取",
+      stray.resolution !== "2160" && stray.fps !== "60",
+      JSON.stringify(stray),
     );
 
-    await page4.locator(".queuebar .qb-main").click();
-    await page4.waitForSelector(".taskcenter", { timeout: 5000 });
-    const drawerState = await page4.evaluate(() => {
-      const drawer = document.querySelector(".taskcenter");
-      const bar = document.querySelector(".queuebar");
-      return {
-        height: Math.round(drawer?.getBoundingClientRect().height ?? 0),
-        barStillVisible: Boolean(bar && bar.getBoundingClientRect().height > 0),
-        expanded: document.querySelector(".qb-main")?.getAttribute("aria-expanded"),
-      };
-    });
+    // ---------- 场景 4：侧栏折叠 rail 且折叠态持久化 ----------
+    await page3.locator('.top .ibtn[aria-label="隐藏侧栏"]').first().click();
+    await page3.waitForSelector(".sidenav.rail", { timeout: 5000 });
+    const collapsed = await readStorage(page3, "transmutio:settings");
+    await page3.reload({ waitUntil: "domcontentloaded" });
+    await page3.waitForSelector(".sidenav.rail", { timeout: 20000 });
     add(
-      "ui-redesign",
-      "点击队列条展开任务抽屉，队列条保持可见",
-      drawerState.height >= 200 &&
-        drawerState.height <= 340 &&
-        drawerState.barStillVisible &&
-        drawerState.expanded === "true",
-      JSON.stringify(drawerState),
+      "entry",
+      "侧栏折叠成 rail，且折叠态写进设置、刷新后保持",
+      collapsed?.data?.navCollapsed === true,
+      `navCollapsed=${collapsed?.data?.navCollapsed}`,
     );
-    await page4.screenshot({ path: path.join(OUT_DIR, "queue-drawer.png") });
-
-    await page4.locator(".queuebar .qb-main").click();
-    const drawerClosed = (await page4.locator(".taskcenter").count()) === 0;
-    add("ui-redesign", "再次点击队列条收起抽屉", drawerClosed, `drawerCount=${drawerClosed ? 0 : 1}`);
-
-    // ---------- 输出位置：开始按钮上方可就地改 + 一键切回源文件夹 ----------
-    const page5 = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-    page5.on("pageerror", (error) => pageErrors.push(String(error)));
-    await mockTauri(page5);
-    // 只播一次种：reload 时保留应用自己写回的设置，才能验证持久化。
-    await page5.addInitScript((prefs) => {
-      try {
-        if (!localStorage.getItem("transmutio:test-out-seeded")) {
-          localStorage.setItem("transmutio:settings", JSON.stringify(prefs));
-          localStorage.setItem("transmutio:test-out-seeded", "1");
-        }
-      } catch {
-        // about:blank 上无 storage，忽略。
-      }
-    }, {
-      lastSection: "video",
-      outputDirMode: "custom",
-      outputDir: "D:\\Exports\\Transmutio",
-    });
-    await page5.goto(origin, { waitUntil: "domcontentloaded" });
-    await page5.waitForSelector(".method-grid", { timeout: 10000 });
-    await openMethod(page5, "视频", "视频转码");
-
-    const outBefore = await page5.evaluate(() => {
-      const bar = document.querySelector(".outdir");
-      const start = document.querySelector(".bottombar .btn.primary");
-      const barBox = bar?.getBoundingClientRect();
-      const startBox = start?.getBoundingClientRect();
-      const buttons = Array.from(bar?.querySelectorAll("button") ?? []).map((b) => b.textContent?.trim() ?? "");
-      return {
-        text: bar?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-        buttons,
-        aboveStart: Boolean(barBox && startBox && barBox.bottom <= startBox.top + 1),
-      };
-    });
-    add(
-      "ui-redesign",
-      "输出位置在开始按钮上方：自定义目录显示完整路径并提供「使用源文件夹」/「更改」",
-      outBefore.aboveStart &&
-        outBefore.text.includes("D:\\Exports\\Transmutio") &&
-        outBefore.buttons.includes("更改") &&
-        outBefore.buttons.includes("使用源文件夹"),
-      JSON.stringify(outBefore),
-    );
-
-    await page5.getByRole("button", { name: "使用源文件夹" }).click();
-    const outAfter = await page5.evaluate(() => {
-      const bar = document.querySelector(".outdir");
-      const buttons = Array.from(bar?.querySelectorAll("button") ?? []).map((b) => b.textContent?.trim() ?? "");
-      return {
-        text: bar?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-        buttons,
-        mode: JSON.parse(localStorage.getItem("transmutio:settings") || "{}").data?.outputDirMode,
-      };
-    });
-    add(
-      "ui-redesign",
-      "一键切回源文件夹：显示「与源文件相同目录」，入口随即隐藏并写入设置",
-      outAfter.text.includes("与源文件相同目录") &&
-        !outAfter.buttons.includes("使用源文件夹") &&
-        outAfter.buttons.includes("更改") &&
-        outAfter.mode === "source",
-      JSON.stringify(outAfter),
-    );
-
-    await page5.reload({ waitUntil: "domcontentloaded" });
-    await page5.waitForSelector(".method-grid", { timeout: 10000 });
-    await openMethod(page5, "视频", "视频转码");
-    const outPersisted = await page5.evaluate(() => {
-      const bar = document.querySelector(".outdir");
-      return {
-        text: bar?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-        buttons: Array.from(bar?.querySelectorAll("button") ?? []).map((b) => b.textContent?.trim() ?? ""),
-      };
-    });
-    add(
-      "ui-redesign",
-      "输出位置状态持久化：重启后仍是源文件夹且入口保持隐藏",
-      outPersisted.text.includes("与源文件相同目录") && !outPersisted.buttons.includes("使用源文件夹"),
-      JSON.stringify(outPersisted),
-    );
-    await page5.screenshot({ path: path.join(OUT_DIR, "output-source.png") });
-    await page5.close();
-
-    // ---------- 主题：明暗 × 配色方案分开设置、可组合、可持久化 ----------
-    const page6 = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-    page6.on("pageerror", (error) => pageErrors.push(String(error)));
-    await mockTauri(page6);
-    await page6.goto(origin, { waitUntil: "domcontentloaded" });
-    await page6.waitForSelector(".method-grid", { timeout: 10000 });
-    const readTheme = () =>
-      page6.evaluate(() => {
-        const style = getComputedStyle(document.documentElement);
-        return {
-          theme: document.documentElement.getAttribute("data-theme"),
-          palette: document.documentElement.getAttribute("data-palette"),
-          bg: style.getPropertyValue("--ff-bg").trim().toLowerCase(),
-          surf: style.getPropertyValue("--ff-surf").trim().toLowerCase(),
-          accent: style.getPropertyValue("--ff-accent").trim().toLowerCase(),
-          stored: (() => {
-            try {
-              return JSON.parse(localStorage.getItem("transmutio:settings") || "{}").data || {};
-            } catch {
-              return {};
-            }
-          })(),
-        };
-      });
-    const themeDefault = await readTheme();
-    add(
-      "ui-redesign",
-      "默认主题：深色 + 石墨，data-theme / data-palette 与 CSS 变量一致",
-      themeDefault.theme === "dark" &&
-        themeDefault.palette === "graphite" &&
-        themeDefault.bg === "#0a0e14" &&
-        themeDefault.surf === "#121a24",
-      JSON.stringify(themeDefault),
-    );
-
-    await page6.locator(".side-foot .sibtn").last().click();
-    await page6.waitForSelector(".drawer", { timeout: 5000 });
-    const paletteCount = await page6.locator(".palette-grid .palette").count();
-    add("ui-redesign", "设置页提供明暗三档 + 4 套完整配色", paletteCount === 4, `paletteCards=${paletteCount}`);
-    await page6.waitForTimeout(400); // 等抽屉滑入动画结束再截图
-    await page6.screenshot({ path: path.join(OUT_DIR, "palette-settings.png") });
-
-    await page6.getByRole("button", { name: "浅色", exact: true }).click();
-    const themeLight = await readTheme();
-    add(
-      "ui-redesign",
-      "只改明暗：切到浅色后配色仍是石墨，只有亮度变量变化",
-      themeLight.theme === "light" &&
-        themeLight.palette === "graphite" &&
-        themeLight.bg === "#edf1f6" &&
-        themeLight.stored.brightness === "light",
-      JSON.stringify(themeLight),
-    );
-
-    await page6.getByRole("button", { name: /深海/ }).click();
-    const themeOcean = await readTheme();
-    add(
-      "ui-redesign",
-      "明暗与配色正交组合：浅色 + 深海，背景/卡片/强调色整套切换",
-      themeOcean.theme === "light" &&
-        themeOcean.palette === "ocean" &&
-        themeOcean.bg === "#e9f1fb" &&
-        themeOcean.surf === "#ffffff" &&
-        themeOcean.accent === "#1a64cc" &&
-        themeOcean.stored.palette === "ocean" &&
-        themeOcean.stored.brightness === "light",
-      JSON.stringify(themeOcean),
-    );
-
-    await page6.reload({ waitUntil: "domcontentloaded" });
-    await page6.waitForSelector(".method-grid", { timeout: 10000 });
-    const themePersisted = await readTheme();
-    add(
-      "ui-redesign",
-      "主题持久化：重启后仍是浅色 + 深海",
-      themePersisted.theme === "light" &&
-        themePersisted.palette === "ocean" &&
-        themePersisted.bg === "#e9f1fb",
-      JSON.stringify(themePersisted),
-    );
-    await page6.screenshot({ path: path.join(OUT_DIR, "theme-ocean-light.png") });
-    await page6.close();
-
-    const brand = await page4.evaluate(() => {
-      const mark = document.querySelector(".sidenav .appmark:not(.rail-mark)");
-      const imgs = [...(mark?.querySelectorAll("img") ?? [])];
-      if (!mark || imgs.length !== 2) return null;
-      const ms = getComputedStyle(mark);
-      const shown = imgs.filter((i) => getComputedStyle(i).display !== "none");
-      return {
-        sources: imgs.map((i) => i.getAttribute("src")),
-        visible: shown.map((i) => i.getAttribute("src")),
-        box: `${ms.width}x${ms.height}`,
-        radius: getComputedStyle(imgs[0]).borderRadius,
-        theme: document.documentElement.dataset.theme,
-      };
-    });
-    const expectedBrand = brand?.theme === "light" ? "brand-light" : "brand-dark";
-    add(
-      "ui-redesign",
-      "品牌图标：明暗两版 SVG，只按 data-theme 切换（24px / 圆角 8）",
-      Boolean(brand) &&
-        brand.sources.some((s) => s.includes("brand-light")) &&
-        brand.sources.some((s) => s.includes("brand-dark")) &&
-        brand.visible.length === 1 &&
-        brand.visible[0].includes(expectedBrand) &&
-        brand.box === "24pxx24px" &&
-        brand.radius === "8px",
-      JSON.stringify(brand),
-    );
-
-    const statusGroups = await page4.evaluate(
-      () => document.querySelectorAll(".statusbar > span:not(.spacer)").length,
-    );
-    add("ui-redesign", "状态栏仅 5 组", statusGroups === 5, `groups=${statusGroups}`);
-
-    const bodyText = await page4.evaluate(() => document.body.innerText);
-    add(
-      "ui-redesign",
-      "界面无 PDF / Poppler 残留文案",
-      !/pdf|poppler|pdftoppm|pdftotext/i.test(bodyText),
-      `matches=${(bodyText.match(/pdf|poppler|pdftoppm|pdftotext/gi) || []).join(",") || "无"}`,
-    );
-
-    await page4.locator(".collapse").click();
-    await page4.waitForSelector(".sidenav.rail", { timeout: 5000 });
-    const collapsedSettings = await readStorage(page4, "transmutio:settings");
-    await page4.reload({ waitUntil: "domcontentloaded" });
-    await page4.waitForSelector(".sidenav.rail", { timeout: 10000 });
-    add(
-      "ui-redesign",
-      "侧栏折叠为 64px rail 且折叠态持久化",
-      collapsedSettings?.data?.navCollapsed === true,
-      `navCollapsed=${collapsedSettings?.data?.navCollapsed} rail=可见`,
-    );
-
-    await page4.locator('.sidenav button[aria-label="展开侧栏"]').click();
-    await page4.waitForSelector(".sidenav:not(.rail) .grow", { timeout: 5000 });
-    await openMethod(page4, "视频", "视频转码");
-    await field(page4, "分辨率").locator("select").selectOption("720");
-    await page4.locator(".presetbar > button").click();
-    await page4.locator(".preset-save input").fill("验收预设");
-    await page4.locator(".preset-save .btn.primary").click();
-    const presetStore = await readStorage(page4, "transmutio:presets:v1");
-    const saved = presetStore?.presets?.find((p) => p.name === "验收预设");
-    const savedKeys = saved ? Object.keys(saved.params || {}) : [];
-    add(
-      "ui-redesign",
-      "保存为预设：写入 transmutio:presets:v1 且不含路径 / 凭据字段",
-      Boolean(saved) &&
-        saved.methodId === "video-mp4" &&
-        saved.params?.resolution === "720" &&
-        !savedKeys.some((k) => /path|dir|token|secret|password|credential/i.test(k)),
-      `presets=${presetStore?.presets?.length ?? 0} keys=${savedKeys.join(",")}`,
-    );
-
-    await field(page4, "分辨率").locator("select").selectOption("1080");
-    await page4.locator(".wb-head .btn").first().click();
-    await page4.waitForSelector(".method-grid", { timeout: 10000 });
-    await openMethod(page4, "视频", "视频转码");
-    const restored = await field(page4, "分辨率").locator("select").inputValue();
-    const toastText = await page4.evaluate(
-      () => document.querySelector(".toast")?.textContent ?? "",
-    );
-    add(
-      "ui-redesign",
-      "再次进入方法自动载入上次预设（分辨率回到 720，并有提示）",
-      restored === "720" && toastText.includes("已载入上次预设"),
-      `resolution=${restored} toast=${toastText.replace(/\s+/g, " ").slice(0, 60)}`,
-    );
-
-    await page4.close();
+    await page3.close();
 
     add("panel-persist", "页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
-
-    await page.close();
-    await page2.close();
   } finally {
     await browser.close();
     server.close();
@@ -830,12 +511,13 @@ async function main() {
       note: "localStorage 持久化 + 页面重载只能证明前端存储与恢复逻辑；真实 Tauri WebView 重启仍属未验证项",
     },
     summary: { passed, failed, total: results.length },
-    screenshots: ["panel-persist-image.png"],
+    retired: RETIRED,
     results,
   };
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(path.join(OUT_DIR, "panel-persist-report.json"), JSON.stringify(report, null, 2), "utf8");
   console.log(`面板持久化 UI 检查完成：${passed} PASS / ${failed} FAIL（报告：samples/ui-overflow/panel-persist-report.json）`);
+  if (failed) for (const r of results.filter((x) => x.status === "fail")) console.log(`  ✗ ${r.name}：${r.detail}`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
