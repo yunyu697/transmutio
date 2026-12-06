@@ -6089,6 +6089,7 @@ body.fl-marquee {
   min-width: 0;
 }
 .sq-shot {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6096,6 +6097,13 @@ body.fl-marquee {
   border: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.1);
   border-radius: 4px;
   background: #151a18;
+}
+/* 裁切填满时画面里最终留下的那块：虚线窗 = 保留部分，窗外被居中裁掉 */
+.sq-keep {
+  position: absolute;
+  border: 1px dashed rgba(240, 164, 60, 0.78);
+  border-radius: 3px;
+  pointer-events: none;
 }
 .sq-shot span {
   font-size: 9.5px;

@@ -463,6 +463,8 @@ impl Default for WatermarkParams {
 pub struct SeqParams {
     pub fps: u32,
     pub size_mode: String,
+    /// pad（默认：等比缩进 + 居中补黑边）| crop（等比放大铺满 + 居中裁切）
+    pub fit: String,
     pub width: u32,
     pub height: u32,
     pub encoder: String,
@@ -1133,12 +1135,20 @@ pub fn build_seq_video(
     ];
     let mut filters = Vec::new();
     if let Some((width, height)) = target.filter(|(w, h)| *w > 0 && *h > 0) {
-        filters.push(format!(
-            "scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos"
-        ));
-        filters.push(format!(
-            "pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
-        ));
+        if p.fit == "crop" {
+            // 裁切填满：先等比放大到铺满目标画幅，再居中裁掉超出部分（不拉伸、不补黑边）。
+            filters.push(format!(
+                "scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos"
+            ));
+            filters.push(format!("crop={width}:{height}"));
+        } else {
+            filters.push(format!(
+                "scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos"
+            ));
+            filters.push(format!(
+                "pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
+            ));
+        }
     }
     filters.push("setsar=1".into());
     filters.push("format=yuv420p".into());
@@ -4270,6 +4280,7 @@ mod tests {
             encoder: "libx264".into(),
             quality: 20,
             bitrate_kbps: 0,
+            ..Default::default()
         };
         let args = build_seq_video("dir/frame_%04d.png", "out.mp4", &p, Some((320, 240)), 7, 7);
         assert_eq!(
@@ -4289,6 +4300,37 @@ mod tests {
             vf.contains("scale=320:240") && vf.contains("pad=320:240"),
             "{vf}"
         );
+    }
+
+    #[test]
+    fn seq_crop_fit_scales_up_and_crops_instead_of_padding() {
+        // crop：铺满再居中裁；pad（默认）：缩进再补黑边。两者互斥，不能同时出现。
+        let crop = SeqParams {
+            fps: 12,
+            size_mode: "fixed".into(),
+            fit: "crop".into(),
+            width: 320,
+            height: 240,
+            ..Default::default()
+        };
+        let args = build_seq_video("dir/frame_%04d.png", "out.mp4", &crop, Some((320, 240)), 7, 7);
+        let vf = args[args.iter().position(|a| a == "-vf").unwrap() + 1].clone();
+        assert!(vf.contains("force_original_aspect_ratio=increase"), "{vf}");
+        assert!(vf.contains("crop=320:240"), "{vf}");
+        assert!(!vf.contains("pad="), "裁切模式不该再补黑边：{vf}");
+
+        let pad = SeqParams {
+            fps: 12,
+            size_mode: "fixed".into(),
+            width: 320,
+            height: 240,
+            ..Default::default()
+        };
+        let args = build_seq_video("dir/frame_%04d.png", "out.mp4", &pad, Some((320, 240)), 7, 7);
+        let vf = args[args.iter().position(|a| a == "-vf").unwrap() + 1].clone();
+        assert!(vf.contains("force_original_aspect_ratio=decrease"), "{vf}");
+        assert!(vf.contains("pad=320:240"), "{vf}");
+        assert!(!vf.contains("crop=320:240"), "{vf}");
     }
 
     #[test]

@@ -35,8 +35,10 @@ export interface SeqPlan {
   ext: string | null;
   /** 统一后的输出画幅；达不到（同尺寸策略下尺寸不一）时为 null */
   target: { w: number; h: number } | null;
-  /** 是否需要 scale + pad（混合画幅会被居中塞进黑边，不裁切） */
+  /** 尺寸不一致时需要处理的画面（补黑边或裁切） */
   padded: boolean;
+  /** pad（补黑边）| crop（裁切填满） */
+  fit: "pad" | "crop";
   /** 尺寸不同的张数 */
   mixed: number;
   checks: SeqCheck[];
@@ -170,8 +172,27 @@ export function seqPlan(files: MediaInfo[], params: SeqParams): SeqPlan | null {
   }
 
   const padded = Boolean(target && mixed > 0);
-  if (padded && sizeOk) {
-    warnings.push(`有 ${mixed} 张尺寸和统一画幅不同：它们会被等比缩进 ${target!.w}×${target!.h} 并居中补黑边（不裁切）。`);
+  const fit: "pad" | "crop" = params.fit === "crop" ? "crop" : "pad";
+  if (padded && sizeOk && known) {
+    const oddFile = files[dims.findIndex((d) => d.w !== known.w || d.h !== known.h)] ?? files[0];
+    if (fit === "crop") {
+      const info = seqFitInfo(oddFile, target, "crop");
+      const cutX = info ? Math.round(info.crop.x) : 0;
+      const cutY = info ? Math.round(info.crop.y) : 0;
+      const which = [
+        cutX ? `左右各裁 ${cutX} px` : "",
+        cutY ? `上下各裁 ${cutY} px` : "",
+      ]
+        .filter(Boolean)
+        .join("、");
+      warnings.push(
+        `有 ${mixed} 张尺寸和统一画幅不同：「裁切填满」会把它们等比放大到铺满 ${target!.w}×${target!.h}，再居中裁掉超出部分（${oddFile.name} ${which}）。`,
+      );
+    } else {
+      warnings.push(
+        `有 ${mixed} 张尺寸和统一画幅不同：它们会被等比缩进 ${target!.w}×${target!.h} 并居中补黑边（不裁切）。`,
+      );
+    }
   }
   if (mode === "max" && known) {
     const maxW = Math.max(...dims.map((d) => d.w));
@@ -223,10 +244,41 @@ export function seqPlan(files: MediaInfo[], params: SeqParams): SeqPlan | null {
     ext,
     target,
     padded,
+    fit,
     mixed,
     checks,
     problems,
     warnings,
+  };
+}
+
+/**
+ * 单张图在统一画幅里的实际几何——照 ffmpeg 的两套滤镜算，供卡面画「保留窗」与读裁切量：
+ * pad 走 `force_original_aspect_ratio=decrease` + `pad`（缩进、四周留黑）；
+ * crop 走 `force_original_aspect_ratio=increase` + `crop`（放大铺满、居中裁掉超出部分）。
+ * `crop`/`bars` 都是输出像素，`kept` 是画面上最终留下的那块。
+ */
+export function seqFitInfo(
+  file: MediaInfo,
+  target: { w: number; h: number } | null,
+  fit: "pad" | "crop",
+) {
+  const w = file.width ?? 0;
+  const h = file.height ?? 0;
+  if (!target || !w || !h) return null;
+  const scale =
+    fit === "crop"
+      ? Math.max(target.w / w, target.h / h)
+      : Math.min(target.w / w, target.h / h);
+  const drawnW = w * scale;
+  const drawnH = h * scale;
+  return {
+    scale,
+    drawnW,
+    drawnH,
+    crop: { x: Math.max(0, (drawnW - target.w) / 2), y: Math.max(0, (drawnH - target.h) / 2) },
+    bars: { x: Math.max(0, (target.w - drawnW) / 2), y: Math.max(0, (target.h - drawnH) / 2) },
+    kept: { w: Math.min(target.w, drawnW), h: Math.min(target.h, drawnH) },
   };
 }
 

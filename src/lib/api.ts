@@ -414,6 +414,8 @@ export interface SeqParams {
   fps: number;
   /** source（要求同尺寸）| first | max | fixed */
   sizeMode: "source" | "first" | "max" | "fixed";
+  /** pad（默认：等比缩进 + 补黑边）| crop（等比放大铺满 + 居中裁切） */
+  fit: "pad" | "crop";
   width: number;
   height: number;
   encoder: string;

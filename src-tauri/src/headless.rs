@@ -219,6 +219,36 @@ fn average_psnr(ffmpeg: &str, left: &Path, right: &Path) -> Result<f64, String> 
         .ok_or_else(|| format!("无法解析 PSNR：{}", marker.trim()))
 }
 
+/// 取指定帧左上角 8×8 的平均灰度（0..255）：黑边 ≈16、纯白 ≈235。
+/// 用来区分「补黑边」与「裁切填满」——同一张白图，补黑边的角落一定是黑的。
+/// 取第 n 帧而不是首帧：序列的「统一画幅」由首帧决定，首帧永远铺满，看不出区别。
+fn corner_gray(ffmpeg: &str, path: &Path, frame: u32) -> Result<u8, String> {
+    let filter = format!("select=eq(n\\,{frame}),crop=8:8:0:0,scale=1:1:flags=area,format=gray");
+    let out = std::process::Command::new(ffmpeg)
+        .args([
+            "-hide_banner",
+            "-v",
+            "error",
+            "-i",
+            &path.to_string_lossy(),
+            "-vf",
+            &filter,
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .map_err(|e| format!("启动 ffmpeg 失败：{e}"))?;
+    out.stdout
+        .first()
+        .copied()
+        .ok_or_else(|| format!("未取到灰度像素：{}", String::from_utf8_lossy(&out.stderr).trim()))
+}
+
 fn run_ffmpeg(ffmpeg: &str, args: &[String]) -> Result<(), String> {
     let out = std::process::Command::new(ffmpeg)
         .args(args)
@@ -2658,7 +2688,107 @@ pub async fn run_checks(report_path: &str) -> i32 {
             Err(e) => fail(&mut results, "抽帧：一个任务整批两个视频，各自编号", e),
         }
 
-        // 12) 关机：只做命令构造断言，绝不执行
+        // 12) 序列成片：同一批白图（1600×900 + 1000×1000，按首帧成 1600×900），
+        //     「裁切填满」左上角应是白的（裁掉了 900 高的上下溢出），「补黑边」左上角必是黑的。
+        let seq_dir = workspace.join("seq_src");
+        let _ = std::fs::create_dir_all(&seq_dir);
+        let seq_wide = seq_dir.join("fit_0001.png");
+        let seq_tall = seq_dir.join("fit_0002.png");
+        let draw_white = |path: &Path, size: &str| -> Result<(), String> {
+            run_ffmpeg(
+                &ffmpeg_path,
+                &[
+                    "-hide_banner".into(),
+                    "-v".into(),
+                    "error".into(),
+                    "-f".into(),
+                    "lavfi".into(),
+                    "-i".into(),
+                    format!("color=c=white:s={size}"),
+                    "-frames:v".into(),
+                    "1".into(),
+                    "-y".into(),
+                    path.to_string_lossy().to_string(),
+                ],
+            )
+        };
+        match draw_white(&seq_wide, "1600x900").and_then(|_| draw_white(&seq_tall, "1000x1000")) {
+            Err(e) => fail(&mut results, "序列成片：补黑边与裁切填满的角落像素相反", e),
+            Ok(_) => {
+                let seq_inputs = vec![
+                    seq_wide.to_string_lossy().to_string(),
+                    seq_tall.to_string_lossy().to_string(),
+                ];
+                let mut detail: Vec<String> = Vec::new();
+                let mut ok = true;
+                for (fit, corner_should_be_white) in [("crop", true), ("pad", false)] {
+                    let out_dir = workspace.join(format!("seq_{fit}"));
+                    let _ = std::fs::create_dir_all(&out_dir);
+                    let spec = JobSpec {
+                        kind: "image-seq-video".into(),
+                        input: seq_inputs[0].clone(),
+                        inputs: seq_inputs.clone(),
+                        output_dir: out_dir.to_string_lossy().to_string(),
+                        output_stem: Some(format!("fit-{fit}")),
+                        name_template: None,
+                        conflict: None,
+                        params: json!({
+                            "fps": 2,
+                            "sizeMode": "first",
+                            "fit": fit,
+                            "width": 0,
+                            "height": 0,
+                            "encoder": "auto",
+                            "quality": 23,
+                            "bitrateKbps": 0
+                        }),
+                    };
+                    match run_one(&ctx, spec, 90).await {
+                        Ok(job) if job.status == "done" => {
+                            match corner_gray(&ffmpeg_path, Path::new(&job.output), 1) {
+                                Ok(gray) => {
+                                    let hit = if corner_should_be_white {
+                                        gray > 180
+                                    } else {
+                                        gray < 60
+                                    };
+                                    ok &= hit;
+                                    detail.push(format!(
+                                        "{fit} 第 2 帧左上角灰度 {gray}（期望{}，{}）",
+                                        if corner_should_be_white { "白 >180" } else { "黑 <60" },
+                                        if hit { "符合" } else { "不符" }
+                                    ));
+                                }
+                                Err(e) => {
+                                    ok = false;
+                                    detail.push(format!("{fit} {e}"));
+                                }
+                            }
+                        }
+                        Ok(job) => {
+                            ok = false;
+                            detail.push(format!(
+                                "{fit} status={} {}",
+                                job.status,
+                                job.message.clone().unwrap_or_default()
+                            ));
+                        }
+                        Err(e) => {
+                            ok = false;
+                            detail.push(format!("{fit} {e}"));
+                        }
+                    }
+                }
+                let text = detail.join("；");
+                if ok {
+                    pass(&mut results, "序列成片：补黑边与裁切填满的角落像素相反", text);
+                } else {
+                    fail(&mut results, "序列成片：补黑边与裁切填满的角落像素相反", text);
+                }
+            }
+        }
+
+        // 13) 关机：只做命令构造断言，绝不执行
         let shutdown = crate::after::shutdown_command(60);
         // Windows 走 `shutdown /s /t 60`；Linux 走 `shutdown -h +1`（分秒语义不同，断言按平台分开）。
         let built = if cfg!(windows) {

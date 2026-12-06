@@ -182,6 +182,7 @@ function PanelFoot({
 const DEFAULT_SEQ: SeqParams = {
   fps: 24,
   sizeMode: "source",
+  fit: "pad",
   width: 1920,
   height: 1080,
   encoder: "auto",
@@ -326,6 +327,18 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
                     onChange={(event) => set("height", Number(event.target.value))} />
                 </Field>
               </div>
+            ) : null}
+            {params.sizeMode !== "source" ? (
+              <Field label="多余部分">
+                <Segmented
+                  value={params.fit}
+                  onChange={(value) => set("fit", value)}
+                  options={[
+                    { value: "pad", label: "补黑边" },
+                    { value: "crop", label: "裁切填满" },
+                  ]}
+                />
+              </Field>
             ) : null}
             <Group title="其余参数" icon="settings" collapsed count={3}>
               <Field label="编码器">
