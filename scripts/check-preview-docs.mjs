@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/**
+ * 校对 scripts/preview-README.md 里的退出码表与代码是否一致。
+ *
+ * 为什么要有这一步：这类「码 → 含义」的对照表三个月必漂——改了退出码、忘了改文档，
+ * 下一个人按文档排错会排到错的地方（上一轮就吃过：文档里写的 must 条数还是 v3 时点的）。
+ * 所以文档里留一段机器可读的块，这里读回来比。
+ *
+ * README 里要有：
+ *   <!-- exit-codes
+ *   gate: 0 1 2 3 4 5 6 7
+ *   structure: 0 1 8
+ *   registry: 0 6
+ *   structure-check: 0 8
+ *   -->
+ *
+ * 三个脚本各支持 --exit-codes（不启浏览器、秒回）。
+ * 退出码：0 一致 / 1 不一致或读不到。
+ *
+ * 用法：node scripts/check-preview-docs.mjs
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const README = path.join(ROOT, "scripts", "preview-README.md");
+
+const problems = [];
+const notes = [];
+
+function codesOf(script, ...args) {
+  const out = execFileSync(process.execPath, [path.join(ROOT, "scripts", script), "--exit-codes", ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  return JSON.parse(out);
+}
+
+// 文档里声明的
+let declared = null;
+if (!fs.existsSync(README)) {
+  problems.push(`没有 ${README}`);
+} else {
+  const text = fs.readFileSync(README, "utf8");
+  const block = text.match(/<!--\s*exit-codes\s*([\s\S]*?)-->/);
+  if (!block) {
+    problems.push("README 里没有 <!-- exit-codes … --> 块");
+  } else {
+    declared = {};
+    for (const line of block[1].split("\n")) {
+      const m = line.match(/^\s*([a-z-]+)\s*:\s*(.+?)\s*$/);
+      if (!m) continue;
+      declared[m[1]] = m[2]
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map(Number)
+        .sort((a, b) => a - b);
+    }
+  }
+}
+
+if (declared) {
+  // 代码里的
+  const probe = codesOf("preview-probe.cjs");
+  const actual = {
+    gate: [...new Set(Object.values(probe.gate))].sort((a, b) => a - b),
+    structure: [...new Set(Object.values(probe.structure))].sort((a, b) => a - b),
+    registry: [...new Set(Object.values(codesOf("check-preview-registry.mjs").registry))].sort((a, b) => a - b),
+    "structure-check": [...new Set(Object.values(codesOf("check-preview-structure.mjs").structureCheck))].sort((a, b) => a - b),
+  };
+
+  for (const key of Object.keys(actual)) {
+    const want = actual[key];
+    const got = declared[key];
+    if (!got) {
+      problems.push(`README 的 exit-codes 块里缺 ${key}（代码里是 ${want.join(" ")}）`);
+      continue;
+    }
+    const same = want.length === got.length && want.every((v, i) => v === got[i]);
+    if (!same) problems.push(`${key}：文档写 ${got.join(" ")}，代码是 ${want.join(" ")}`);
+    else notes.push(`${key} = ${want.join(" ")}`);
+  }
+}
+
+if (problems.length) {
+  console.log(`[docs] 不通过 ${problems.length} 处：`);
+  for (const p of problems) console.log(`  ${p}`);
+  console.log("[docs] 照代码改 README 的 <!-- exit-codes --> 块，别反过来改代码迁就文档。");
+} else {
+  console.log(`[docs] 通过：README 的退出码表与代码一致（${notes.join("；")}）`);
+}
+process.exit(problems.length ? 1 : 0);

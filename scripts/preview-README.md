@@ -1,0 +1,88 @@
+# 预览链路验收手册
+
+九张预览卡的几何、配色、状态、字体已经是基线；改了就会红。这页只回答两件事：**东西在哪**、**红了按什么顺序修**。
+
+不放在文档站，是故意的：这页和代码在同一个仓库、同一次提交里，改判据的人顺手就要改它。
+
+<!-- exit-codes
+gate: 0 1 2 3 4 5 6 7
+structure: 0 1 8
+registry: 0 6
+structure-check: 0 8
+-->
+
+上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把三个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
+
+## 一、四类文件，别搞混
+
+| 类别 | 文件 | 什么时候动 | 动了要不要重跑 |
+| --- | --- | --- | --- |
+| 尺子 | `scripts/preview-probe.cjs`、`preview-registry.cjs`、`preview-cards.json`、`check-preview-*.mjs` | 改采集、改判据、加卡登记 | 要。改尺子后界面没变 → `--judge`（秒级）；不肯判就老实重测 |
+| 期望 | `scripts/preview-probe.expect.json` | 只由 `--update` / `--accept` 写 | 不要手改。手改等于把基线改成「我觉得应该这样」 |
+| 报告 | `samples/preview-probe.<mode>.json`、`samples/preview-structure.<mode>.json` | 每次跑自动写 | `samples/` 在 `.gitignore`，不入库 |
+| 产物 | `dist/index.html` 等 | `npm run build` | 重建后旧结构戳自动作废 |
+
+判据集合 = `scripts/preview-*.{cjs,mjs,json}`，**但排除 `preview-probe.expect.json`**（基线是被量的对象，不是尺子）。
+
+## 二、命令与代价
+
+| 命令 | 干什么 | 启浏览器 | 大约 |
+| --- | --- | --- | --- |
+| `node scripts/check-preview-registry.mjs` | 源码 `data-pv` ↔ 清单 ↔ 采集行三方对齐 | 否 | 0.2 s |
+| `node scripts/check-preview-structure.mjs` | 这一版 dist 有没有跑过结构比对 | 否 | 0 ms |
+| `npm run verify:preview:gate` | 门禁：报告新、dist 新、判据新、基线一致、无报错 | 否 | 0.6 s |
+| `npm run verify:preview:judge` | 界面没变、只是尺子变了 → 重判并盖 `judgeStamp` | 否 | 0.8 s |
+| `npm run verify:preview:all` | 两段并行全量（默认 + 皮肤） | 是 | ~3 分半 |
+| `npm run verify:preview:structure` | 两段并行只比结构（不写报告、不碰基线） | 是 | ~4 分 |
+| `npm run verify:preview:accept` | 拿上一份报告刷基线（确认过漂移再用） | 否 | 0.3 s |
+| `npm run ship` | build → 并行全量 → 并行 gate | 是 | ~4 分 |
+
+皮肤段单独跑：`--skins` 加在任意子命令后面（`npm run verify:preview -- --skins`）。
+
+## 三、退出码
+
+`--gate` / `--judge`（同一套码）：
+
+| 码 | 含义 | 第一反应 |
+| --- | --- | --- |
+| 0 | 通过 | — |
+| 1 | 基线漂移，或页面有报错 | 看清单，确认是自己改的 → `accept`；不是 → 修 |
+| 2 | 没有报告，或没有基线 | 先 `build` 再采集 |
+| 3 | 报告早于源码，或按旧判据判的 | 改了界面 → 重测；只改了尺子 → `judge` |
+| 4 | dist 早于源码 | `npm run build` 再采集 |
+| 5 | 模式错配（default 报告拿去判 skins） | 用对段 |
+| 6 | 预览卡注册表不通过 | `check-preview-registry` 看具体是哪张卡 |
+| 7 | 环境不一致（平台 / Chrome 大版本 / dpr / 视口 / 字体度量） | 回基线那台机器；确实要比 → `PROBE_ALLOW_ENV_MISMATCH=1` |
+
+`--structure`：0 一致；8 行名集合不等；1 结构没变但有报错或注册表问题。
+`check-preview-registry`：0 通过；6 不通过。
+`check-preview-structure`：0 通过；8 没戳 / 戳过期 / 缺一段。
+
+## 四、红了按这个顺序修
+
+1. **`registry=6`** → 先修登记。新卡要三样齐：根节点 `data-pv`、`preview-cards.json` 登记、至少一条采集行。
+2. **`structure=8`** → 跑 `npm run verify:preview:structure`（两段，约 4 分钟）。它只证结构，不写报告。
+3. **`default=3` / `skins=3`** → 先问「界面动了没有」。动了就重测；没动、只改了 `scripts/preview-*` 就 `judge`。**别直接 accept**——accept 会把「按旧尺子量的」这份报告升成基线。
+4. **`=4`** → `npm run build`，然后重测（或 `verify:preview:all`）。
+5. **`=1`** → 逐条看漂移清单，确认每条都是自己改的，再 `accept`。看不明白的一条都不要接受。
+6. **`=7`** → 不是 bug，是「这份数跟那份基线不是一回事」。回基线那台机器，或在本机重建基线。
+7. **`=2`** → 没有报告：`npm run build && npm run verify:preview:all`。
+
+## 五、CI 跑什么
+
+| 作业 | 内容 | 断得住 | 断不住 |
+| --- | --- | --- | --- |
+| frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → build | 颜色字面量、登记对齐、类型、构建 | 任何渲染结果 |
+| ui-headless（windows） | 同上 + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错 | 几何数值 |
+| 本机 pre-push | registry → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+
+几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
+
+## 六、两条铁律
+
+- **改了判据（尺子）→ 必须重判或重测**，否则旧报告是在替新尺子说话。
+- **改了界面 → 必须重测**，`accept` 不能代替重测：它接受的是「这份报告」，不是「这个界面」。
+
+## 七、当前规模
+
+13 张预览卡、28 条关键档位、93 条 `must`、清单 v5；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 3 分半。

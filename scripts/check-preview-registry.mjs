@@ -21,6 +21,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REGISTRY = path.join(ROOT, "scripts", "preview-cards.json");
 const SRC = path.join(ROOT, "src");
 const EXIT = { pass: 0, issues: 6 };
+// 机器可读出口：scripts/check-preview-docs.mjs 用它校对 README 里的退出码表
+if (process.argv.includes("--exit-codes")) {
+  console.log(JSON.stringify({ registry: EXIT }, null, 2));
+  process.exit(0);
+}
 
 const { loadRegistry, registrySelfIssues } = require("./preview-registry.cjs");
 

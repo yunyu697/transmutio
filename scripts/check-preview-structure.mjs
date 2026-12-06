@@ -25,6 +25,12 @@ const SAMPLES = path.join(ROOT, "samples");
 const DIST = path.join(ROOT, "dist", "index.html");
 const WANT = ["default", "skins"];
 const JSON_OUT = process.argv.includes("--json");
+const EXIT = { pass: 0, missing: 8 };
+// 机器可读出口：scripts/check-preview-docs.mjs 用它校对 README 里的退出码表
+if (process.argv.includes("--exit-codes")) {
+  console.log(JSON.stringify({ structureCheck: EXIT }, null, 2));
+  process.exit(0);
+}
 
 const problems = [];
 const notes = [];
@@ -64,4 +70,4 @@ if (JSON_OUT) {
 } else {
   console.log(`[structure-check] 通过：这一版 dist 两段结构比对都跑过（${notes.join("；")}）`);
 }
-process.exit(problems.length ? 8 : 0);
+process.exit(problems.length ? EXIT.missing : EXIT.pass);

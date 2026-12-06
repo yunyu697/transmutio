@@ -323,11 +323,11 @@ function finishStructure(captures, lineCount, errs, env) {
     console.log(`[structure] 不通过 ${problems.length} 处：`);
     for (const p of problems) console.log(`  ${p}`);
     // 8 = 行名集合不等（结构变了）；1 = 结构没变但有页面报错 / 注册表 / 颜色角色问题
-    process.exit(structural ? 8 : 1);
+    process.exit(structural ? STRUCTURE_EXIT.structural : STRUCTURE_EXIT.other);
   }
   console.log(`[structure] 通过：${expected.length} 行在、13 张卡齐全、无页面报错。换机器只证结构，不证几何。`);
   stampStructure(lineCount, names.length, env);
-  process.exit(0);
+  process.exit(STRUCTURE_EXIT.pass);
 }
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -484,6 +484,14 @@ const GATE_EXIT = {
   registry: 6,
   env: 7,
 };
+
+// 退出码的机器可读出口：scripts/check-preview-docs.mjs 拿它校对 scripts/preview-README.md，
+// 免得「文档里的码」和「代码里的码」各说各话（这类对照表三个月必漂）。不启浏览器，秒回。
+const STRUCTURE_EXIT = { pass: 0, other: 1, structural: 8 };
+if (ARGS.has("--exit-codes")) {
+  console.log(JSON.stringify({ gate: GATE_EXIT, structure: STRUCTURE_EXIT }, null, 2));
+  process.exit(0);
+}
 
 /** 报告与基线的运行环境能不能比：平台不同、Chrome 大版本不同，几何与颜色都不保证一致。 */
 function envMismatch(report, baseline) {
