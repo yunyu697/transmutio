@@ -67,13 +67,13 @@ inputs: 0 9
 
 ## 三补、「报告够不够新」比的是哪些文件
 
-`gate=3` / `gate=4` 背后是 `sourceStamps()`：它拿「会进 dist 的输入」的最大 mtime 去比报告和 dist。这个集合原先手写在探针里，漏了 `public/**` 和 `package-lock.json` —— 改一张 public 里的图，dist 换了、stamp 不动、gate 说「报告比源码新」，于是全绿推上去一个谁都没量过的界面。**漏输入的表现不是红，是假绿**，所以它现在按「怎么进 dist」派生（`scripts/preview-inputs.cjs`）：
+`gate=3` / `gate=4` 背后是 `sourceStamps()`：它拿「会进 dist 的输入」的最大 mtime 去比报告和 dist。这个集合原先手写在探针里，漏了 `public/**` 和 `package-lock.json` —— 改一张 public 里的图，dist 换了、stamp 不动、gate 说「报告比源码新」，于是全绿推上去一个谁都没量过的界面。**漏输入的表现不是红，是假绿**，所以它现在按「怎么进 dist」派生（`scripts/preview-inputs.cjs`），分两层：
 
-- `src/**`（全部）、`public/**`（存在才收）
-- 根目录：`index.html`、`package.json`、`package-lock.json`、`*.config.{ts,js,mjs,cjs}`、`tsconfig*.json`
-- 不进 dist 的不收：`src-tauri`、`tests`、`scripts`、`samples`、日志、md
+- **目录约定**：`src/**`（全部）、`public/**`（存在才收）；根目录 `index.html`、`package.json`、`package-lock.json`、`*.config.{ts,js,mjs,cjs}`、`tsconfig*.json`
+- **真实引用图**：从 `index.html` 的 `src`/`href` 与 `src/**` 的 `from` / `import` / `import()` / `require()` / `url()` 解析相对路径，落在仓库内、又不在 `src`/`public` 下的文件一并收进来。典型漏网：logo 放在 `assets/` 再 `import "../assets/logo.svg"` —— 它进 dist，却不在任何目录约定里
+- 两边都不收：`src-tauri`、`tests`、`scripts`、`samples`、`node_modules`、外链、`data:`、日志、md
 
-`check-preview-inputs` 只做一件事：根目录出现一个「像构建输入」（js/ts/json/html/css/图片/字体）却既没被收进集合、也没在 `EXCLUDED` 里写理由的文件，就 `inputs=9` 并打文件名。加输入时改的是派生规则，不是往枚举里补一行。
+`check-preview-inputs` 做两件事：根目录出现一个「像构建输入」（js/ts/json/html/css/图片/字体）却既没被收进集合、也没在 `EXCLUDED` 里写理由的文件，就 `inputs=9` 并打文件名；通过时打印「目录约定 N + 引用图 M」，把补进来的每一条按 `assets/logo.svg ← src/components/Header.tsx` 列出来。加输入时改的是派生规则，不是往枚举里补一行。
 
 ## 四、红了按这个顺序修
 
@@ -108,13 +108,13 @@ inputs: 0 9
 | 被验的检查 | 好输入 | 坏输入 |
 | --- | --- | --- |
 | registry | 卡与源码对齐 → 0 | 源码少 `data-pv` / 多出未登记卡 / 关键档位没写 must / 卡没声明 prefixes / prefixes 指向不存在的命名空间 → 6 |
-| inputs | src + 根配置 + 锁文件都收 → 0 | 根目录多一个 `theme.css`（像构建输入却没人收）→ 9 |
+| inputs | src + 根配置 + 锁文件 + 引用图都收 → 0 | 根目录多一个 `theme.css`（像构建输入却没人收）→ 9；`src` 引 `../assets/mark.svg` 与 `index.html` 引 `/vendor/vendor.js` 被补进来；裸包名 / 缺文件不算 |
 | colors | 中性灰 → 0 | 清单声明的新命名空间里有硬编码橙 / 卡没声明 prefixes → 1 |
 | structure-check | dist 与指纹都对 → 0 | 尺子变了没重跑 / dist 重建过 / 缺一段 → 8 |
 | docs | 块与代码一致 → 0 | 码写错 / 没有块 / README 不存在 → 1 |
 
-它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 21 不符。这道必须排在其余几道**前面**——它坏掉时，后面六道会一起变成假绿。
+它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 24 不符。这道必须排在其余几道**前面**——它坏掉时，后面六道会一起变成假绿。
 
 ## 七、当前规模
 
-13 张预览卡、28 条关键档位、93 条 `must`、清单 v6；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 2 分 40（实测 159.4 s）。
+13 张预览卡、28 条关键档位、93 条 `must`、清单 v6；构建输入 71 个文件（约定 71 + 引用图 0）；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 2 分 40（实测 159.4 s）。

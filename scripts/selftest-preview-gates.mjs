@@ -164,6 +164,25 @@ write(path.join(inRoot, "public", "logo.svg"), "<svg/>\n");
 write(path.join(inRoot, "src-tauri", "Cargo.toml"), "[package]\n");
 expect("inputs: src-tauri 不算 dist 输入 → 0", run("check-preview-inputs.mjs", inEnv), 0, "Rust 侧不该被算进来");
 
+// 引用图那一层：目录约定管不到「放在 src 外、但被 import 进来」的资产
+write(path.join(inRoot, "assets", "mark.svg"), "<svg/>\n");
+write(path.join(inRoot, "src", "App.tsx"), 'import mark from "../assets/mark.svg";\nimport React from "react";\nimport("../assets/missing.svg");\nexport default mark;\n');
+const refFacts = JSON.parse(run("check-preview-inputs.mjs", inEnv, ["--json"]).out).facts;
+check(
+  "inputs: src 引 ../assets/mark.svg → 被补进来（裸包名与缺文件不算）",
+  refFacts.external === 1 && refFacts.count === 8 && refFacts.externalList[0] === "assets/mark.svg ← src/App.tsx",
+  `external=${refFacts.external} count=${refFacts.count} list=${JSON.stringify(refFacts.externalList)}`,
+);
+write(path.join(inRoot, "index.html"), '<script type="module" src="/vendor/vendor.js"></script>\n');
+write(path.join(inRoot, "vendor", "vendor.js"), "console.log(1);\n");
+const htmlFacts = JSON.parse(run("check-preview-inputs.mjs", inEnv, ["--json"]).out).facts;
+check(
+  "inputs: index.html 引 /vendor/vendor.js → 也被补进来",
+  htmlFacts.external === 2 && htmlFacts.externalList.includes("vendor/vendor.js ← index.html"),
+  `external=${htmlFacts.external} list=${JSON.stringify(htmlFacts.externalList)}`,
+);
+expect("inputs: 补进引用图后仍通过 → 0", run("check-preview-inputs.mjs", inEnv), 0, "补入不应引入新告警");
+
 // ---------- 假 README：退出码对账 ----------
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;

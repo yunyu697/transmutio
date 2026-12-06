@@ -33,12 +33,16 @@ if (process.argv.includes("--exit-codes")) {
   process.exit(0);
 }
 
-const { uiInputs, uncoveredInputs } = require("./preview-inputs.cjs");
+const { uiInputs, baseInputs, externalRefs, uncoveredInputs } = require("./preview-inputs.cjs");
 const inputs = uiInputs(ROOT);
 const bad = uncoveredInputs(ROOT);
+const ext = externalRefs(ROOT);
 
 const facts = {
   count: inputs.length,
+  base: baseInputs(ROOT).size,
+  external: ext.length,
+  externalList: ext.map((r) => `${r.file} ← ${r.from}`),
   hasPublic: fs.existsSync(path.join(ROOT, "public")),
   hasLock: inputs.some((p) => path.basename(p) === "package-lock.json"),
   rootConfigs: inputs.filter((p) => path.dirname(p) === ROOT).map((p) => path.basename(p)).sort(),
@@ -48,9 +52,10 @@ if (process.argv.includes("--json")) {
   console.log(JSON.stringify({ ok: !bad.length, facts, uncovered: bad }, null, 2));
 } else {
   console.log(
-    `构建输入：${facts.count} 个文件（public ${facts.hasPublic ? "在" : "无"}、锁文件 ${facts.hasLock ? "在" : "无"}）`,
+    `构建输入：${facts.count} 个文件 = 目录约定 ${facts.base} + 引用图 ${facts.external}（public ${facts.hasPublic ? "在" : "无"}、锁文件 ${facts.hasLock ? "在" : "无"}）`,
   );
   console.log(`根目录配置：${facts.rootConfigs.join(" ") || "（无）"}`);
+  for (const r of facts.externalList) console.log(`  引用图补入：${r}`);
   if (bad.length) {
     console.log(`[inputs] 不通过 ${bad.length} 处：`);
     for (const b of bad) console.log(`  ${b.file}：${b.why}`);
