@@ -323,35 +323,34 @@ function sourceStamps() {
     if (fs.existsSync(p)) uiMax = Math.max(uiMax, fs.statSync(p).mtimeMs);
   }
   const allMax = Math.max(uiMax, fs.statSync(path.join(ROOT, "scripts", "preview-probe.cjs")).mtimeMs);
-  return { ui: uiMax, all: allMax };
+  // 判据来源不止探针本体：注册表模块、清单、色源自检脚本改了，旧报告也不能再替新判据背书
+  const judgeDir = path.join(ROOT, "scripts");
+  let judgeMax = allMax;
+  for (const e of fs.readdirSync(judgeDir, { withFileTypes: true })) {
+    if (!e.isFile() || !/^preview-.*\.(cjs|mjs|json)$/.test(e.name)) continue;
+    judgeMax = Math.max(judgeMax, fs.statSync(path.join(judgeDir, e.name)).mtimeMs);
+  }
+  return { ui: uiMax, all: judgeMax };
 }
 
 // —— 预览卡注册表校验 ——
 // 基线只能发现「量到的数变了」，发现不了「新加一张卡却根本没量」。所以另立一张清单：
-// 卡片 id（根节点 data-pv）↔ 必须存在的采集行，双向对齐，缺一头都算失败。
+// 卡片 id（根节点 data-pv）↔ 必须存在的采集行 ↔ 关键档位，双向对齐，缺一头都算失败。
+// 校验逻辑单独放 scripts/preview-registry.cjs：能脱离浏览器单测，不必跑整轮。
+const { loadRegistry, registryIssues: checkRegistry } = require("./preview-registry.cjs");
 const REGISTRY = path.join(ROOT, "scripts", "preview-cards.json");
 function registryIssues(captures) {
-  if (!fs.existsSync(REGISTRY)) return [`注册表缺失：${REGISTRY}`];
-  const reg = JSON.parse(fs.readFileSync(REGISTRY, "utf8"));
-  const declared = Object.keys(reg.cards ?? {});
-  const seen = captures["卡片注册"]?.cards;
-  if (!seen) return ["报告里没有「卡片注册」这行：探针没装观察器，或上一份报告是旧版探针出的"];
-  const issues = [];
-  for (const id of seen) {
-    if (!declared.includes(id)) issues.push(`没登记的预览卡：data-pv="${id}" 渲染过，但 scripts/preview-cards.json 里没有它`);
+  let reg;
+  try {
+    reg = loadRegistry(REGISTRY);
+  } catch (e) {
+    return [e.message];
   }
-  for (const id of declared) {
-    if (!seen.includes(id)) issues.push(`登记了但没渲染过：${id}（${reg.cards[id].name}）—— 卡没挂出来，或这一轮没走到它`);
-    for (const line of reg.cards[id].lines ?? []) {
-      if (!(line in captures)) issues.push(`缺采集行：${id}（${reg.cards[id].name}）要求「${line}」，报告里没有`);
-    }
-  }
-  return issues;
+  return checkRegistry(captures, reg);
 }
 
-const GATE_EXIT = {  pass: 0,
-  drift: 1,
-  missing: 2,
+const GATE_EXIT = {
+  pass: 0,
   staleReport: 3,
   staleDist: 4,
   mode: 5,
