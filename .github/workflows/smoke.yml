@@ -1,0 +1,41 @@
+name: 预览冒烟（干净克隆）
+
+# 只手动触发。它和 push CI 做的事有重叠，但问的不是同一个问题：
+# push CI 拿的是 actions/checkout 给的树（带 runner 自己的东西），
+# 这里要的是「一个人在新机器上 git clone 完，照 README 走一遍会不会红」。
+on:
+  workflow_dispatch:
+    inputs:
+      with-structure:
+        description: 再跑两段结构比对（约 +3 分钟）
+        type: boolean
+        default: false
+      from:
+        description: 克隆源（留空 = 用它自己 checkout 出来的那份）
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 故意不在这层 npm ci：依赖必须在克隆出来的那份里重新装一遍，
+      # 否则「新机器上装得起来吗」这个问题等于没问。
+      - name: 干净克隆从零跑一遍
+        shell: pwsh
+        run: |
+          $from = "${{ inputs.from }}"
+          if (-not $from) { $from = "${{ github.workspace }}" }
+          $a = @("scripts/preview-smoke.mjs", "--from", $from)
+          if ("${{ inputs.with-structure }}" -eq "true") { $a += "--with-structure" }
+          node @a
+          exit $LASTEXITCODE

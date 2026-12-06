@@ -11,6 +11,7 @@ registry: 0 6
 structure-check: 0 8
 inputs: 0 9
 baseline: 0 11
+smoke: 0 1
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -29,26 +30,48 @@ baseline: 0 11
 
 每张卡还要在清单里声明 `prefixes`（如 `["pv","sq"]`，写裸名不带点）。颜色门禁的扫描面由它派生，而不是靠脚本里手写一张前缀表：那张表曾经漏掉 `.fm-` / `.lv-` 两个命名空间，57 条规则的颜色没人看；新卡换个前缀也能整片逃出去。卡漏声明 `prefixes`、或声明的命名空间在源码里找不到，`registry=6`。
 
-## 一补、新机器从零跑一遍（已实测）
+## 一补、新机器从零跑一遍（已固化成脚本）
 
-这一节是照着一个干净的 `git clone` 一步不落走出来的，不是回忆出来的。顺序和耗时都是实测值（Windows / node 22 / Chrome 158）：
+这件事现在是 `node scripts/preview-smoke.mjs` 干的，不用再照着表手敲。它在系统临时目录里 clone 一份、装依赖、build、逐道跑门禁，跑完把目录删掉（不可逆，不进回收站）。
+
+```
+node scripts/preview-smoke.mjs                 # 全流程，约 70 s（Windows / node 22 / Chrome 158 实测 71.7 s）
+node scripts/preview-smoke.mjs --with-structure # 再跑两段结构比对，约 3.5 分（实测 217 s）
+node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --keep
+```
+
+| 开关 | 作用 |
+| --- | --- |
+| `--from <url\|path>` | 克隆源，默认取本仓 `remote.origin.url`；CI 里传自己的 checkout 目录 |
+| `--dir <path>` | 跑到哪个目录，默认系统临时目录里新建；给了就复用（会先建出来） |
+| `--skip-install` | 跳过 `npm ci`（只有已装好依赖的目录才用得上） |
+| `--with-structure` | 加跑两段结构比对并核对结构戳 |
+| `--keep` | 跑完不删，留着看 |
+
+它断言的顺序就是下表，只有七件事，且每一步都断言**具体退出码**而不是「没崩」：
 
 | 步 | 命令 | 期望 | 实测 |
 | --- | --- | --- | --- |
-| 1 | `git clone <repo> && cd transmutio` | — | 9.7 s |
-| 2 | `npm ci` | 退出 0 | 7.3 s（81 包） |
-| 3 | `npm run build` | 退出 0（含色源自检 + `tsc` + `vite build`） | 10.2 s |
-| 4 | `node scripts/selftest-preview-gates.mjs` | 0，32 项 | 0 |
-| 5 | `node scripts/check-preview-registry.mjs` / `-inputs` / `-baseline` / `-docs` | 全 0 | 全 0 |
-| 6 | `node scripts/preview-probe.cjs --gate` | **2**（还没有报告，属预期，不是坏了） | 2 |
-| 7 | `node scripts/run-parallel.mjs --structure` | 0；这一步才第一次写 `samples/` | 163 s，127/162 与 139/174 |
-| 8 | `npm run hooks:install` | 0，`git config core.hooksPath scripts/hooks` | 0 |
+| 1 | `git clone --depth 1 <repo>` | 0 | 5.8 s |
+| 2 | `npm ci` | 0 | 8.7 s（81 包） |
+| 3 | `npm run build` | 0（含色源自检 + `tsc` + `vite build`） | 20.7 s |
+| 4 | `selftest` / `registry` / `inputs` / `baseline` / `docs` | 全 0 | 10.4 / 0.2 / 0.6 / 0.2 / 1.3 s |
+| 5 | `preview-probe.cjs --gate` | **2**（还没有报告，属预期，不是坏了） | 0.5 s |
+| 6 | `check-preview-structure.mjs` | **8**（还没跑过结构，属预期） | 0.1 s |
+| 7 | `npm run hooks:install` + 查 `pre-push` 索引位 | 0 且 `100755` | 1.4 s |
 
-三条容易踩的：
+`--with-structure` 会在这之后接着跑两段结构，并要求 `check-preview-structure` 从 8 变成 0——这一步才第一次写 `samples/`。
+
+**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有八道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
+
+四条容易踩的：
 
 - **`check-preview-structure` 在第一次跑结构之前是 8**，这是预期：它说的是「这一版 dist 还没跑过结构比对」，不是「结构不对」。
 - **`--exit-codes` 不依赖 `dist`**。它以前会先检查 dist，新克隆和 CI 第一步都还没有 dist，于是文档对账整条链起不来（`check-preview-docs` 会连堆栈一起炸出来）。现在这一条被挪到 dist 检查之前。
 - **`scripts/hooks/pre-push` 必须是 `100755`**。它是被 `core.hooksPath` 直接调用的，权限位是 644 时 Git 在 macOS / Linux 上**静默跳过**——钩子看起来装好了，其实一次都没跑。改过这个文件后确认一次 `git ls-files -s scripts/hooks/pre-push` 仍是 `100755`。
+- **临时目录的 8.3 短名会让 `vite build` 挂**。`%TEMP%` 常被展开成 `C:\Users\TYLERZ~1\...`，vite 的 `html-inline-proxy` 拿路径当模块键，短名和长名对不上，报 `No matching HTML proxy module found`——看上去像源码坏了，其实是路径。脚本里 clone 完先 `realpathSync.native` 展开成长路径。**手工在短名目录里 build 遇到这条，别去改源码。**
+
+
 
 
 
@@ -64,6 +87,7 @@ baseline: 0 11
 | `npm run verify:preview:structure` | 两段并行只比结构（不写报告、不碰基线） | 是 | ~4 分 |
 | `npm run verify:preview:accept` | 拿上一份报告刷基线（确认过漂移再用） | 否 | 0.3 s |
 | `node scripts/selftest-preview-gates.mjs` | 门禁自检：好输入 0、坏输入各自那道码 | 否 | 1 s |
+| `node scripts/preview-smoke.mjs` | 干净克隆从零走一遍（见「一补」） | 是 | ~70 s |
 | `npm run ship` | build → 并行全量 → 并行 gate | 是 | ~4 分 |
 
 皮肤段单独跑：`--skins` 加在任意子命令后面（`npm run verify:preview -- --skins`）。
@@ -146,6 +170,7 @@ baseline: 0 11
 | frontend（ubuntu） | `check:colors`（在 build 里）→ 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错 | 几何数值 |
 | 本机 pre-push | selftest → registry → inputs → baseline → docs → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| 预览冒烟（手动 `smoke.yml`） | `preview-smoke.mjs`：clone → `npm ci` → build → 五道静态 → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
 
