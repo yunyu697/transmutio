@@ -7,7 +7,7 @@
  *
  * 用法：
  *   npm run build && npm run verify:preview     # 默认一遍：采集 + 与基线比对（不一致即退出 1）
- *   SKIN=1 npm run verify:preview               # 两套皮肤段（基线分 default / skins 两份，互不覆盖）
+ *   npm run verify:preview:skins                  # 两套皮肤段（等价 SKIN=1；两段报告分文件，互不覆盖）
  *   npm run verify:preview:update               # 有意改动后重跑一遍并刷当前模式的基线
  *   npm run verify:preview:accept               # 刚看过漂移清单：直接拿上一份报告刷基线（不启浏览器）
  *   npm run verify:preview:diff                 # 不启浏览器，拿上一份报告秒级复核
@@ -27,7 +27,11 @@ const { chromium } = require("playwright-core");
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
 const SHOTS = process.env.PROBE_SHOTS ? path.resolve(process.env.PROBE_SHOTS) : "";
-const REPORT = path.join(ROOT, "samples", "preview-probe.json");
+const ARGS = new Set(process.argv.slice(2));
+// 两段各存一份报告：skin 段跑完不再把默认段那份覆盖掉，钩子才能把两段都判一遍。
+const SKINS = process.env.SKIN === "1" || ARGS.has("--skins");
+const MODE = SKINS ? "skins" : "default";
+const REPORT = path.join(ROOT, "samples", `preview-probe.${MODE}.json`);
 const CHROME = process.env.PROBE_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
 if (!fs.existsSync(path.join(DIST, "index.html"))) {
@@ -66,8 +70,6 @@ const shotEl = async (locator, name) => {
 // 采集行是「名字 + JSON」，归一化后按 name 索引；路径类字段（mock 出来的 C:\mock\…）丢掉，
 // 因为它们跟测量无关、还会让 diff 满屏。
 const EXPECT = path.join(ROOT, "scripts", "preview-probe.expect.json");
-const MODE = process.env.SKIN === "1" ? "skins" : "default";
-const ARGS = new Set(process.argv.slice(2));
 const PATH_KEY = /^(input|inputs|output|outputDir|outputStem|path|paths|cwd|dir|target)$/;
 
 function isPathLike(value) {
@@ -315,12 +317,12 @@ const GATE_EXIT = {
   if (ARGS.has("--gate")) {
     if (!fs.existsSync(REPORT)) {
       console.error(`[gate] 没有报告：${REPORT}`);
-      console.error("[gate] 先跑 npm run build && npm run verify:preview（皮肤段加 SKIN=1）。");
+      console.error(`[gate] 先跑 npm run build && ${MODE === "skins" ? "npm run verify:preview:skins" : "npm run verify:preview"}。`);
       process.exit(GATE_EXIT.missing);
     }
     const saved = JSON.parse(fs.readFileSync(REPORT, "utf8"));
     if (saved.mode && saved.mode !== MODE) {
-      console.error(`[gate] 报告是 mode=${saved.mode}，本次是 mode=${MODE}；SKIN=1 要与生成报告时一致。`);
+      console.error(`[gate] 报告是 mode=${saved.mode}，本次是 mode=${MODE}；两份报告不能混判（default 用 npm run verify:preview，skins 用 :skins）。`);
       process.exit(GATE_EXIT.mode);
     }
     const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { modes: {} };
@@ -375,7 +377,7 @@ const GATE_EXIT = {
     }
     const saved = JSON.parse(fs.readFileSync(REPORT, "utf8"));
     if (saved.mode && saved.mode !== MODE) {
-      console.error(`报告是 mode=${saved.mode}，本次是 mode=${MODE}；用 SKIN=1 与否要和生成报告时一致。`);
+      console.error(`报告是 mode=${saved.mode}，本次是 mode=${MODE}；两份报告不能混判（default 用 npm run verify:preview，skins 用 :skins）。`);
       process.exit(1);
     }
     finish(saved.lines ?? [], saved.errors ?? []);
@@ -2703,8 +2705,8 @@ const GATE_EXIT = {
   console.log("序列入队", JSON.stringify(sqJob));
   await page.evaluate(() => { window.__seq = 0; window.__seqGap = false; window.__seqMix = false; });
 
-  // —— 皮肤回归（SKIN=1 才跑）：底栏胶囊的图标垂直居中与禁用态在三套皮肤下都要成立 ——
-  if (process.env.SKIN === "1") {
+  // —— 皮肤回归（skins 段才跑）：底栏胶囊的图标垂直居中与禁用态在三套皮肤下都要成立 ——
+  if (SKINS) {
     for (const skin of ["hig", "brand"]) {
       await page.evaluate((s) => {
         const raw = JSON.parse(localStorage.getItem("transmutio:settings") || "{}");

@@ -1,14 +1,20 @@
 #!/bin/sh
-# 推送前门禁：只跑 verify:preview:gate（秒级，不启浏览器）。
-# 判据：报告比源码新、dist 比源码新、基线一致、无页面报错；任何一条不成立就拒绝推送。
-# 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview）。
+# 推送前门禁：两段各跑一次 verify:preview:gate（秒级，不启浏览器）。
+# 两段报告分文件存（samples/preview-probe.default.json / .skins.json），所以可以都不重跑就判。
+# 判据：报告比源码新、dist 比源码新、基线一致、无页面报错；任何一段不成立就拒绝推送。
+# 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview 与 :skins）。
+fail=0
 node scripts/preview-probe.cjs --gate
-code=$?
-if [ "$code" -ne 0 ]; then
+a=$?
+node scripts/preview-probe.cjs --skins --gate
+b=$?
+[ "$a" -ne 0 ] && fail=1
+[ "$b" -ne 0 ] && fail=1
+if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（退出码 $code），已拒绝推送。"
-  echo "[pre-push] 报告/构建过期：npm run build && npm run verify:preview"
-  echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept"
+  echo "[pre-push] 预览门禁未通过（default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 7 分钟）"
+  echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 确实要跳过：git push --no-verify"
   exit 1
 fi
