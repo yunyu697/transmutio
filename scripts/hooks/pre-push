@@ -1,0 +1,14 @@
+#!/bin/sh
+# 推送前门禁：只跑 verify:preview:gate（秒级，不启浏览器）。
+# 判据：报告比源码新、dist 比源码新、基线一致、无页面报错；任何一条不成立就拒绝推送。
+# 紧急情况：git push --no-verify（并在当天补跑 npm run verify:preview）。
+node scripts/preview-probe.cjs --gate
+code=$?
+if [ "$code" -ne 0 ]; then
+  echo ""
+  echo "[pre-push] 预览门禁未通过（退出码 $code），已拒绝推送。"
+  echo "[pre-push] 报告/构建过期：npm run build && npm run verify:preview"
+  echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept"
+  echo "[pre-push] 确实要跳过：git push --no-verify"
+  exit 1
+fi
