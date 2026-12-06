@@ -17,7 +17,11 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// PREVIEW_SELFTEST_ROOT 只给 scripts/selftest-preview-gates.mjs 用：换一个根目录喂假输入，
+// 才能证明「检查本身坏掉」也会红（否则它永远对着真仓库说通过）。
+const ROOT = process.env.PREVIEW_SELFTEST_ROOT
+  ? path.resolve(process.env.PREVIEW_SELFTEST_ROOT)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REGISTRY = path.join(ROOT, "scripts", "preview-cards.json");
 const SRC = path.join(ROOT, "src");
 const EXIT = { pass: 0, issues: 6 };

@@ -25,7 +25,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const README = path.join(ROOT, "scripts", "preview-README.md");
+// PREVIEW_README 只给 selftest 用：换一份假 README，验证「比对逻辑」本身会红。
+// 被调用的三个脚本仍用真仓库里的，这样比的是「文档 vs 真代码」。
+const README = process.env.PREVIEW_README ? path.resolve(process.env.PREVIEW_README) : path.join(ROOT, "scripts", "preview-README.md");
 
 const problems = [];
 const notes = [];

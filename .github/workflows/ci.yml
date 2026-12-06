@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - name: 类型检查 + 生产构建
         run: npm run build
+      - name: 门禁自检（1 s：好输入 0、坏输入各自那道码，防止检查自己坏掉后永远全绿）
+        run: node scripts/selftest-preview-gates.mjs
       - name: 预览卡注册表静态自检（0.2 s，不启浏览器：源码 data-pv ↔ 清单双向对齐）
         run: node scripts/check-preview-registry.mjs
       - name: 预览文档校对（README 的退出码表 ↔ 代码里的常量）
@@ -80,6 +82,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: 门禁自检（同上：检查自己坏掉必须红）
+        run: node scripts/selftest-preview-gates.mjs
       - name: 预览卡注册表静态自检（同上，Windows 也跑一遍，防路径大小写差异）
         run: node scripts/check-preview-registry.mjs
       - name: 预览文档校对（同上）

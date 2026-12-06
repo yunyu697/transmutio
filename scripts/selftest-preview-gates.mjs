@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+/**
+ * 门禁自检：证明「检查本身坏掉」也会红。
+ *
+ * 为什么要有它：五个检查现在能拦别人，但没人拦得住它们自己。
+ * 如果 check-preview-docs 的比较判反了、check-preview-structure 忘了比指纹、
+ * registry 的双向遍历漏了一边，它们的表现和「一切正常」完全一样——全绿。
+ * 这不是假设：DT-61 就是靠手工注入缺陷才发现「全绿只证明尺子插了电」。
+ *
+ * 做法：在临时目录造一套小到能一眼看穿的假输入，逐个喂给检查，
+ * 断言它返回**预期**的码（不只是非 0），好输入 0、坏输入各自那道码。
+ * 全部纯静态、不启浏览器，约 1 秒。
+ *
+ * 退出码：0 全部符合预期 / 1 有检查没按预期返回。
+ *
+ * 用法：node scripts/selftest-preview-gates.mjs
+ */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { yardstickHash } = require("./preview-registry.cjs");
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "preview-selftest-"));
+const results = [];
+
+function write(file, body) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, body, "utf8");
+}
+
+function run(script, env) {
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", script)], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+  });
+  return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
+}
+
+function expect(name, got, want, hint) {
+  const ok = got.code === want;
+  results.push({ name, ok, got: got.code, want, hint });
+  if (!ok) console.log(`  ✗ ${name}：期望 ${want}，实际 ${got.code}\n    ${got.out.split("\n").slice(0, 4).join("\n    ")}`);
+}
+
+// ---------- 假根：注册表 ----------
+const regRoot = path.join(TMP, "registry");
+const goodCards = {
+  version: "selftest",
+  cards: { x: { name: "自检卡", lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a", "a≈b"] } } },
+};
+write(path.join(regRoot, "scripts", "preview-cards.json"), JSON.stringify(goodCards, null, 2));
+write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div data-pv="x" />;\n`);
+
+const regEnv = { PREVIEW_SELFTEST_ROOT: regRoot };
+expect("registry: 卡与源码对齐 → 0", run("check-preview-registry.mjs", regEnv), 0, "好输入必须通过");
+// 坏输入一：源码删了 data-pv（登记了但源码里没有）
+write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div />;\n`);
+expect("registry: 源码少了 data-pv → 6", run("check-preview-registry.mjs", regEnv), 6, "双向核对的那一向");
+// 坏输入二：源码多出一个没登记的卡
+write(path.join(regRoot, "src", "Fake.tsx"), `export const A = () => <div data-pv="x" />;\n`);
+write(path.join(regRoot, "src", "Extra.tsx"), `export const B = () => <div data-pv="y" />;\n`);
+expect("registry: 源码多出未登记的卡 → 6", run("check-preview-registry.mjs", regEnv), 6, "双向核对的另一向");
+// 坏输入三：关键档位没写 must（清单自检）
+fs.rmSync(path.join(regRoot, "src", "Extra.tsx"), { force: true });
+write(
+  path.join(regRoot, "scripts", "preview-cards.json"),
+  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", lines: ["x 行"], keyLines: ["x 行"] } } }),
+);
+expect("registry: 关键档位没写 must → 6", run("check-preview-registry.mjs", regEnv), 6, "清单自检没被绕过");
+
+// ---------- 假根：结构戳 ----------
+const stRoot = path.join(TMP, "structure");
+for (const f of ["preview-probe.cjs", "preview-registry.cjs", "preview-probe.expect.json"]) {
+  write(path.join(stRoot, "scripts", f), `// ${f}\n`);
+}
+write(path.join(stRoot, "scripts", "preview-cards.json"), `{"cards":{}}\n`);
+write(path.join(stRoot, "dist", "index.html"), "<html></html>\n");
+const yard = ["preview-probe.cjs", "preview-registry.cjs", "preview-cards.json", "preview-probe.expect.json"].map((f) =>
+  path.join(stRoot, "scripts", f),
+);
+const than = yardstickHash(yard);
+const distMs = Math.floor(fs.statSync(path.join(stRoot, "dist", "index.html")).mtimeMs);
+for (const mode of ["default", "skins"]) {
+  write(
+    path.join(stRoot, "samples", `preview-structure.${mode}.json`),
+    JSON.stringify({ version: 2, mode, dist: distMs, at: "2026-01-01T00:00:00.000Z", lines: 1, objects: 1, chrome: "selftest", than }, null, 2),
+  );
+}
+const stEnv = { PREVIEW_SELFTEST_ROOT: stRoot };
+expect("structure: dist 与指纹都对 → 0", run("check-preview-structure.mjs", stEnv), 0, "好输入必须通过");
+// 坏输入一：改了尺子（清单内容）但戳没重跑
+write(path.join(stRoot, "scripts", "preview-cards.json"), `{"cards":{"z":{}}}\n`);
+expect("structure: 尺子变了戳没重跑 → 8", run("check-preview-structure.mjs", stEnv), 8, "than 比较真的在跑");
+// 坏输入二：重建了 dist 但没重跑
+write(path.join(stRoot, "scripts", "preview-cards.json"), `{"cards":{}}\n`);
+fs.utimesSync(path.join(stRoot, "dist", "index.html"), new Date(), new Date(Date.now() + 5000));
+expect("structure: dist 重建过 → 8", run("check-preview-structure.mjs", stEnv), 8, "dist mtime 比较没被指纹顶掉");
+// 坏输入三：少一段戳
+fs.utimesSync(path.join(stRoot, "dist", "index.html"), new Date(), new Date(distMs));
+fs.rmSync(path.join(stRoot, "samples", "preview-structure.skins.json"), { force: true });
+expect("structure: 缺 skins 段 → 8", run("check-preview-structure.mjs", stEnv), 8, "两段都要跑过");
+
+// ---------- 假 README：退出码对账 ----------
+function readmeBlock(body) {
+  return `# 假 README\n\n${body}\n\n正文略。\n`;
+}
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\n-->";
+const docGood = path.join(TMP, "readme-good.md");
+const docBad = path.join(TMP, "readme-bad.md");
+const docNone = path.join(TMP, "readme-none.md");
+const docGone = path.join(TMP, "readme-gone.md");
+write(docGood, readmeBlock(goodBlock));
+write(docBad, readmeBlock(goodBlock.replace("structure: 0 1 8", "structure: 0 1 9")));
+write(docNone, readmeBlock("没有机器可读块"));
+expect("docs: 块与代码一致 → 0", run("check-preview-docs.mjs", { PREVIEW_README: docGood }), 0, "好输入必须通过");
+expect("docs: 码写错 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docBad }), 1, "比对逻辑真的在比");
+expect("docs: 没有块 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docNone }), 1, "缺块不能被当成「没声明要查」");
+expect("docs: README 不存在 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docGone }), 1, "文件没了也得红");
+
+// ---------- 收尾 ----------
+fs.rmSync(TMP, { recursive: true, force: true });
+const bad = results.filter((r) => !r.ok);
+for (const r of results) if (r.ok) console.log(`  ✓ ${r.name}`);
+console.log(
+  bad.length
+    ? `[selftest] 不通过 ${bad.length} / ${results.length}：有检查没按预期返回，门禁自己坏了`
+    : `[selftest] 通过 ${results.length} 项：好输入 0、坏输入各自那道码`,
+);
+process.exit(bad.length ? 1 : 0);

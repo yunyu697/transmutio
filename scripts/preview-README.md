@@ -10,7 +10,6 @@ structure: 0 1 8
 registry: 0 6
 structure-check: 0 8
 -->
-
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把三个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
 ## 一、四类文件，别搞混
@@ -37,6 +36,7 @@ structure-check: 0 8
 | `npm run verify:preview:all` | 两段并行全量（默认 + 皮肤） | 是 | ~3 分半 |
 | `npm run verify:preview:structure` | 两段并行只比结构（不写报告、不碰基线） | 是 | ~4 分 |
 | `npm run verify:preview:accept` | 拿上一份报告刷基线（确认过漂移再用） | 否 | 0.3 s |
+| `node scripts/selftest-preview-gates.mjs` | 门禁自检：好输入 0、坏输入各自那道码 | 否 | 1 s |
 | `npm run ship` | build → 并行全量 → 并行 gate | 是 | ~4 分 |
 
 皮肤段单独跑：`--skins` 加在任意子命令后面（`npm run verify:preview -- --skins`）。
@@ -83,6 +83,18 @@ structure-check: 0 8
 
 - **改了判据（尺子）→ 必须重判或重测**，否则旧报告是在替新尺子说话。
 - **改了界面 → 必须重测**，`accept` 不能代替重测：它接受的是「这份报告」，不是「这个界面」。
+
+### 门禁自己也得被验
+
+前面几道都只在「对着真仓库跑」时被验证过，而它们坏掉的样子和「一切正常」完全一样——永远绿。`selftest-preview-gates.mjs` 因此造一套假输入（假根目录、假结构戳、假 README），断言每个检查对好输入给 0、对坏输入给各自那道码：
+
+| 被验的检查 | 好输入 | 坏输入 |
+| --- | --- | --- |
+| registry | 卡与源码对齐 → 0 | 源码少 `data-pv` / 多出未登记卡 / 关键档位没写 must → 6 |
+| structure-check | dist 与指纹都对 → 0 | 尺子变了没重跑 / dist 重建过 / 缺一段 → 8 |
+| docs | 块与代码一致 → 0 | 码写错 / 没有块 / README 不存在 → 1 |
+
+它自己也会红：把 `check-preview-docs` 的失败分支改成永远 `exit 0`，自检当场报 3 / 12 不符。这道必须排在其余几道**前面**——它坏掉时，后面五道会一起变成假绿。
 
 ## 七、当前规模
 

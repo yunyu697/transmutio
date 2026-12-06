@@ -24,7 +24,10 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// PREVIEW_SELFTEST_ROOT 只给 selftest 用：换根目录喂假戳，验证「指纹比错」也会红
+const ROOT = process.env.PREVIEW_SELFTEST_ROOT
+  ? path.resolve(process.env.PREVIEW_SELFTEST_ROOT)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SAMPLES = path.join(ROOT, "samples");
 const DIST = path.join(ROOT, "dist", "index.html");
 const WANT = ["default", "skins"];
