@@ -45,14 +45,17 @@ if (has("--exit-codes")) {
   process.exit(0);
 }
 
-const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
-const shaFile = (p) => sha(fs.readFileSync(p));
+// 哈希一律走 registry 里的 sha256Text：它先把 CRLF 归一成 LF。
+// 封印要在别的机器上比，而 Windows 的 autocrlf 检出会把 LF 写成 CRLF——
+// 不归一的话，别人克隆出来第一个 --portable 就 13（实测 54 个「输入内容变了」）。
+const { sha256Text, yardstickHash } = require("./preview-registry.cjs");
+const sha = (buf) => sha256Text(buf);
+const shaFile = (p) => sha256Text(fs.readFileSync(p));
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join("/");
 const reportPath = (mode) => path.join(ROOT, "samples", `preview-probe.${mode}.json`);
 
 // —— 三个可跨机复现的哈希 ——
 function yardstick() {
-  const { yardstickHash } = require("./preview-registry.cjs");
   return yardstickHash([
     path.join(ROOT, "scripts", "preview-probe.cjs"),
     path.join(ROOT, "scripts", "preview-registry.cjs"),

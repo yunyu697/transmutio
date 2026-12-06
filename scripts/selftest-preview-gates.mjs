@@ -266,6 +266,17 @@ const sealTmp = path.join(TMP, "seal", "preview-seal.json");
 const sealEnv = { PREVIEW_SEAL: sealTmp };
 expect("seal: 盖一份临时封印 → 0", run("preview-seal.mjs", sealEnv, ["--write"]), 0, "现状盖不出封印，后面几条就没意义");
 expect("seal: 盖完立刻校验 → 0", run("preview-seal.mjs", sealEnv, ["--portable"]), 0, "跨机可比部分必须自洽");
+// 换行符是检出的产物，不是内容：Windows 的 core.autocrlf=true 会把仓库里的 LF 写成 CRLF，
+// 别人克隆出来必须跟本机算出同一个哈希，否则封印在别人机器上第一个 --portable 就假红
+// （实测过：干净克隆 13，点了 54 个「输入内容变了」）。
+{
+  // 同名文件、同内容，只差检出时的换行符（yardstickHash 会带上文件基名，所以必须同名）
+  const lf = path.join(TMP, "eol", "lf", "same.json");
+  const crlf = path.join(TMP, "eol", "crlf", "same.json");
+  write(lf, '{\n  "a": 1\n}\n');
+  write(crlf, '{\r\n  "a": 1\r\n}\r\n');
+  check("seal: 同一份文件 LF / CRLF 检出哈希相同", yardstickHash([lf]) === yardstickHash([crlf]), "换行符进了哈希 → 别人 autocrlf 克隆出来必假红");
+}
 const sealGood = read_utf8(sealTmp);
 const sealBadDigest = path.join(TMP, "seal", "digest-tampered.json");
 write(sealBadDigest, sealGood.replace(/"digest": "[0-9a-f]{64}"/, `"digest": "${"0".repeat(64)}"`)); // 第一处 digest 是总输入哈希

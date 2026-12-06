@@ -164,14 +164,31 @@ function judgeStamp(scriptsDir) {
  * 所以基线也算尺子的一部分。只记 dist mtime 的话，改完探针不重跑，
  * 旧戳照样通过——那一版 dist 从没按新行名清单比过。
  */
+/**
+ * 内容哈希一律先把 CRLF 归一成 LF 再算。
+ * 封印要拿到别的机器上比，而 Windows 的 core.autocrlf=true 检出会把仓库里的 LF 写成 CRLF：
+ * 同一份代码，本机是 LF、同事克隆出来是 CRLF，哈希就不同——门禁会在别人机器上假红
+ * （实测：干净克隆的 --portable 直接 13，还点了 54 个「输入内容变了」）。
+ * 换行符是检出的产物，不是代码的内容，不该进哈希。
+ */
+function normalizeEol(buf) {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  return b.toString("binary").replace(/\r\n/g, "\n");
+}
+
+function sha256Text(buf) {
+  const crypto = require("crypto");
+  return crypto.createHash("sha256").update(normalizeEol(buf), "binary").digest("hex");
+}
+
 function yardstickHash(files) {
   const crypto = require("crypto");
   const h = crypto.createHash("sha256");
   for (const f of [...files].sort()) {
     h.update(path.basename(f));
-    h.update(fs.existsSync(f) ? fs.readFileSync(f) : Buffer.from("missing"));
+    h.update(fs.existsSync(f) ? normalizeEol(fs.readFileSync(f)) : "missing", "binary");
   }
   return h.digest("hex").slice(0, 16);
 }
 
-module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp, yardstickHash };
+module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp, yardstickHash, normalizeEol, sha256Text };

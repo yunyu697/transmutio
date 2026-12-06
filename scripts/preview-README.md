@@ -157,6 +157,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 | `baseline` | 基线内容 sha256 | accept / update 之后必须重封 |
 | `inputs` | 会进 dist 的 71 个文件的**内容** sha256 + 逐个清单 | 界面输入改了却没重测重封 |
 | `reports` | 两段报告的 generatedAt / judgeStamp / 行数 / 内容 sha256 | 报告重采或重判过，封印没跟上 |
+| 换行符 | 所有内容哈希先把 CRLF 归一成 LF 再算（换行是检出的产物，不是代码的内容） |
 
 ```
 node scripts/preview-seal.mjs --write      # 两段 --judge 之后盖章（本机）
