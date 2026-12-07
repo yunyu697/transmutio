@@ -14,6 +14,7 @@ baseline: 0 11
 smoke: 0 1
 seal: 0 12 13 14 15
 gates-check: 0 16
+rust-style: 0 17
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -64,7 +65,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 `--with-structure` 会在这之后接着跑两段结构，并要求 `check-preview-structure` 从 8 变成 0——这一步才第一次写 `samples/`。
 
-**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
+**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十一道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
 
 四条容易踩的：
 
@@ -179,6 +180,7 @@ node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
 - check-preview-inputs.mjs
 - check-preview-baseline.mjs
 - check-preview-docs.mjs
+- check-rust-style.mjs
 - preview-seal.mjs
 - check-preview-structure.mjs
 - preview-probe.cjs --gate
@@ -194,9 +196,31 @@ CI 那侧同样登记，同样是棘轮管的（删一行 CI 步骤一样没有�
 
 这道门自己也在清单里（hook 第一道、CI 两个作业各一步）：删掉它，快照里那一条就对不上，`--no-verify` 之外没有任何办法让它悄悄消失。
 
+## 三补四、Rust 侧的两道门也搬到本机（exit 17）
+
+三补三数齐了「本机跑几道」，但数的是**预览链路**那几道。backend 那一侧不在清单里，也不在任何人眼里：`cargo fmt --check` 与 `cargo clippy --all-targets --features dev-tools` 这两个 CI 步骤，本机从来没跑过。
+
+这不是「顺手再跑一遍 CI」的勤奋问题：这两道门能抓的东西，本机别的命令**结构上看不见**。
+
+| CI 步骤 | 抓什么 | 本机为什么看不见 |
+| --- | --- | --- |
+| `cargo fmt --check` | 换行与缩进（实测 216 行，全是长调用该断行没断） | `cargo test` 不管格式，`cargo build` 也不管 |
+| `cargo clippy --all-targets --features dev-tools` | 只有 `dev-tools` 才编译的 bin（`src-tauri/src/bin/p2-check.rs`），实抓 `E0063`：`SeqParams` 少 `fit` | 默认 feature 的 `cargo test` / `cargo build` 根本不编译那个 bin |
+
+于是「本机全绿」和「CI backend 必红」可以长期同时成立——红不是因为环境不同，是因为本机没跑那道门，而也没人打开 Actions 去看。
+
+```
+node scripts/check-rust-style.mjs              # 0 / 17；有缓存约 10 s（fmt 0.9 s + clippy 8.7 s）
+node scripts/check-rust-style.mjs --exit-codes # 给 check-preview-docs 对账
+```
+
+它不发明判据：命令与 `ci.yml` 逐字相同（连 `--manifest-path` 都一样）。`cargo` 找不到、`src-tauri` 不在都算 17——**缺件不能当成通过**。钩子里排在 docs 之后：先证明清单齐、再证明文档没漂，最后才花那 10 秒去编译 Rust。
+
+CI 那侧不重复登记：`ci.yml` 跑的是 `cargo` 本身，不是这个 node 包装；把包装再塞进 CI 只是把同一件事跑两遍。
+
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
-前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十道，见三补三）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
+前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十一道，见三补三 / 三补四）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
 
 `preview-seal.json`（仓库根，入库）补这个洞。它只记**可跨机复现的哈希**，不记任何几何数值：
 

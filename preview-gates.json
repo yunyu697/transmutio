@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-06T22:52:19.611Z",
+  "updatedAt": "2026-12-07T02:04:55.873Z",
   "gates": [
     "check-preview-gates.mjs",
     "selftest-preview-gates.mjs",
@@ -9,6 +9,7 @@
     "check-preview-inputs.mjs",
     "check-preview-baseline.mjs",
     "check-preview-docs.mjs",
+    "check-rust-style.mjs",
     "preview-seal.mjs",
     "check-preview-structure.mjs",
     "preview-probe.cjs --gate",
@@ -58,6 +59,12 @@
       "head": "ce8afe9",
       "note": "CI 步骤也纳入同一张棘轮：frontend 7 步 / ui-headless 10 步",
       "gates": 10
+    },
+    {
+      "at": "2026-12-07T02:04:55.745Z",
+      "head": "3f1aa76",
+      "note": "新增第 7 道 check-rust-style.mjs：把 CI backend 的 fmt --check 与 clippy(--all-targets --features dev-tools) 搬到本机，堵「本机全绿、CI backend 红」",
+      "gates": 11
     }
   ]
 }

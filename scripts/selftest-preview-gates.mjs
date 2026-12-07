@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -259,6 +259,22 @@ expect("docs: 入口表少写「--judge 会改报告」→ 1", run("check-previe
 const fakeProbe = path.join(TMP, "probe-extra-flag.cjs");
 write(fakeProbe, read_utf8(PROBE) + '\nif (ARGS.has("--force")) { /* 谁也没登记它 */ }\n');
 expect("docs: 源码多了没登记的开关 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docGood, PREVIEW_PROBE: fakeProbe }), 1, "新开关不登记就必须红");
+// ---------- Rust 侧两道 CI 门：用假 cargo 代替真编（真跑 10 s 的 clippy 不该进自检） ----------
+// 假的可执行两边都要能跑：Windows 是 .cmd，Linux/macOS 是带 shebang 的脚本。
+// 只写 .cmd 会让这条自检在 ubuntu 的 frontend 作业里假红——正是这一轮修的那个病。
+const WIN = process.platform === "win32";
+function fakeCargo(name, code, msg) {
+  const file = path.join(TMP, WIN ? `${name}.cmd` : name);
+  write(file, WIN
+    ? `@echo off\r\n${msg ? `echo ${msg} 1>&2\r\n` : ""}exit /b ${code}\r\n`
+    : `#!/bin/sh\n${msg ? `echo "${msg}" >&2\n` : ""}exit ${code}\n`);
+  if (!WIN) fs.chmodSync(file, 0o755);
+  return file;
+}
+expect("rust-style: 假 cargo 全通过 → 0", run("check-rust-style.mjs", { CARGO: fakeCargo("cargo-ok", 0) }), 0, "好输入必须通过");
+expect("rust-style: 假 cargo 报错 → 17", run("check-rust-style.mjs", { CARGO: fakeCargo("cargo-bad", 101, "error: expected one of") }), 17, "CI 那两条命令红了，本机也得红");
+expect("rust-style: cargo 不在 → 17", run("check-rust-style.mjs", { CARGO: path.join(TMP, "no-such-cargo") }), 17, "缺件不能当通过");
+
 // ---------- 封印：写一份能过、再逐项破坏 ----------
 // 用真仓库的现状盖一份临时封印（PREVIEW_SEAL 指到 TMP），所以不依赖仓库里那份是否新鲜；
 // 随后只改这一个文件，看它认不认得出。
