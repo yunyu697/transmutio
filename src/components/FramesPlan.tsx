@@ -83,10 +83,12 @@ export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: F
         <div className="fm-meta">
           <span>
             {plan.outW && plan.outH ? `输出 ${plan.outW}×${plan.outH}` : "输出尺寸待定"} · {plan.ext.toUpperCase()}
-            {batch && batch.rows.length > 1 ? " · 每片各自编号" : ""}
+            {batch && batch.rows.length > 1 ? (batch.templated ? " · 整批连续编号" : " · 每片各自编号") : ""}
           </span>
           <span className="fm-name">
-            {plan.nameFrom} → {plan.nameTo}
+            {batch && batch.templated && batch.rows.length > 1 && batch.nameFrom && batch.nameTo
+              ? `${batch.nameFrom} → ${batch.nameTo}`
+              : `${plan.nameFrom} → ${plan.nameTo}`}
           </span>
         </div>
       </div>

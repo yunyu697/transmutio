@@ -17,6 +17,7 @@ gates-check: 0 16
 rust-style: 0 17
 hooks-installed: 0 18
 release-provenance: 0 19
+decisions: 0 20
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把各脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -185,6 +186,7 @@ node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
 - check-preview-inputs.mjs
 - check-preview-baseline.mjs
 - check-preview-docs.mjs
+- check-decisions.mjs
 - check-rust-style.mjs
 - preview-seal.mjs
 - check-preview-structure.mjs
@@ -436,4 +438,4 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 
 ## 七、当前规模
 
-13 张预览卡、28 条关键档位、93 条 `must`、清单 v6；门禁 12 道（钩子）/ CI 17 步 / 发版 13 步 / 自检 65 项；构建输入 71 个文件（约定 71 + 引用图 0）；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 2 分 40（实测 159.4 s）。
+13 张预览卡、31 条关键档位、106 条 `must`、清单 v7；门禁 13 道（钩子）/ CI 17 步 / 发版 13 步 / 自检 70 项；构建输入 71 个文件（约定 71 + 引用图 0）；默认段 131 对象 / 皮肤段 143 对象；两段并行全量约 2 分 45（实测 164.9 s）。

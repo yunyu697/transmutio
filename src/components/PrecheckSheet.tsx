@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import type { PrecheckSummary } from "../lib/videoPrecheck";
 
@@ -27,6 +27,43 @@ export interface PrecheckSheetProps {
 const VERDICT_LABEL: Record<string, string> = { ok: "可转", note: "有提醒", bad: "会失败" };
 
 export function PrecheckSheet({ open, title, summary, commands, loadingCommands, onClose }: PrecheckSheetProps) {
+  /** 刚复制过哪条：name → 成败。1.4 s 后自己消失，不做「永久已复制」的假状态。 */
+  const [copied, setCopied] = useState<{ name: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied((cur) => (cur === copied ? null : cur)), 1400);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  /**
+   * 复制一条命令。优先 Clipboard API；无头 / 非安全上下文会抛，
+   * 退回「隐藏 textarea + execCommand」——两条路都失败才报失败，不假装复制成功。
+   */
+  const copy = async (name: string, text: string) => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      try {
+        const box = document.createElement("textarea");
+        box.value = text;
+        box.setAttribute("readonly", "");
+        box.style.position = "fixed";
+        box.style.top = "-1000px";
+        box.style.opacity = "0";
+        document.body.appendChild(box);
+        box.select();
+        ok = document.execCommand("copy");
+        box.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    setCopied({ name, ok });
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -112,7 +149,20 @@ export function PrecheckSheet({ open, title, summary, commands, loadingCommands,
             {!loadingCommands && !commands.length ? <div className="pc-cmd-load">还没有文件。</div> : null}
             {commands.map((cmd) => (
               <div className="pc-cmd" key={cmd.name}>
-                <div className="pc-cmd-name">{cmd.name}</div>
+                <div className="pc-cmd-name">
+                  <span>{cmd.name}</span>
+                  <button
+                    type="button"
+                    className="pc-copy"
+                    data-copied={copied?.name === cmd.name ? (copied.ok ? "1" : "0") : undefined}
+                    disabled={!cmd.text}
+                    onClick={() => void copy(cmd.name, cmd.text ?? "")}
+                    title={cmd.text ? `复制 ${cmd.name} 的命令` : "这条命令没生成出来，没有可复制的文本"}
+                    aria-label={`复制 ${cmd.name} 的命令`}
+                  >
+                    {copied?.name === cmd.name ? (copied.ok ? "已复制" : "复制失败") : "复制"}
+                  </button>
+                </div>
                 <pre>{cmd.text ?? `生成失败：${cmd.error ?? "后端没有给出这条命令"}`}</pre>
               </div>
             ))}

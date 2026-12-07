@@ -35,6 +35,11 @@ l=$?
 node scripts/check-preview-docs.mjs
 d=$?
 [ "$d" -ne 0 ] && fail=1
+# 决定的钉子：0.05 s，三条拍过板的（② 序列转视频单入口 / ⑤ 卡底注脚一套口径且皮肤不覆盖 /
+# ⑥ 不自托管字体）。它们改坏了不会红别的门禁，只会悄悄把说法与度量换掉。
+node scripts/check-decisions.mjs
+q=$?
+[ "$q" -ne 0 ] && fail=1
 # Rust 侧的两道 CI 门（fmt --check / clippy --all-targets --features dev-tools）：约 10 s（有缓存），
 # 首次没有 target 缓存会到几分钟。它们能红的正好是本机看不见的东西——换行差异、
 # 以及只有 dev-tools 才编译的 bin 里的编译错误（默认 feature 的 cargo test 永远走不到）。
@@ -59,11 +64,12 @@ b=$?
 [ "$b" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（清单=$g / 钩子=$h / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / rust=$x / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过（清单=$g / 钩子=$h / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / decisions=$q / rust=$x / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"
   echo "[pre-push] 文档退出码表与代码不一致：改 scripts/preview-README.md 的 <!-- exit-codes --> 块"
+  echo "[pre-push] 三条决定的钉子被拔（20）：看 check-decisions 点名的行，先确认是不是有意改决定"
   echo "[pre-push] 输入没被收下：改 scripts/preview-inputs.cjs（能进 dist 就加规则，不能进就进 EXCLUDED 写理由）"
   echo "[pre-push] 自检不过=检查自己坏了：看它打印的「期望 X，实际 Y」，修的是检查脚本不是界面"
   echo "[pre-push] 封印过期（12 没盖 / 13 过期 / 14 不可信）：两段 --judge 后 node scripts/preview-seal.mjs --write"

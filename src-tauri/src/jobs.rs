@@ -40,6 +40,8 @@ pub struct Job {
     pub input_name: String,
     /// 目标输出（完成时若冲突会自动改名，这里会同步更新）
     pub output: String,
+    /// 入队时的命名模板（缺省等价 `{name}`）。抽帧要按它给整批取名，所以入队后得记着。
+    pub name_template: Option<String>,
     pub params: Value,
     /// queued | running | done | failed | cancelled
     pub status: String,
@@ -431,6 +433,22 @@ pub fn render_name(
         source_stem.to_string()
     } else {
         cleaned
+    }
+}
+
+/// 抽帧输出名的文件名主体（扩展名与帧号另加）。
+/// 模板非空：整批都按模板渲染，`{name}` 取这个视频自己的源名、`{index}` 取它在整批里第几个；
+/// 模板为空：保持旧行为——第一个视频用入队时算好的输出名，其余各用自己的文件名。
+/// 抽出来是为了能单测：这一段错了，预览写的名字和真出图就对不上。
+fn frames_stem(template: &str, video: &str, index: usize, first_output: &str, ext: &str) -> String {
+    if template.trim().is_empty() {
+        if index == 0 {
+            file_stem(first_output)
+        } else {
+            file_stem(video)
+        }
+    } else {
+        render_name(template, &file_stem(video), &utc_date(), index + 1, ext)
     }
 }
 
@@ -852,6 +870,7 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
             inputs: inputs.clone(),
             input_name: info.name.clone(),
             output: String::new(),
+            name_template: spec.name_template.clone(),
             params: spec.params.clone(),
             status: "queued".into(),
             progress: 0.0,
@@ -2404,12 +2423,15 @@ async fn run_frames(ctx: Ctx, id: String, job: Job, ffmpeg: String, dir: PathBuf
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| video.clone());
-        // 第一个跟着入队时算好的输出名（尊重命名模板），其余各按自己的文件名编号。
-        let stem = if index == 0 {
-            file_stem(&job.output)
-        } else {
-            file_stem(video)
-        };
+        // 命名模板对整批生效：非空时每个视频都按模板渲染（{name} 取各自的源名），帧号跨视频连续，
+        // 所以整批不会撞名；空模板保持旧行为——第一个跟着入队时算好的输出名，其余各按自己的文件名。
+        let template = job
+            .name_template
+            .clone()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let stem = frames_stem(&template, video, index, &job.output, ext);
         let tmpdir = dir.join(format!(".ff-tmp-frames-{id}-{index}"));
         let _ = std::fs::remove_dir_all(&tmpdir);
         if let Err(err) = std::fs::create_dir_all(&tmpdir) {
@@ -2479,7 +2501,13 @@ async fn run_frames(ctx: Ctx, id: String, job: Job, ffmpeg: String, dir: PathBuf
             return;
         }
         for (frame_index, frame) in frames.iter().enumerate() {
-            let target = unique_output(&dir, &format!("{stem}-{:04}", frame_index + 1), ext, &used);
+            // 有模板：帧号从整批累计（frames_total）接着数；没模板：仍是每个视频各自从 0001。
+            let seq = if template.is_empty() {
+                frame_index + 1
+            } else {
+                frames_total + 1
+            };
+            let target = unique_output(&dir, &format!("{stem}-{:04}", seq), ext, &used);
             let _ = std::fs::rename(frame, &target);
             if target.is_file() {
                 bytes += std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
@@ -4087,6 +4115,41 @@ mod tests {
         );
         // 渲染结果为空时回退到源文件名，绝不产生空文件名
         assert_eq!(render_name("   ", "clip", "20261105", 1, "mp4"), "clip");
+    }
+
+    #[test]
+    fn frames_stem_applies_template_to_whole_batch() {
+        // 没模板：第一个用入队时算好的输出名，其余各按自己的文件名（旧行为不变）。
+        assert_eq!(
+            frames_stem("", r"C:\in\a.mkv", 0, r"C:\out\renamed", "png"),
+            "renamed"
+        );
+        assert_eq!(
+            frames_stem("  ", r"C:\in\b.mkv", 1, r"C:\out\renamed", "png"),
+            "b"
+        );
+        // 有模板：整批都按模板渲染，{name} 取各自的源名、{index} 是第几个视频。
+        let first = frames_stem(
+            "{name}-{index}",
+            r"C:\in\a.mkv",
+            0,
+            r"C:\out\renamed",
+            "png",
+        );
+        assert_eq!(first, "a-1");
+        let second = frames_stem(
+            "{name}-{index}",
+            r"C:\in\b.mkv",
+            1,
+            r"C:\out\renamed",
+            "png",
+        );
+        assert_eq!(second, "b-2");
+        // 不含 {name} 的模板：整批同名，靠连续帧号区分，而不是各自从 0001 撞名。
+        assert_eq!(
+            frames_stem("shot-{date}", r"C:\in\a.mkv", 0, r"C:\out\x", "png"),
+            frames_stem("shot-{date}", r"C:\in\b.mkv", 1, r"C:\out\x", "png")
+        );
     }
 
     #[test]

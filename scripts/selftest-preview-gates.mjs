@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\nhooks-installed: 0 18\nrelease-provenance: 0 19\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\nhooks-installed: 0 18\nrelease-provenance: 0 19\ndecisions: 0 20\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -292,6 +292,61 @@ function hooksDir(name, body) {
 expect("hooks: 装的就是仓库那份 → 0", run("check-preview-hooks.mjs", { HOOKS_DIR: hooksDir("hooks-ok", hookSrc) }), 0, "好输入必须通过");
 expect("hooks: 目录里没有 pre-push（没装） → 18", run("check-preview-hooks.mjs", { HOOKS_DIR: hooksDir("hooks-empty", null) }), 18, "一道门都不跑时不能算绿");
 expect("hooks: 装的是旧副本 → 18", run("check-preview-hooks.mjs", { HOOKS_DIR: hooksDir("hooks-stale", `${hookSrc}# 旧副本\n`) }), 18, "少跑新加的门同样是漏");
+
+// ------- 决定的钉子（20）：三条拍过板的，谁改回去都不能绿 -------
+// 用 DECISIONS_ROOT 指到 src 的一份拷贝上做反证，不碰真仓库（碰了要还原字节与 mtime，容易忘）
+const decisionsRoot = (name, mutate) => {
+  const dir = path.join(TMP, name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.cpSync(path.join(ROOT, "src"), path.join(dir, "src"), { recursive: true });
+  if (mutate) mutate(dir);
+  return dir;
+};
+const dRead = (dir, rel) => fs.readFileSync(path.join(dir, rel), "utf8");
+const dWrite = (dir, rel, text) => fs.writeFileSync(path.join(dir, rel), text);
+expect("decisions: 原样 → 0", run("check-decisions.mjs", { DECISIONS_ROOT: decisionsRoot("dec-ok") }), 0, "好输入必须通过");
+expect(
+  "decisions: 序列转视频挪到图片分区 → 20",
+  run("check-decisions.mjs", {
+    DECISIONS_ROOT: decisionsRoot("dec-entry", (dir) => {
+      const rel = "src/catalog.ts";
+      dWrite(dir, rel, dRead(dir, rel).replace(/(m\(\s*)"video"(\s*,\s*"image-seq-video")/, '$1"image"$2'));
+    }),
+  }),
+  20,
+  "入口挂错分区就是第二种说法，必须红",
+);
+expect(
+  "decisions: 序列卡被第二处渲染 → 20",
+  run("check-decisions.mjs", {
+    DECISIONS_ROOT: decisionsRoot("dec-second", (dir) => {
+      const rel = "src/App.tsx";
+      dWrite(dir, rel, `${dRead(dir, rel)}\nexport const Dup = () => <SeqPlanCard files={[]} plan={null as never} />;\n`);
+    }),
+  }),
+  20,
+  "第二个渲染点就是第二个入口",
+);
+expect(
+  "decisions: 注脚写回字面量 → 20",
+  run("check-decisions.mjs", {
+    DECISIONS_ROOT: decisionsRoot("dec-literal", (dir) => {
+      const rel = "src/styles.css";
+      dWrite(dir, rel, dRead(dir, rel).replace(/(\.cb-note \{[\s\S]*?)line-height: var\(--pv-note-lh\);/, "$1line-height: 1.6;"));
+    }),
+  }),
+  20,
+  "四张卡当初就是各写一份才分叉的",
+);
+expect(
+  "decisions: 包里塞了字体 → 20",
+  run("check-decisions.mjs", {
+    DECISIONS_ROOT: decisionsRoot("dec-font", (dir) => fs.writeFileSync(path.join(dir, "src", "subset.woff2"), "")),
+  }),
+  20,
+  "自托管字体改的是排版度量，不是样式偏好",
+);
 
 // ---------- 封印：写一份能过、再逐项破坏 ----------
 // 用真仓库的现状盖一份临时封印（PREVIEW_SEAL 指到 TMP），所以不依赖仓库里那份是否新鲜；

@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "note": "预览卡注册表。id 是预览卡根节点上的 data-pv；lines 是这张卡必须存在的采集行；keyLines 是关键档位（这张卡最该量到的状态，必须是 lines 的子集）；must 是关键档位里必须量到的字段（点号取嵌套值，结尾加 ! 表示非空）。门禁分四层断言：渲染了没登记 / 登记了没渲染 / 关键档位缺行 / 关键档位缺字段，外加清单自身一致性。新加一张卡要交四样：根节点 data-pv、清单登记、采集行、关键档位的 must。",
   "updatedAt": "2026-12-06T10:58:00.000Z",
   "cards": {
@@ -36,11 +36,12 @@
     "exif": {
       "name": "EXIF 编辑（字段是否有值）",
       "prefixes": ["pv","fp"],
-      "lines": ["EXIF 空态", "EXIF 无字段", "EXIF 填好", "EXIF 写入后", "EXIF 格式被拦"],
-      "keyLines": ["EXIF 无字段", "EXIF 写入后"],
+      "lines": ["EXIF 空态", "EXIF 无字段", "EXIF 填好", "EXIF 写入后", "EXIF 摘要退回", "EXIF 退回后", "EXIF 格式被拦"],
+      "keyLines": ["EXIF 无字段", "EXIF 写入后", "EXIF 退回后"],
       "must": {
         "EXIF 无字段": ["sum", "warn!", "fields"],
-        "EXIF 写入后": ["call.files!", "results", "hint"]
+        "EXIF 写入后": ["call.files!", "results", "hint", "done=\"true\"", "rowsHidden=true", "doneLine!"],
+        "EXIF 退回后": ["done=\"false\"", "rowsHidden=false", "rows!"]
       }
     },
     "cb": {
@@ -96,11 +97,12 @@
     "fm": {
       "name": "视频转图片序列（抽帧样张）",
       "prefixes": ["pv","fm"],
-      "lines": ["抽帧空态", "抽帧默认", "抽帧告警", "抽帧 fps 越界", "抽帧多文件", "抽帧入队后"],
-      "keyLines": ["抽帧默认", "抽帧 fps 越界"],
+      "lines": ["抽帧空态", "抽帧默认", "抽帧告警", "抽帧 fps 越界", "抽帧多文件", "抽帧命名模板", "抽帧入队后"],
+      "keyLines": ["抽帧默认", "抽帧 fps 越界", "抽帧命名模板"],
       "must": {
         "抽帧默认": ["card", "count", "cells.length>=6"],
-        "抽帧 fps 越界": ["count", "warns!", "btn.disabled", "hint"]
+        "抽帧 fps 越界": ["count", "warns!", "btn.disabled", "hint"],
+        "抽帧命名模板": ["templated=true", "nameFrom=\"shot-1-0001.png\"", "nameTo!", "count"]
       }
     },
     "sq": {
@@ -128,10 +130,11 @@
     "pc": {
       "name": "校验类预检浮层",
       "prefixes": ["pc"],
-      "lines": ["预检空态", "预检默认", "预检待点", "预检无音轨"],
-      "keyLines": ["预检默认", "预检无音轨"],
+      "lines": ["预检空态", "预检默认", "预检复制", "预检待点", "预检无音轨"],
+      "keyLines": ["预检默认", "预检复制", "预检无音轨"],
       "must": {
-        "预检默认": ["open", "title", "paramLine", "rows.length>=1"],
+        "预检默认": ["open", "title", "paramLine", "rows.length>=1", "copies>=1"],
+        "预检复制": ["copies>=1", "copied=\"1\""],
         "预检无音轨": ["head", "rows!", "cmds!"]
       }
     }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-07T04:34:46.336Z",
+  "updatedAt": "2026-12-07T09:57:59.328Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -10,6 +10,7 @@
     "check-preview-inputs.mjs",
     "check-preview-baseline.mjs",
     "check-preview-docs.mjs",
+    "check-decisions.mjs",
     "check-rust-style.mjs",
     "preview-seal.mjs",
     "check-preview-structure.mjs",
@@ -62,10 +63,10 @@
   },
   "counts": {
     "cards": 13,
-    "keyLines": 28,
-    "must": 93,
-    "scenarios.skins": 139,
-    "scenarios.default": 127,
+    "keyLines": 31,
+    "must": 106,
+    "scenarios.skins": 143,
+    "scenarios.default": 131,
     "ciSteps.frontend": 7,
     "ciSteps.ui-headless": 10,
     "releaseSteps.guard": 8,
@@ -108,6 +109,12 @@
       "head": "cf34fc4",
       "note": "guard 加第 8 步：发版来历（check-release-provenance，exit 19）——发出去的包必须对应一个绿过的提交",
       "gates": 12
+    },
+    {
+      "at": "2026-12-07T09:57:59.127Z",
+      "head": "332304c",
+      "note": "六条界面待定全做：新增第 13 道 check-decisions（② 序列转视频单入口 / ⑤ 注脚一套令牌 / ⑥ 不自托管字体）；抽帧加命名模板档、预检加复制档、EXIF 加退回档，关键档位 28→31、must 93→106",
+      "gates": 13
     }
   ]
 }

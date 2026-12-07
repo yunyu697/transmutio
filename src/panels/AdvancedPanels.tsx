@@ -409,15 +409,19 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
   const list = useMediaFiles("video");
   const { files, busy, notice, pick, remove } = list;
   const [params, setParams] = useState<FramesParams>(() => applyFirstScene("frames:params", loadPanelPrefs("frames:params", DEFAULT_FRAMES), scenesFor("video-frames")[0]));
+  const [naming, setNaming] = useState<NamingPrefs>(() => loadPanelPrefs("frames:naming", { template: "", conflict: "suffix" }));
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs("frames:params", params), [params]);
+  useEffect(() => savePanelPrefs("frames:naming", naming), [naming]);
   const sc = useScenes<FramesParams>("video-frames", params, setParams, toast, "frames:params");
   const set = <K extends keyof FramesParams>(key: K, value: FramesParams[K]) => {
     sc.setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
   };
   const video = files[0];
-  const batch = useMemo(() => planFramesBatch(files, params), [files, params]);
+  // {date} 与后端同一个口径（UTC 8 位），否则跨零点预览和真出图会差一天
+  const date = useMemo(() => new Date().toISOString().slice(0, 10).replace(/-/g, ""), []);
+  const batch = useMemo(() => planFramesBatch(files, params, { template: naming.template, date }), [files, params, naming.template, date]);
   const plan = batch.rows[0]?.plan ?? null;
   const rest = batch.rows.slice(1);
   const fpsBroken = Boolean(plan?.fpsRejected);
@@ -436,7 +440,8 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
           inputs: runnable.map(({ file }) => file.path),
           outputDir,
           outputStem: runnable[0].file.name.replace(/\.\w+$/, ""),
-          conflict: "suffix" as const,
+          conflict: naming.conflict,
+          nameTemplate: naming.template.trim() || undefined,
           params: { ...params, __cfg: sc.cfg },
         },
       ]);
@@ -469,7 +474,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         <div className="wb-head">
           <div>
             <h1>视频转图片序列</h1>
-            <p>按秒抽帧 · 逐帧导出为图片 · 整批一个任务，各按自己名字编号</p>
+            <p>按秒抽帧 · 逐帧导出为图片 · 整批一个任务；填了命名模板就整批连续编号</p>
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
@@ -538,6 +543,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
                 </Field>
               </Group>
             ) : null}
+            <OutputNaming naming={naming} onChange={setNaming} />
             <CommandFold
               kind="video-frames"
               input={list.files[0]?.path}
@@ -845,6 +851,10 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
 
   /** 清单一动，现值就变了：重读一遍快照（读失败只记 error，不挡流程）。 */
   const pathsKey = files.map((file) => file.path).join("\n");
+  // 上一轮的写入结果只对「那一批文件」成立：清单加减一张，摘要立刻退场，回到「将写什么」。
+  useEffect(() => {
+    setResults(null);
+  }, [pathsKey]);
   useEffect(() => {
     let alive = true;
     const paths = pathsKey ? pathsKey.split("\n") : [];
@@ -926,6 +936,9 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               dateRaw={form.dateLocal}
               snaps={snaps}
               onRemove={dropOne}
+              done={Boolean(results)}
+              doneCount={results ? results.filter((item) => item.ok).length : 0}
+              onReopen={() => setResults(null)}
             />
           </div>
         ) : null}

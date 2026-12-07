@@ -83,6 +83,9 @@ export function ExifPlan({
   dateRaw,
   snaps,
   onRemove,
+  done = false,
+  doneCount = 0,
+  onReopen,
 }: {
   files: MediaInfo[];
   fields: ExifFields;
@@ -90,6 +93,11 @@ export function ExifPlan({
   dateRaw: string;
   snaps: Record<string, ExifSnapshotResult>;
   onRemove?: (path: string) => void;
+  /** 已经写完一轮：卡留住，但收成一张缩略摘要——清单里逐行那套是「将写什么」，这时候已经发生过。 */
+  done?: boolean;
+  doneCount?: number;
+  /** 从摘要退回写入单（换字段再写一轮 / 要动清单） */
+  onReopen?: () => void;
 }) {
   const written = TEXT_FIELDS.filter((field) => {
     const value = fields[field.key];
@@ -111,12 +119,14 @@ export function ExifPlan({
   const dateBroken = dateRaw.trim().length > 0 && !fields.dateTimeOriginal;
 
   return (
-    <div data-pv="exif" className="pv-stage fp">
+    <div data-pv="exif" data-done={done ? "true" : "false"} className={`pv-stage fp${done ? " is-done" : ""}`}>
       <div className="cb-head">
         <div className="cb-title">
           <b>EXIF 写入单</b>
           <span>
-            {fieldCount} 个字段 · 只写副本 · 写完逐项回读
+            {done
+              ? `${doneCount}/${rows.length} 张已写入 · 源文件未动`
+              : `${fieldCount} 个字段 · 只写副本 · 写完逐项回读`}
           </span>
         </div>
         <div className="cb-sum">
@@ -126,6 +136,21 @@ export function ExifPlan({
           源合计 {formatBytes(totalBytes)} · 副本另存，同名自动加 (1)
         </div>
       </div>
+
+      {/* 写完一轮：卡留着（同一批文件、同一组字段还在），但只留摘要；逐张结果在下面。 */}
+      {done ? (
+        <div className="fp-done">
+          <b>{doneCount === rows.length ? "全部写入" : `${doneCount} / ${rows.length} 写入`}</b>
+          <span>
+            源文件逐字节未动，副本在输出目录 · 写进的是上面 {fieldCount || "列出的"} 个字段 · 逐张结果见下方
+          </span>
+          {onReopen ? (
+            <button type="button" className="fp-reopen" onClick={onReopen} title="退回写入单：改字段再写一轮，或者动清单">
+              回到写入单
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {blockedRows.length ? (
         <div className="fp-warn">
@@ -164,7 +189,7 @@ export function ExifPlan({
         </ul>
       ) : null}
 
-      <ul className="fp-rows">
+      <ul className="fp-rows" hidden={done}>
         {rows.map(({ file, ext, ok, snap, count }) => (
           <li key={file.path} className={`fp-row${ok ? "" : " bad"}`}>
             <div className="fp-name">
@@ -205,7 +230,7 @@ export function ExifPlan({
         ))}
       </ul>
 
-      <div className="cb-note">
+      <div className="cb-note" hidden={done}>
         {fieldCount > 0 ? `只动上面这 ${fieldCount} 个字段` : "只动上面列出的字段"}：其它标签（GPS、ICC、缩略图、曝光参数）随复制原样留在副本里，不会被清掉。
         空白字段不写入；一个都没填后端直接拒绝，不会产出空元数据副本。
         拍摄时间只认 YYYY:MM:DD HH:MM:SS，不做模糊解析；填不完整会被拦，不会静默跳过。

@@ -2767,6 +2767,10 @@ const __SEC_LAP = () => {
             tagClass: row.querySelector(".fp-tag")?.className || "",
           })),
           note: txt(document.querySelector(".fp .cb-note")),
+          // 写完一轮之后：卡留着但收成缩略摘要，逐张清单折叠起来（清单说「将写什么」，这时候已经发生过了）
+          done: document.querySelector(".fp.pv-stage")?.getAttribute("data-done") ?? null,
+          doneLine: txt(document.querySelector(".fp-done")),
+          rowsHidden: document.querySelector(".fp-rows")?.hidden ?? null,
           btn: txt(document.querySelector(".bottombar button.main")),
           btnTitle: document.querySelector(".bottombar button.main")?.getAttribute("title"),
           btnDisabled: document.querySelector(".bottombar button.main")?.disabled ?? null,
@@ -2832,8 +2836,20 @@ const __SEC_LAP = () => {
       const last = [...calls].reverse().find((c) => c.cmd === "write_exif");
       return last ? { files: (last.args.files || []).map((p) => String(p).split(/[\\/]/).pop()), fields: last.args.fields } : null;
     });
-    console.log("EXIF 写入后", JSON.stringify({ call: exifCall, results: doneEx.results.length, first: doneEx.results[0], hint: doneEx.hint }));
+    console.log("EXIF 写入后", JSON.stringify({ call: exifCall, results: doneEx.results.length, first: doneEx.results[0], hint: doneEx.hint, done: doneEx.done, doneLine: doneEx.doneLine, rowsHidden: doneEx.rowsHidden, sub: doneEx.sub, ex: doneEx.ex }));
     await shot(page, "69-exif-done.png");
+
+    // 摘要上要有退出口：换字段再写一轮、或者要动清单，都得能回到写入单（不是只能关页面）
+    const reopen = await page.evaluate(() => {
+      const b = document.querySelector(".fp-done .fp-reopen");
+      return b ? { text: b.textContent.trim() } : null;
+    });
+    console.log("EXIF 摘要退回", JSON.stringify({ hasReopen: Boolean(reopen), text: reopen ? reopen.text : null }));
+    await page.locator(".fp-done .fp-reopen").click();
+    await page.waitForTimeout(300);
+    const backEx = await readEx();
+    console.log("EXIF 退回后", JSON.stringify({ done: backEx.done, rowsHidden: backEx.rowsHidden, rows: backEx.rows.length }));
+    await shot(page, "69b-exif-reopened.png");
 
     // 清单里塞一张 bmp：格式不在白名单，按钮必须不可点
     await page.evaluate(() => { window.__pictureBad = true; });
@@ -2882,10 +2898,21 @@ const __SEC_LAP = () => {
           notes: [...r.querySelectorAll(".pc-note")].map((n) => `${n.className.replace("pc-note", "").trim()}:${n.textContent.trim()}`),
         })),
         cmds: [...document.querySelectorAll(".pc-cmd")].map((c) => ({
-          name: c.querySelector(".pc-cmd-name")?.textContent.trim(),
+          name: c.querySelector(".pc-cmd-name span")?.textContent.trim(),
           text: c.querySelector("pre")?.textContent.trim(),
+          // 复制按钮：名字、能不能点、点完是不是真的进了剪贴板（data-copied=1）
+          copy: c.querySelector(".pc-copy")
+            ? {
+                label: c.querySelector(".pc-copy").textContent.trim(),
+                disabled: c.querySelector(".pc-copy").disabled,
+                copied: c.querySelector(".pc-copy").getAttribute("data-copied"),
+              }
+            : null,
         })),
         load: q(".pc-cmd-load") ? q(".pc-cmd-load").textContent.trim() : null,
+        // 复制按钮：每条命令都有；点完第一条之后这里应当是 "1"（真进剪贴板），不是只换个字
+        copies: document.querySelectorAll(".pc-copy").length,
+        copied: q(".pc-copy") ? q(".pc-copy").getAttribute("data-copied") : null,
         foot: q(".pc-foot .pc-notes") ? q(".pc-foot .pc-notes").textContent.replace(/\s+/g, " ").trim() : null,
         sheet: box(sheet),
         overflowX: sheet ? sheet.scrollWidth - sheet.clientWidth : null,
@@ -2906,6 +2933,20 @@ const __SEC_LAP = () => {
   const pcOne = await readPc();
   console.log("预检默认", JSON.stringify(pcOne));
   await shot(page, "74-precheck-default.png");
+
+  // 复制命令：点第一条的「复制」，按钮要把文本真的送进剪贴板（data-copied=1），
+  // 而不是只换个字面写着「已复制」。无头里 Clipboard API 会拒，组件退到 execCommand，
+  // 两条路都失败就记 0 —— 那时候按钮会说「复制失败」，不能假装成功。
+  await page.locator(".pc-copy").first().click();
+  await page.waitForTimeout(350);
+  const pcCopy = await readPc();
+  console.log("预检复制", JSON.stringify({
+    copies: pcCopy.copies,
+    copied: pcCopy.copied,
+    per: pcCopy.cmds.map((c) => c.copy),
+    kept: pcCopy.cmds[0]?.text?.slice(0, 40),
+  }));
+  await shot(page, "74b-precheck-copy.png");
 
   // Esc 关：浮层不能挡住后面的参数改动
   await page.keyboard.press("Escape");
@@ -2993,6 +3034,11 @@ const __SEC_LAP = () => {
         count: q(".fm-title b") ? q(".fm-title b").textContent.trim() : null,
         sub: q(".fm-title span") ? q(".fm-title span").textContent.trim() : null,
         meta: q(".fm-meta") ? q(".fm-meta").textContent.replace(/\s+/g, " ").trim() : null,
+        // 命名范围单列出来：模板生效时是「整批第一张 → 整批最后一张」，不是第一个视频自己的范围
+        name: q(".fm-name") ? q(".fm-name").textContent.replace(/\s+/g, " ").trim() : null,
+        nameFrom: q(".fm-name") ? q(".fm-name").textContent.split("→")[0].trim() : null,
+        nameTo: q(".fm-name") && q(".fm-name").textContent.includes("→") ? q(".fm-name").textContent.split("→")[1].trim() : null,
+        templated: q(".fm-meta") ? /整批连续编号/.test(q(".fm-meta").textContent) : null,
         warns: [...document.querySelectorAll(".fm-warn p")].map((p) => p.textContent.trim()),
         cells: [...document.querySelectorAll(".fm-cell")].map((c) => ({
           no: c.querySelector("b")?.textContent.trim(),
@@ -3064,6 +3110,14 @@ const __SEC_LAP = () => {
   const fmOne = await readFm();
   console.log("抽帧移出一个", JSON.stringify({ count: fmOne.count, extra: fmOne.extra, hint: fmOne.hint }));
 
+  // 命名模板对整批生效：{index} 是「第几个视频」，帧号跨视频连续（不是每片从 0001 重来）。
+  // 这一档同时钉住两件事：卡上写的是整批范围而不是第一个视频的范围；入队时模板真的传下去了。
+  await page.locator('.inspector input[placeholder="{name}"]').fill("shot-{index}");
+  await page.waitForTimeout(700);
+  const fmTpl = await readFm();
+  console.log("抽帧命名模板", JSON.stringify({ count: fmTpl.count, name: fmTpl.name, nameFrom: fmTpl.nameFrom, nameTo: fmTpl.nameTo, templated: fmTpl.templated, meta: fmTpl.meta, notes: fmTpl.notes }));
+  await shot(page, "83b-frames-naming.png");
+
   await page.locator(".bottombar button.main").click();
   await page.waitForTimeout(900);
   const fmJob = await page.evaluate(() => {
@@ -3078,6 +3132,7 @@ const __SEC_LAP = () => {
     kinds: fmSpecs.map((s) => s.kind),
     inputs: fmSpecs.map((s) => (s.inputs || []).length),
     stems: fmSpecs.map((s) => s.outputStem),
+    tpls: fmSpecs.map((s) => s.nameTemplate ?? null),
     fps: fmSpecs.map((s) => s.params && s.params.fps),
   }));
   console.log("抽帧入队原始", JSON.stringify(fmSpecs));

@@ -508,7 +508,7 @@
         ],
         "wbStage": [
           879,
-          377
+          376
         ],
         "insp": [
           320,
@@ -516,7 +516,7 @@
         ],
         "cb": [
           847,
-          353
+          352
         ],
         "title": "压缩预算",
         "sub": "按目标体积 · 每张图独立处理",
@@ -645,11 +645,11 @@
         ],
         "wbStage": [
           879,
-          402
+          401
         ],
         "rf": [
           847,
-          378
+          377
         ],
         "title": "缩放画幅",
         "sub": "按最长边等比缩放 · 只缩不放 · 每张图独立处理",
@@ -804,11 +804,11 @@
         "sum": "3 张 · 水印 90–324 px · 留白 24 px基准是输出画面（裁 → 旋 → 缩放之后）",
         "iw": [
           847,
-          509
+          507
         ],
         "wbStage": [
           879,
-          533
+          531
         ],
         "rows": [
           {
@@ -996,7 +996,7 @@
         "sum": "3 张 · 保留面积 56%–75%输出 600×600 到 2160×2160",
         "fc": [
           847,
-          509
+          507
         ],
         "btn": "开始裁剪",
         "rows": [
@@ -1200,7 +1200,7 @@
         "sum": "3 张 · 2 张换格式、1 张同格式重编码源合计 8.3 MB · 体积以编码结果为准",
         "fp": [
           847,
-          321
+          320
         ],
         "btn": "开始转换",
         "warn": [],
@@ -1354,7 +1354,7 @@
         "sum": "3 帧 · 一遍 300 ms · 循环 0（无限）目标宽 3840 px（首图宽）",
         "gf": [
           847,
-          288
+          287
         ],
         "warn": [
           "画幅不一致（16:9 / 9:16 / 4:3）：后端会按首帧画幅统一，后加的图是被拉伸到这张画幅，不是留黑边。 想保持比例，先在这批图上用「裁剪」或「缩放」统一。"
@@ -1417,12 +1417,12 @@
         ]
       },
       "GIF 卡适配": {
-        "gfH": 333,
-        "noteBottom": 460,
-        "gfBottom": 461,
+        "gfH": 331,
+        "noteBottom": 459,
+        "gfBottom": 460,
         "gap": 1,
-        "scrollH": 331,
-        "clientH": 331
+        "scrollH": 329,
+        "clientH": 329
       },
       "GIF 开始后": {
         "specs": [
@@ -1445,7 +1445,7 @@
       "拼图 默认 2x2": {
         "cl": [
           765,
-          546
+          545
         ],
         "paper": [
           426,
@@ -1599,7 +1599,7 @@
       "AVIF 默认": {
         "av": [
           765,
-          321
+          320
         ],
         "sub": "质量 70 · 速度 6 · 纯 Rust ravif（不用 FFmpeg）",
         "sum": "3 张 · 3 张能转源合计 8.3 MB · 体积以编码结果为准",
@@ -1853,7 +1853,24 @@
         },
         "results": 3,
         "first": "OK · C:\\mock\\发布会大图.jpg→ C:\\mock\\发布会大图 (1).jpg",
-        "hint": "3/3 成功 · 只写副本"
+        "hint": "3/3 成功 · 只写副本",
+        "done": "true",
+        "doneLine": "全部写入源文件逐字节未动，副本在输出目录 · 写进的是上面 3 个字段 · 逐张结果见下方回到写入单",
+        "rowsHidden": true,
+        "sub": "3/3 张已写入 · 源文件未动",
+        "ex": [
+          765,
+          185
+        ]
+      },
+      "EXIF 摘要退回": {
+        "hasReopen": true,
+        "text": "回到写入单"
+      },
+      "EXIF 退回后": {
+        "done": "false",
+        "rowsHidden": false,
+        "rows": 3
       },
       "EXIF 格式被拦": {
         "sum": "2 张 · 1 张能写、1 张会被拒源合计 11.3 MB · 副本另存，同名自动加 (1)",
@@ -1904,6 +1921,8 @@
         "rows": [],
         "cmds": [],
         "load": null,
+        "copies": 0,
+        "copied": null,
         "foot": null,
         "sheet": null,
         "overflowX": null
@@ -1957,16 +1976,35 @@
         "cmds": [
           {
             "name": "发布会主片-9.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           }
         ],
         "load": null,
+        "copies": 1,
+        "copied": null,
         "foot": "预检只读：不写文件、不入队 · 源信息取首条视频流与首条音频流 · 码率与分辨率只报「源 vs 目标」，不预估体积 · 「质量档位」的体积以编码结果为准",
         "sheet": [
           920,
-          269
+          274
         ],
         "overflowX": 0
+      },
+      "预检复制": {
+        "copies": 1,
+        "copied": "1",
+        "per": [
+          {
+            "label": "已复制",
+            "disabled": false,
+            "copied": "1"
+          }
+        ],
+        "kept": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" "
       },
       "预检 Esc 后": {
         "open": false
@@ -2009,14 +2047,21 @@
         "cmds": [
           {
             "name": "发布会主片-9.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           }
         ],
         "load": null,
+        "copies": 1,
+        "copied": null,
         "foot": "预检只读：不写文件、不入队 · 源信息取首条视频流与首条音频流 · 码率与分辨率只报「源 vs 目标」，不预估体积 · 「质量档位」的体积以编码结果为准",
         "sheet": [
           920,
-          332
+          336
         ],
         "overflowX": 0
       },
@@ -2094,22 +2139,39 @@
         "cmds": [
           {
             "name": "片A.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"片A.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片A.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"片A.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片A.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           },
           {
             "name": "片B.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"片B.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片B.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"片B.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片B.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           },
           {
             "name": "片C.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"片C.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片C.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"片C.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片C.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           }
         ],
         "load": null,
+        "copies": 3,
+        "copied": null,
         "foot": "预检只读：不写文件、不入队 · 源信息取首条视频流与首条音频流 · 码率与分辨率只报「源 vs 目标」，不预估体积 · 「质量档位」的体积以编码结果为准",
         "sheet": [
           920,
-          590
+          604
         ],
         "overflowX": 0
       },
@@ -2151,11 +2213,15 @@
         "blank": null,
         "card": [
           765,
-          270
+          289
         ],
         "count": "约 960 张",
         "sub": "3:12 × 5 fps · 每 200 ms 一帧",
         "meta": "输出 3840×2160 · PNG发布会主片-11-0001.png → 发布会主片-11-0960.png",
+        "name": "发布会主片-11-0001.png → 发布会主片-11-0960.png",
+        "nameFrom": "发布会主片-11-0001.png",
+        "nameTo": "发布会主片-11-0960.png",
+        "templated": false,
         "warns": [],
         "cells": [
           {
@@ -2220,7 +2286,7 @@
         ],
         "axis": "0:00每格 ≈ 20 帧3:12",
         "barOff": false,
-        "notes": 4,
+        "notes": 5,
         "extra": null,
         "btn": {
           "text": "开始抽帧",
@@ -2277,6 +2343,15 @@
         },
         "hint": "3 个视频 · 合计约 1800 张 · PNG · 看过样张再点开始"
       },
+      "抽帧命名模板": {
+        "count": "3 个视频 · 约 1800 张",
+        "name": "shot-1-0001.png → shot-3-1800.png",
+        "nameFrom": "shot-1-0001.png",
+        "nameTo": "shot-3-1800.png",
+        "templated": true,
+        "meta": "输出 3840×2160 · PNG · 整批连续编号shot-1-0001.png → shot-3-1800.png",
+        "notes": 5
+      },
       "抽帧入队": {
         "specs": 1,
         "kinds": [
@@ -2284,6 +2359,9 @@
         ],
         "stems": [
           "发布会主片-11"
+        ],
+        "tpls": [
+          "shot-{index}"
         ],
         "fps": [
           5
@@ -2730,7 +2808,7 @@
         "skin": "hig",
         "card": [
           765,
-          417
+          416
         ],
         "rows": 2,
         "warnBorder": "color(srgb 1 0.572549 0.188235 / 0.45)",
@@ -2750,7 +2828,7 @@
         "skin": "hig",
         "sheet": [
           920,
-          332
+          336
         ],
         "sheetBg": "rgb(30, 30, 30)",
         "sheetBorder": "rgba(255, 255, 255, 0.1)",
@@ -2776,13 +2854,13 @@
         "skin": "hig",
         "card": [
           765,
-          270
+          289
         ],
         "cardBg": "rgb(10, 12, 11)",
         "shotBorder": "rgba(255, 255, 255, 0.1)",
         "tickLine": "rgba(255, 255, 255, 0.18)",
         "cells": 6,
-        "noteColor": "rgba(255, 255, 255, 0.42)",
+        "noteColor": "rgba(255, 255, 255, 0.4)",
         "count": "约 960 张",
         "overflowX": 0
       },
@@ -2801,7 +2879,7 @@
         "warnRole": "dangerInk",
         "badBorder": "color(srgb 1 0.258824 0.270588 / 0.42)",
         "cells": 3,
-        "noteColor": "rgba(255, 255, 255, 0.38)",
+        "noteColor": "rgba(255, 255, 255, 0.4)",
         "btnDisabled": true,
         "overflowX": 0
       },
@@ -2851,7 +2929,7 @@
         "skin": "brand",
         "card": [
           765,
-          449
+          447
         ],
         "rows": 2,
         "warnBorder": "color(srgb 0.960784 0.647059 0.141176 / 0.45)",
@@ -2871,7 +2949,7 @@
         "skin": "brand",
         "sheet": [
           920,
-          342
+          344
         ],
         "sheetBg": "rgb(13, 19, 27)",
         "sheetBorder": "rgb(35, 48, 64)",
@@ -2897,13 +2975,13 @@
         "skin": "brand",
         "card": [
           765,
-          282
+          300
         ],
         "cardBg": "rgb(10, 12, 11)",
         "shotBorder": "rgba(255, 255, 255, 0.1)",
         "tickLine": "rgba(255, 255, 255, 0.18)",
         "cells": 6,
-        "noteColor": "rgba(255, 255, 255, 0.42)",
+        "noteColor": "rgba(255, 255, 255, 0.4)",
         "count": "约 960 张",
         "overflowX": 0
       },
@@ -2922,7 +3000,7 @@
         "warnRole": "dangerInk",
         "badBorder": "color(srgb 0.941176 0.329412 0.415686 / 0.42)",
         "cells": 3,
-        "noteColor": "rgba(255, 255, 255, 0.38)",
+        "noteColor": "rgba(255, 255, 255, 0.4)",
         "btnDisabled": true,
         "overflowX": 0
       },
@@ -3473,7 +3551,7 @@
         ],
         "wbStage": [
           879,
-          377
+          376
         ],
         "insp": [
           320,
@@ -3481,7 +3559,7 @@
         ],
         "cb": [
           847,
-          353
+          352
         ],
         "title": "压缩预算",
         "sub": "按目标体积 · 每张图独立处理",
@@ -3610,11 +3688,11 @@
         ],
         "wbStage": [
           879,
-          402
+          401
         ],
         "rf": [
           847,
-          378
+          377
         ],
         "title": "缩放画幅",
         "sub": "按最长边等比缩放 · 只缩不放 · 每张图独立处理",
@@ -3769,11 +3847,11 @@
         "sum": "3 张 · 水印 90–324 px · 留白 24 px基准是输出画面（裁 → 旋 → 缩放之后）",
         "iw": [
           847,
-          509
+          507
         ],
         "wbStage": [
           879,
-          533
+          531
         ],
         "rows": [
           {
@@ -3961,7 +4039,7 @@
         "sum": "3 张 · 保留面积 56%–75%输出 600×600 到 2160×2160",
         "fc": [
           847,
-          509
+          507
         ],
         "btn": "开始裁剪",
         "rows": [
@@ -4165,7 +4243,7 @@
         "sum": "3 张 · 2 张换格式、1 张同格式重编码源合计 8.3 MB · 体积以编码结果为准",
         "fp": [
           847,
-          321
+          320
         ],
         "btn": "开始转换",
         "warn": [],
@@ -4319,7 +4397,7 @@
         "sum": "3 帧 · 一遍 300 ms · 循环 0（无限）目标宽 3840 px（首图宽）",
         "gf": [
           847,
-          288
+          287
         ],
         "warn": [
           "画幅不一致（16:9 / 9:16 / 4:3）：后端会按首帧画幅统一，后加的图是被拉伸到这张画幅，不是留黑边。 想保持比例，先在这批图上用「裁剪」或「缩放」统一。"
@@ -4382,12 +4460,12 @@
         ]
       },
       "GIF 卡适配": {
-        "gfH": 333,
-        "noteBottom": 460,
-        "gfBottom": 461,
+        "gfH": 331,
+        "noteBottom": 459,
+        "gfBottom": 460,
         "gap": 1,
-        "scrollH": 331,
-        "clientH": 331
+        "scrollH": 329,
+        "clientH": 329
       },
       "GIF 开始后": {
         "specs": [
@@ -4410,7 +4488,7 @@
       "拼图 默认 2x2": {
         "cl": [
           765,
-          546
+          545
         ],
         "paper": [
           426,
@@ -4564,7 +4642,7 @@
       "AVIF 默认": {
         "av": [
           765,
-          321
+          320
         ],
         "sub": "质量 70 · 速度 6 · 纯 Rust ravif（不用 FFmpeg）",
         "sum": "3 张 · 3 张能转源合计 8.3 MB · 体积以编码结果为准",
@@ -4818,7 +4896,24 @@
         },
         "results": 3,
         "first": "OK · C:\\mock\\发布会大图.jpg→ C:\\mock\\发布会大图 (1).jpg",
-        "hint": "3/3 成功 · 只写副本"
+        "hint": "3/3 成功 · 只写副本",
+        "done": "true",
+        "doneLine": "全部写入源文件逐字节未动，副本在输出目录 · 写进的是上面 3 个字段 · 逐张结果见下方回到写入单",
+        "rowsHidden": true,
+        "sub": "3/3 张已写入 · 源文件未动",
+        "ex": [
+          765,
+          185
+        ]
+      },
+      "EXIF 摘要退回": {
+        "hasReopen": true,
+        "text": "回到写入单"
+      },
+      "EXIF 退回后": {
+        "done": "false",
+        "rowsHidden": false,
+        "rows": 3
       },
       "EXIF 格式被拦": {
         "sum": "2 张 · 1 张能写、1 张会被拒源合计 11.3 MB · 副本另存，同名自动加 (1)",
@@ -4869,6 +4964,8 @@
         "rows": [],
         "cmds": [],
         "load": null,
+        "copies": 0,
+        "copied": null,
         "foot": null,
         "sheet": null,
         "overflowX": null
@@ -4922,16 +5019,35 @@
         "cmds": [
           {
             "name": "发布会主片-9.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           }
         ],
         "load": null,
+        "copies": 1,
+        "copied": null,
         "foot": "预检只读：不写文件、不入队 · 源信息取首条视频流与首条音频流 · 码率与分辨率只报「源 vs 目标」，不预估体积 · 「质量档位」的体积以编码结果为准",
         "sheet": [
           920,
-          269
+          274
         ],
         "overflowX": 0
+      },
+      "预检复制": {
+        "copies": 1,
+        "copied": "1",
+        "per": [
+          {
+            "label": "已复制",
+            "disabled": false,
+            "copied": "1"
+          }
+        ],
+        "kept": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" "
       },
       "预检 Esc 后": {
         "open": false
@@ -4974,14 +5090,21 @@
         "cmds": [
           {
             "name": "发布会主片-9.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           }
         ],
         "load": null,
+        "copies": 1,
+        "copied": null,
         "foot": "预检只读：不写文件、不入队 · 源信息取首条视频流与首条音频流 · 码率与分辨率只报「源 vs 目标」，不预估体积 · 「质量档位」的体积以编码结果为准",
         "sheet": [
           920,
-          332
+          336
         ],
         "overflowX": 0
       },
@@ -5059,22 +5182,39 @@
         "cmds": [
           {
             "name": "片A.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"片A.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片A.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"片A.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片A.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           },
           {
             "name": "片B.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"片B.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片B.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"片B.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片B.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           },
           {
             "name": "片C.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"片C.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片C.mp4\""
+            "text": "ffmpeg -hide_banner -y -i \"片C.mp4\" -c:v libx264 -b:v 4000k -c:a aac -b:a 192k \"<输出目录>/片C.mp4\"",
+            "copy": {
+              "label": "复制",
+              "disabled": false,
+              "copied": null
+            }
           }
         ],
         "load": null,
+        "copies": 3,
+        "copied": null,
         "foot": "预检只读：不写文件、不入队 · 源信息取首条视频流与首条音频流 · 码率与分辨率只报「源 vs 目标」，不预估体积 · 「质量档位」的体积以编码结果为准",
         "sheet": [
           920,
-          590
+          604
         ],
         "overflowX": 0
       },
@@ -5116,11 +5256,15 @@
         "blank": null,
         "card": [
           765,
-          270
+          289
         ],
         "count": "约 960 张",
         "sub": "3:12 × 5 fps · 每 200 ms 一帧",
         "meta": "输出 3840×2160 · PNG发布会主片-11-0001.png → 发布会主片-11-0960.png",
+        "name": "发布会主片-11-0001.png → 发布会主片-11-0960.png",
+        "nameFrom": "发布会主片-11-0001.png",
+        "nameTo": "发布会主片-11-0960.png",
+        "templated": false,
         "warns": [],
         "cells": [
           {
@@ -5185,7 +5329,7 @@
         ],
         "axis": "0:00每格 ≈ 20 帧3:12",
         "barOff": false,
-        "notes": 4,
+        "notes": 5,
         "extra": null,
         "btn": {
           "text": "开始抽帧",
@@ -5242,6 +5386,15 @@
         },
         "hint": "3 个视频 · 合计约 1800 张 · PNG · 看过样张再点开始"
       },
+      "抽帧命名模板": {
+        "count": "3 个视频 · 约 1800 张",
+        "name": "shot-1-0001.png → shot-3-1800.png",
+        "nameFrom": "shot-1-0001.png",
+        "nameTo": "shot-3-1800.png",
+        "templated": true,
+        "meta": "输出 3840×2160 · PNG · 整批连续编号shot-1-0001.png → shot-3-1800.png",
+        "notes": 5
+      },
       "抽帧入队": {
         "specs": 1,
         "kinds": [
@@ -5249,6 +5402,9 @@
         ],
         "stems": [
           "发布会主片-11"
+        ],
+        "tpls": [
+          "shot-{index}"
         ],
         "fps": [
           5
@@ -5690,7 +5846,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-06T15:01:24.576Z",
+  "updatedAt": "2026-12-07T09:52:55.953Z",
   "env": {
     "default": {
       "platform": "win32-x64",
@@ -5749,6 +5905,146 @@
       "changeCount": 0,
       "changes": [],
       "note": "无字段变化（初始化 history 或重定环境）"
+    },
+    {
+      "at": "2026-12-07T09:52:54.987Z",
+      "mode": "default",
+      "via": "accept",
+      "head": "332304c",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 48,
+      "changes": [
+        "压缩 加入后.wbStage[1]  377 → 376",
+        "压缩 加入后.cb[1]  353 → 352",
+        "缩放 加入后.wbStage[1]  402 → 401",
+        "缩放 加入后.rf[1]  378 → 377",
+        "水印 选好素材.iw[1]  509 → 507",
+        "水印 选好素材.wbStage[1]  533 → 531",
+        "裁剪 加入后 1:1.fc[1]  509 → 507",
+        "转换 默认 JPG.fp[1]  321 → 320",
+        "GIF 默认 10fps.gf[1]  288 → 287",
+        "GIF 卡适配.gfH  333 → 331",
+        "GIF 卡适配.noteBottom  460 → 459",
+        "GIF 卡适配.gfBottom  461 → 460",
+        "GIF 卡适配.scrollH  331 → 329",
+        "GIF 卡适配.clientH  331 → 329",
+        "拼图 默认 2x2.cl[1]  546 → 545",
+        "AVIF 默认.av[1]  321 → 320",
+        "EXIF 写入后.done  新增（基线没有、这次多出来）",
+        "EXIF 写入后.doneLine  新增（基线没有、这次多出来）",
+        "EXIF 写入后.rowsHidden  新增（基线没有、这次多出来）",
+        "EXIF 写入后.sub  新增（基线没有、这次多出来）",
+        "EXIF 写入后.ex  新增（基线没有、这次多出来）",
+        "预检空态.copies  新增（基线没有、这次多出来）",
+        "预检空态.copied  新增（基线没有、这次多出来）",
+        "预检默认.cmds[0].copy  新增（基线没有、这次多出来）",
+        "预检默认.sheet[1]  269 → 274",
+        "预检默认.copies  新增（基线没有、这次多出来）",
+        "预检默认.copied  新增（基线没有、这次多出来）",
+        "预检提醒.cmds[0].copy  新增（基线没有、这次多出来）",
+        "预检提醒.sheet[1]  332 → 336",
+        "预检提醒.copies  新增（基线没有、这次多出来）",
+        "预检提醒.copied  新增（基线没有、这次多出来）",
+        "压缩预检.cmds[0].copy  新增（基线没有、这次多出来）",
+        "压缩预检.cmds[1].copy  新增（基线没有、这次多出来）",
+        "压缩预检.cmds[2].copy  新增（基线没有、这次多出来）",
+        "压缩预检.sheet[1]  590 → 604",
+        "压缩预检.copies  新增（基线没有、这次多出来）",
+        "压缩预检.copied  新增（基线没有、这次多出来）",
+        "抽帧默认.card[1]  270 → 289",
+        "抽帧默认.notes  4 → 5",
+        "抽帧默认.name  新增（基线没有、这次多出来）",
+        "抽帧默认.nameFrom  新增（基线没有、这次多出来）",
+        "抽帧默认.nameTo  新增（基线没有、这次多出来）",
+        "抽帧默认.templated  新增（基线没有、这次多出来）",
+        "抽帧入队.tpls  新增（基线没有、这次多出来）",
+        "EXIF 摘要退回  新增（基线没有、这次多出来）",
+        "EXIF 退回后  新增（基线没有、这次多出来）",
+        "预检复制  新增（基线没有、这次多出来）",
+        "抽帧命名模板  新增（基线没有、这次多出来）"
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
+    },
+    {
+      "at": "2026-12-07T09:52:55.953Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "332304c",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 58,
+      "changes": [
+        "压缩 加入后.wbStage[1]  377 → 376",
+        "压缩 加入后.cb[1]  353 → 352",
+        "缩放 加入后.wbStage[1]  402 → 401",
+        "缩放 加入后.rf[1]  378 → 377",
+        "水印 选好素材.iw[1]  509 → 507",
+        "水印 选好素材.wbStage[1]  533 → 531",
+        "裁剪 加入后 1:1.fc[1]  509 → 507",
+        "转换 默认 JPG.fp[1]  321 → 320",
+        "GIF 默认 10fps.gf[1]  288 → 287",
+        "GIF 卡适配.gfH  333 → 331",
+        "GIF 卡适配.noteBottom  460 → 459",
+        "GIF 卡适配.gfBottom  461 → 460",
+        "GIF 卡适配.scrollH  331 → 329",
+        "GIF 卡适配.clientH  331 → 329",
+        "拼图 默认 2x2.cl[1]  546 → 545",
+        "AVIF 默认.av[1]  321 → 320",
+        "EXIF 写入后.done  新增（基线没有、这次多出来）",
+        "EXIF 写入后.doneLine  新增（基线没有、这次多出来）",
+        "EXIF 写入后.rowsHidden  新增（基线没有、这次多出来）",
+        "EXIF 写入后.sub  新增（基线没有、这次多出来）",
+        "EXIF 写入后.ex  新增（基线没有、这次多出来）",
+        "预检空态.copies  新增（基线没有、这次多出来）",
+        "预检空态.copied  新增（基线没有、这次多出来）",
+        "预检默认.cmds[0].copy  新增（基线没有、这次多出来）",
+        "预检默认.sheet[1]  269 → 274",
+        "预检默认.copies  新增（基线没有、这次多出来）",
+        "预检默认.copied  新增（基线没有、这次多出来）",
+        "预检提醒.cmds[0].copy  新增（基线没有、这次多出来）",
+        "预检提醒.sheet[1]  332 → 336",
+        "预检提醒.copies  新增（基线没有、这次多出来）",
+        "预检提醒.copied  新增（基线没有、这次多出来）",
+        "压缩预检.cmds[0].copy  新增（基线没有、这次多出来）",
+        "压缩预检.cmds[1].copy  新增（基线没有、这次多出来）",
+        "压缩预检.cmds[2].copy  新增（基线没有、这次多出来）",
+        "压缩预检.sheet[1]  590 → 604",
+        "压缩预检.copies  新增（基线没有、这次多出来）",
+        "压缩预检.copied  新增（基线没有、这次多出来）",
+        "抽帧默认.card[1]  270 → 289",
+        "抽帧默认.notes  4 → 5",
+        "抽帧默认.name  新增（基线没有、这次多出来）",
+        "抽帧默认.nameFrom  新增（基线没有、这次多出来）",
+        "抽帧默认.nameTo  新增（基线没有、这次多出来）",
+        "抽帧默认.templated  新增（基线没有、这次多出来）",
+        "抽帧入队.tpls  新增（基线没有、这次多出来）",
+        "皮肤 EXIF hig.card[1]  417 → 416",
+        "皮肤 预检 hig.sheet[1]  332 → 336",
+        "皮肤 抽帧 hig.card[1]  270 → 289",
+        "皮肤 抽帧 hig.noteColor  \"rgba(255, 255, 255, 0.42)\" → \"rgba(255, 255, 255, 0.4)\"",
+        "皮肤 序列 hig.noteColor  \"rgba(255, 255, 255, 0.38)\" → \"rgba(255, 255, 255, 0.4)\"",
+        "皮肤 EXIF brand.card[1]  449 → 447",
+        "皮肤 预检 brand.sheet[1]  342 → 344",
+        "皮肤 抽帧 brand.card[1]  282 → 300",
+        "皮肤 抽帧 brand.noteColor  \"rgba(255, 255, 255, 0.42)\" → \"rgba(255, 255, 255, 0.4)\"",
+        "皮肤 序列 brand.noteColor  \"rgba(255, 255, 255, 0.38)\" → \"rgba(255, 255, 255, 0.4)\"",
+        "EXIF 摘要退回  新增（基线没有、这次多出来）",
+        "EXIF 退回后  新增（基线没有、这次多出来）",
+        "预检复制  新增（基线没有、这次多出来）",
+        "抽帧命名模板  新增（基线没有、这次多出来）"
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
     }
   ]
 }

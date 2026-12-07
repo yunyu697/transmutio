@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-07T02:17:49.591Z",
-  "head": "6e4e830",
-  "yardstick": "ed84520150052470",
-  "baseline": "17ce8f6895f31790cf3d442171c6eda111c5a658ec114f71fa43d1f99fba43d5",
+  "sealedAt": "2026-12-07T09:57:06.256Z",
+  "head": "332304c",
+  "yardstick": "81ca4329a72c975c",
+  "baseline": "040066a033496588a67aef80c5271ddf6b0dc99c821e447e14f60d37c4a4c536",
   "inputs": {
     "count": 71,
-    "digest": "f4df4f8460dc130508c1646ba8072884f4030dee4b790c5c4e63f6e7a7849eda",
+    "digest": "77ea2a1ff0912448bee2733a7e9d449ef39f93ed53a8b59ca098df6ab7cadf13",
     "files": [
       {
         "path": "index.html",
@@ -74,7 +74,7 @@
       },
       {
         "path": "src/components/ExifPlan.tsx",
-        "digest": "89a837aa0cfe37eda38871dd17cb68ed1e2e79a1c6d680327bab679244293122"
+        "digest": "cf90391c36f53e6f77ed8dbc347ee58664d167046adf3a4fc00abb6fb89b49aa"
       },
       {
         "path": "src/components/FileDialogs.tsx",
@@ -90,7 +90,7 @@
       },
       {
         "path": "src/components/FramesPlan.tsx",
-        "digest": "216863445fe105acc4ac57114eed93a37d901fafe7c157bb865407dca4f66f7b"
+        "digest": "f0e06b665e1a6d7b419aaeed1ecd8b90338fa5ef3c0ff3d6d5eae937c7b7343a"
       },
       {
         "path": "src/components/GifFrames.tsx",
@@ -118,7 +118,7 @@
       },
       {
         "path": "src/components/PrecheckSheet.tsx",
-        "digest": "74b9ad07c37de91f4839d765432c07615d25e0a4bcaf175669258bce5f09222e"
+        "digest": "4c298f7202deb110357f68d67267ea454881a601f9919085de65c82b663f5fd1"
       },
       {
         "path": "src/components/PresetBar.tsx",
@@ -186,7 +186,7 @@
       },
       {
         "path": "src/lib/framesPlan.ts",
-        "digest": "c7d67bdd6bba7da6040ae919588e93e0325bb5bb2ba3971de5acdbf6128d8330"
+        "digest": "88bddcb2af06ce4680a2e952633e8da59e4220268ce9a7508e8b1efbc1f3c8e9"
       },
       {
         "path": "src/lib/imageGeometry.ts",
@@ -254,7 +254,7 @@
       },
       {
         "path": "src/panels/AdvancedPanels.tsx",
-        "digest": "b87a38b84fc4657229ad6765d439c4407d8d0d14eed8fdb3b9a0d0f21e3dfd32"
+        "digest": "1e60f0daaaa57efb8704f28223e23817d83ccfa4afdbbfd11f148a5d2a8a2878"
       },
       {
         "path": "src/panels/AudioPanel.tsx",
@@ -278,7 +278,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "7ad9f0470c9320055db106edf32afd51ef12cea25ada9f1115c1b6777e3a8c9c"
+        "digest": "d29ae32d1e6da51df176c011d119187bf3d8348a5c096e0486f8c58103f826f9"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -296,11 +296,11 @@
   },
   "reports": {
     "default": {
-      "digest": "7285a1960fbf1b569dc7d027f67fc8d787b607792cb323b443966a922fc19911",
-      "generatedAt": "2026-12-06T16:57:36.283Z",
-      "judgeStamp": "2026-12-07T02:17:48.789Z",
+      "digest": "02b4401236d12e92dba2744a72142c3cd79037976e6da22d969603b45b10ffe7",
+      "generatedAt": "2026-12-07T09:52:54.980Z",
+      "judgeStamp": "2026-12-07T09:53:02.623Z",
       "mode": "default",
-      "lineCount": 162,
+      "lineCount": 166,
       "errors": 0,
       "envForced": false,
       "env": {
@@ -310,11 +310,11 @@
       }
     },
     "skins": {
-      "digest": "6f638ec55c66f8e857736c1b7610bdd4a560a00fd27c9140adbb5533e4eb4789",
-      "generatedAt": "2026-12-06T16:58:16.210Z",
-      "judgeStamp": "2026-12-07T02:17:49.323Z",
+      "digest": "edf38e5327521a435cbbd1dbb924c8805caccd8775efc04514d9c53c761f7cbd",
+      "generatedAt": "2026-12-07T09:52:55.930Z",
+      "judgeStamp": "2026-12-07T09:53:03.402Z",
       "mode": "skins",
-      "lineCount": 174,
+      "lineCount": 178,
       "errors": 0,
       "envForced": false,
       "env": {

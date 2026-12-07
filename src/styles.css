@@ -46,6 +46,15 @@
   /* 「通过」的绿是语义色（校验通过），要跟皮肤走；但 6px 的点直接用系统绿，在近黑卡面上会发荧光，
      所以压一档明度：success 混回预览画布底（#0a0c0b），成品是不透明的哑光绿，而不是半透明亮绿。 */
   --pv-ok-dot: color-mix(in srgb, var(--ds-color-success) 75%, #0a0c0b);
+
+  /* 卡底注脚只有一套口径：10px / 1.55 / 40% 白，多条之间 3px。
+     四张卡（电平尺 .lv-note、压缩 .cb-note、抽帧 .fm-foot、序列 .sq-foot）原来各写一份
+     1.5 / 1.6 / 1.55 与 .38 / .40 / .42——同一个角色长着三个样子，改一处就分叉。
+     现在只有这里一处真值，四条规则只准引用令牌（check-decisions 会点名写回字面量的那条）。 */
+  --pv-note-size: 10px;
+  --pv-note-lh: 1.55;
+  --pv-note-ink: rgba(255, 255, 255, 0.4);
+  --pv-note-gap: 3px;
   --ds-color-hover: var(--ff-surf3);
   --ds-color-selected: var(--ff-accent-soft);
   --ds-color-overlay: color-mix(in srgb, var(--ff-bg) 72%, transparent);
@@ -2522,9 +2531,40 @@ body.fl-marquee {
   background: var(--ds-color-surface-2);
 }
 .pc-cmd-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 3px;
   font-size: 10px;
   color: var(--ds-color-text-muted);
+}
+/* 复制：只在命令行上出现，尺寸跟着 10px 的标题走，不另起一行 */
+.pc-copy {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: var(--ds-border-hairline) solid var(--ds-color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ds-color-text-2);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.pc-copy:hover:not(:disabled) {
+  border-color: var(--ds-color-border-strong);
+  color: var(--ds-color-text);
+}
+.pc-copy:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pc-copy[data-copied="1"] {
+  border-color: var(--pv-ok-dot);
+  color: var(--pv-ok-dot);
+}
+.pc-copy[data-copied="0"] {
+  border-color: var(--pv-warn-ink);
+  color: var(--pv-warn-ink);
 }
 .pc-cmd > pre {
   max-height: 96px;
@@ -4731,9 +4771,9 @@ body.fl-marquee {
 .lv-note {
   padding: var(--ds-space-3) var(--ds-space-5);
   border-top: var(--ds-border-hairline) solid rgba(255, 255, 255, 0.08);
-  font-size: 10px;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.4);
+  font-size: var(--pv-note-size);
+  line-height: var(--pv-note-lh);
+  color: var(--pv-note-ink);
 }
 
 /* ---------- 压缩预算（图片压缩）：图片没有读图通道，不画画面，只算体积 ---------- */
@@ -4913,9 +4953,9 @@ body.fl-marquee {
 }
 .cb-note {
   padding: 10px var(--ds-space-5) 12px;
-  font-size: 10px;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.4);
+  font-size: var(--pv-note-size);
+  line-height: var(--pv-note-lh);
+  color: var(--pv-note-ink);
 }
 
 /* ---- 缩放画幅（图片·批量缩放） ---- */
@@ -5317,6 +5357,42 @@ body.fl-marquee {
   padding: 2px var(--ds-space-5) 0;
   list-style: none;
   overflow: auto;
+}
+/* 写完一轮后的缩略摘要：卡不退场（同一批文件还在），只把「将写什么」换成「写了什么」 */
+.fp-done {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 var(--ds-space-5);
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: var(--ds-color-surface-2);
+  font-size: 10.5px;
+  color: var(--ds-color-text-2);
+}
+.fp-done b {
+  color: var(--pv-ok-dot);
+  font-weight: 600;
+}
+.fp-done span {
+  min-width: 0;
+}
+/* 摘要上的退出口：换字段再写一轮、或者要动清单时，从这里回到写入单 */
+.fp-reopen {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: var(--ds-border-hairline) solid var(--ds-color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ds-color-text-2);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fp-reopen:hover {
+  border-color: var(--ds-color-border-strong);
+  color: var(--ds-color-text);
 }
 /* EXIF 写入单：将要写的标签逐条列出来，值用等宽数字，标签名退成注释色 */
 .ex-fields {
@@ -6000,12 +6076,12 @@ body.fl-marquee {
 }
 .fm-foot p {
   margin: 0;
-  font-size: 10px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.42);
+  font-size: var(--pv-note-size);
+  line-height: var(--pv-note-lh);
+  color: var(--pv-note-ink);
 }
 .fm-foot p + p {
-  margin-top: 3px;
+  margin-top: var(--pv-note-gap);
 }
 .fm-extra {
   display: flex;
@@ -6200,12 +6276,12 @@ body.fl-marquee {
 }
 .sq-foot {
   padding: 10px var(--ds-space-5) 12px;
-  font-size: 10px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.38);
+  font-size: var(--pv-note-size);
+  line-height: var(--pv-note-lh);
+  color: var(--pv-note-ink);
 }
 .sq-foot p + p {
-  margin-top: 3px;
+  margin-top: var(--pv-note-gap);
 }
 
 /* 序列条格数多时不能把卡面撑过主区：flex 列的 min-width:auto 会按 min-content 顶开 */
