@@ -398,7 +398,9 @@ export default function App() {
       ) : null}
       <div
         className={`body ${settings.navCollapsed ? "rail" : ""} ${!bootDone || needsSetup ? "plain" : ""}`}
-        data-phase={phase}
+        // 相位要如实写：引导页也是 "edit" 的话，三栏相位规则（含 .rail 的 64px 第一列）会把
+        // SetupWizard 整个塞进侧栏那一列，文字被压成一列竖排。
+        data-phase={!bootDone ? "boot" : needsSetup ? "setup" : phase}
       >
         {!bootDone ? (
           // 首次探测未完成：只铺应用底色，不渲染引导页（否则每次启动都会先闪一下引导页再跳主界面）。

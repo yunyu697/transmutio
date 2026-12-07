@@ -142,15 +142,17 @@ select {
 }
 
 .app {
-  display: grid;
-  /* 顶栏（有主界面时才有，引导页不渲染 → 第一行塌成 0）/ 主体 / 状态栏 */
-  grid-template-rows: auto 1fr var(--ds-layout-statusbar-md);
+  /* 竖排三段用 flex 而不是 grid 行：引导页没有顶栏、设置浮层关着时直接不渲染，
+     子节点数会变（0/2/3），写死三行就会把状态栏挤到中间那行、底下空一截。 */
+  display: flex;
+  flex-direction: column;
   height: 100%;
   background: var(--ds-color-bg);
 }
 
 /* 顶栏 52：稿 v12 的 .top。折叠按钮、品牌、引擎状态、全部功能、亮暗。 */
 .top {
+  flex: none;
   height: 52px;
   display: flex;
   align-items: center;
@@ -405,6 +407,8 @@ select {
 
 /* ---------- Layout ---------- */
 .body {
+  /* 三段竖排里的中间段：吃掉顶栏与状态栏之外的剩余高度（原来是 grid 的 1fr）。 */
+  flex: 1 1 auto;
   display: grid;
   /* 三栏：导航 240 | 配置 312 | 任务列表吃满剩余。折叠态只压第一列，中栏与列表位置不动。 */
   grid-template-columns: var(--ds-layout-sidebar-lg) var(--ds-mid) minmax(0, 1fr);
@@ -2859,6 +2863,8 @@ body.fl-marquee {
 
 /* ---------- Status bar ---------- */
 .statusbar {
+  flex: none;
+  height: var(--ds-layout-statusbar-md);
   display: flex;
   align-items: center;
   gap: var(--ds-space-5);
@@ -5746,6 +5752,13 @@ body.fl-marquee {
 }
 
 /* ===== 阶段：编辑态让任务列表让位，队列态回到三栏 ===== */
+/* 引导页 / 首次探测占满整行：这两段根本没有侧栏和任务列表，套三栏只会有两个子项，
+   第一个（上是 SetupWizard）就落进第一列——.rail 的 64px，正文被压成一列竖排字。
+   权重必须跟下面的相位规则同档（0,3,0），否则 .body[data-phase="edit"].rail 会赢。 */
+.body[data-phase="boot"],
+.body[data-phase="setup"] {
+  grid-template-columns: minmax(0, 1fr);
+}
 .body[data-phase="edit"] {
   grid-template-columns: var(--ds-layout-sidebar-lg) minmax(0, 1fr) 0;
 }
