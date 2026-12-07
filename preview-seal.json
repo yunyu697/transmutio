@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-07T09:57:06.256Z",
-  "head": "332304c",
+  "sealedAt": "2026-12-07T23:08:44.832Z",
+  "head": "8c19181",
   "yardstick": "81ca4329a72c975c",
   "baseline": "040066a033496588a67aef80c5271ddf6b0dc99c821e447e14f60d37c4a4c536",
   "inputs": {
     "count": 71,
-    "digest": "77ea2a1ff0912448bee2733a7e9d449ef39f93ed53a8b59ca098df6ab7cadf13",
+    "digest": "85735891d2a8cbaf8c031a723f6c9eefbf416ea559aa50edbf7db3a88c1573e2",
     "files": [
       {
         "path": "index.html",
@@ -22,7 +22,7 @@
       },
       {
         "path": "src/App.tsx",
-        "digest": "61a22aa6f0da81010fcb39a2067f3b2e1e63ba9f632b4e87bcda31c5e8b2619b"
+        "digest": "b89b3aaf5f227c65b10128f6b303f861eb2448cdb7f7a2303984a5803bff9472"
       },
       {
         "path": "src/assets.d.ts",
@@ -278,7 +278,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "d29ae32d1e6da51df176c011d119187bf3d8348a5c096e0486f8c58103f826f9"
+        "digest": "362a09be7bb74440f4fc86edf79394eca94cc8bd2fe030349d4612bf62d4e3bf"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -296,9 +296,9 @@
   },
   "reports": {
     "default": {
-      "digest": "02b4401236d12e92dba2744a72142c3cd79037976e6da22d969603b45b10ffe7",
-      "generatedAt": "2026-12-07T09:52:54.980Z",
-      "judgeStamp": "2026-12-07T09:53:02.623Z",
+      "digest": "4cafe7dd00d9994ef9f40722b1be322e3c82d23291a6db705c16df4361332c5e",
+      "generatedAt": "2026-12-07T23:03:37.372Z",
+      "judgeStamp": "2026-12-07T23:04:17.694Z",
       "mode": "default",
       "lineCount": 166,
       "errors": 0,
@@ -310,9 +310,9 @@
       }
     },
     "skins": {
-      "digest": "edf38e5327521a435cbbd1dbb924c8805caccd8775efc04514d9c53c761f7cbd",
-      "generatedAt": "2026-12-07T09:52:55.930Z",
-      "judgeStamp": "2026-12-07T09:53:03.402Z",
+      "digest": "31e8e2b4f41e17f1f003fa67f114b0b571b60b10b7cde8abbbf0ee85e1338450",
+      "generatedAt": "2026-12-07T23:04:06.627Z",
+      "judgeStamp": "2026-12-07T23:04:18.936Z",
       "mode": "skins",
       "lineCount": 178,
       "errors": 0,
