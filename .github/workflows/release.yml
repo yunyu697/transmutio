@@ -31,6 +31,19 @@ jobs:
         run: node scripts/version-rules-test.mjs
       - name: tag 与版本文件一致
         run: node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
+      # tag 可以打在一个从没走过 CI 的提交上（本地打 tag 直接 push、或在分支上打 tag）。
+      # 下面五步不启浏览器、不编 Rust、不需要 npm ci（都是纯静态读文件），合计约 3 s，
+      # 用来确保「这一版发出去的时候，判据清单、文档承诺、封印与源码至少是自洽的」。
+      - name: 门禁自检（检查自己坏掉必须红）
+        run: node scripts/selftest-preview-gates.mjs
+      - name: 预览卡注册表（源码 data-pv ↔ 清单双向对齐）
+        run: node scripts/check-preview-registry.mjs
+      - name: 预览文档校对（README 的退出码表 ↔ 代码常量）
+        run: node scripts/check-preview-docs.mjs
+      - name: 门禁清单对账（钩子 ↔ CI ↔ 发版 ↔ 登记簿 ↔ 快照）
+        run: node scripts/check-preview-gates.mjs
+      - name: 封印（--portable：源码/判据/基线哈希与入库封印是否一致）
+        run: node scripts/preview-seal.mjs --portable
 
   build:
     needs: guard

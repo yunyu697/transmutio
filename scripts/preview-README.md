@@ -153,16 +153,17 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 前面那道封印挡的是「跳过钩子」，挡不住更省事的一种：**把钩子里的一道门删掉**。少一行 `node scripts/…` 不会有任何症状——本地照样绿、CI 只判封印也不管，而「这次没验」和「验过了」在推送记录里长得一模一样。
 
-所以清单本身也立一条判据，三份东西互相对：
+所以清单本身也立一条判据，五份东西互相对：
 
 | 文件 | 角色 |
 | --- | --- |
 | `scripts/hooks/pre-push` | 事实：推送前实际跑了哪几道、什么顺序（`node scripts/…` 那一行就是一道） |
 | `.github/workflows/ci.yml` | 事实：CI 每个作业跑了哪些 `node scripts/…`（`--portable` 这类开关也算承诺） |
-| 本页的 `gate-list` / `ci-gates` 块 | 登记簿：对外承诺的清单 |
-| `preview-gates.json`（仓库根，入库） | 棘轮：清单、CI 步骤与判据规模的快照 + 每次改动的理由 |
+| `.github/workflows/release.yml` | 事实：`v*` 标签那条发版流水线跑了哪些 `node scripts/…`（见三补七） |
+| 本页的 `gate-list` / `ci-gates` / `release-gates` 块 | 登记簿：对外承诺的清单 |
+| `preview-gates.json`（仓库根，入库） | 棘轮：清单、CI 步骤、发版步骤与判据规模的快照 + 每次改动的理由 |
 
-两件事会红：**清单对不上**（少一道、多一道没登记、顺序换了、CI 里那一步的开关丢了），以及**判据规模缩水**（门禁道数、CI 步数、卡数、keyLines、must 关系数、基线场景数变少）。想真删一道门，必须 `--write --note "为什么"`——于是删除在 diff 里必然跟着一句理由，而不是一次静默瘦身。
+两件事会红：**清单对不上**（少一道、多一道没登记、顺序换了、CI 或发版里那一步的开关丢了），以及**判据规模缩水**（门禁道数、CI 步数、发版步数、卡数、keyLines、must 关系数、基线场景数变少）。想真删一道门，必须 `--write --note "为什么"`——于是删除在 diff 里必然跟着一句理由，而不是一次静默瘦身。
 
 CI 也登记，是因为它挡的正是钩子挡不住的场景：`git push --no-verify` 之后，钩子里删掉的那道门不会红，但 CI 里少一步同样不会红——除非有人替 CI 数一遍。`smoke.yml` 不登记：它只有一步、且用 `node @a` 数组拼参数，没有字面 `node scripts/…` 行可数；它问的是「干净克隆从零能不能跑」，不是「跑了几道门」。
 
@@ -195,6 +196,16 @@ CI 那侧同样登记，同样是棘轮管的（删一行 CI 步骤一样没有�
 - frontend: selftest-preview-gates.mjs, check-preview-registry.mjs, check-preview-docs.mjs, check-preview-gates.mjs, preview-seal.mjs --portable, check-preview-inputs.mjs, check-preview-baseline.mjs
 - ui-headless: selftest-preview-gates.mjs, check-preview-registry.mjs, check-preview-docs.mjs, check-preview-gates.mjs, preview-seal.mjs --portable, check-preview-inputs.mjs, check-preview-baseline.mjs, panel-persist-check.mjs, preview-probe.cjs --structure, preview-probe.cjs --skins --structure
 <!-- /ci-gates -->
+
+发版那侧也登记。`v*` 标签可以打在一个从没走过 CI 的提交上，那时发出去的安装包没有任何判据背书——而 tag 的推送同样不会报错：
+
+<!-- release-gates -->
+- guard: version-rules-test.mjs, check-version.mjs --tag, selftest-preview-gates.mjs, check-preview-registry.mjs, check-preview-docs.mjs, check-preview-gates.mjs, preview-seal.mjs --portable
+- build: check-version.mjs --tag --skip-alpha-sequence --binary, check-version.mjs --tag --skip-alpha-sequence --binary, release-checksums.mjs
+- release: release-manifest.mjs --flat --tag, release-checksums.mjs --flat --normalize-names
+<!-- /release-gates -->
+
+这三块（`gate-list` / `ci-gates` / `release-gates`）与 `preview-gates.json` 是同一份承诺的四种说法，任一处不一致都是 `16`。
 
 这道门自己也在清单里（hook 第一道、CI 两个作业各一步）：删掉它，快照里那一条就对不上，`--no-verify` 之外没有任何办法让它悄悄消失。
 
@@ -265,7 +276,7 @@ node scripts/check-preview-hooks.mjs   # 18 → 0，装完这一条必须过
 
 | 命令 | 首跑 | 说明 |
 | --- | --- | --- |
-| `selftest-preview-gates.mjs` | `0`，15.2 s | 55 项全过，跨机器不需要额外准备 |
+| `selftest-preview-gates.mjs` | `0`，15.2 s | 55 项全过（当时；现在是 58，多出的三条是三补七的），跨机器不需要额外准备 |
 | `check-preview-{registry,inputs,baseline,docs,gates}.mjs` | 全 `0`，合计 2.3 s | 一次都没红 |
 | `preview-seal.mjs --portable` | `0`，0.4 s | 跨机可比那部分哈希一致 |
 | `check-preview-structure.mjs` | **`8`** | 干净克隆没跑过结构比对，这是**预期**，不是故障 |
@@ -275,6 +286,41 @@ node scripts/check-preview-hooks.mjs   # 18 → 0，装完这一条必须过
 | `verify:formats` / `version:test` / `version:check` | `0`，各约 0.9 s | 32/32、18 项、版本一致 |
 
 新机器上「三道红」完全可以同时出现而不代表坏了：`structure=8`、`gate=2`、`hooks=18`——它们分别表示「没采过」「没报告」「没装钩子」，正是干净克隆该有的样子。**先把这三条读成预期，再去看真正的红**，否则第一次上手的人会把它们当故障排查。
+
+## 三补七、发版那条流水线也要数一遍（还是 exit 16）
+
+三补三数了钩子和 CI，三补四补了 Rust，三补五补了钩子实体，三补六证了别人的机器。四道加起来仍然漏一条路：**`v*` 标签可以打在任何一个提交上**。
+
+```
+git tag v0.9.3-alpha.7 <本地某个从没 push 过、也没走过 CI 的提交>
+git push origin v0.9.3-alpha.7    # 触发 release.yml，直接出三平台安装包并建 Release
+```
+
+这条推送不报任何错，`guard` 作业当时只做两件事：版本规则自测、tag 与版本文件一致。也就是说，**一个判据全红、文档漂移、封印过期、注册表多一张卡的提交，照样能发版**——而发出去的安装包是给用户装的。
+
+所以 `release.yml` 成了第五份事实，`guard` 作业补五步（全部纯静态读文件，不启浏览器、不编 Rust、不需要 `npm ci`）：
+
+| 新增步骤 | 判什么 | 本机同命令实测 |
+| --- | --- | --- |
+| `selftest-preview-gates.mjs` | 门禁自己没坏（58 项） | `0`，15 s |
+| `check-preview-registry.mjs` | 源码 `data-pv` ↔ `preview-cards.json` 双向对齐 | `0`，0.2 s |
+| `check-preview-docs.mjs` | 本页退出码表 ↔ 代码常量 | `0`，1.8 s |
+| `check-preview-gates.mjs` | 五份事实（钩子 / CI / 发版 / 登记簿 / 快照）互对 | `0`，0.2 s |
+| `preview-seal.mjs --portable` | 源码 / 判据 / 基线哈希与入库封印一致 | `0`，0.4 s |
+
+合计约 19 s（五个脚本本身只占 2.6 s，自检那 16 s 是把 58 项各起一次 node 进程的钱；标签一天推一次，不值得为它优化）。这五步**不需要 `npm ci`**——在一份没有 `node_modules` 的裸克隆里逐个实测过：`selftest 0 / 16.1 s`、`registry 0 / 0.2 s`、`docs 0 / 1.8 s`、`gates 0 / 0.1 s`、`seal --portable 0 / 0.5 s`。放在 `guard` 而不是 `build` 是有意的：`build` 是矩阵、要跑 15 分钟，`guard` 失败时三个平台一个都还没开始编译——**贵的门放在便宜的门后面**。
+
+`build` / `release` 两个作业也登记进 `release-gates`，但没有加判据：`build` 里那两条 `check-version.mjs --binary` 要等安装包出来才能跑，`release` 里全是产物搬运。登记它们的用意只是「这条流水线有几处 `node scripts/` 是承诺的一部分，改了要留一句理由」——数进去 12 步，删一步就 `16`。
+
+```
+node scripts/check-preview-gates.mjs                         # 0 / 16
+node scripts/check-preview-gates.mjs --write --note "理由"    # 改完清单/CI/发版后盖新快照
+```
+
+反证实测（改的是真实仓库里的 `release.yml`，不是自检夹具）：删掉 `guard` 里封印那一步的两行 → `16`，并同时点名三处——`登记簿 7 步 / 实际 6 步`、`release.yml/guard 第 7 道：登记簿有「preview-seal.mjs --portable」，release.yml 里没有`、`判据缩水：releaseSteps.guard 从 7 降到 6`；把文件按字节与 `LastWriteTimeUtc` 还原 → `0`。
+
+`release.yml` 的解析与 `ci.yml` 有一处不一样，别照抄：发版步骤大量用多行 `run: |` 块，`node scripts/…` 是块内单独一行（还带变量与 `case` 分支），所以扫描按「去掉 `run:` 前缀后的行首」判，而不是 `run: node …` 一行。`build` 是矩阵，同一条命令因 `BIN` / `GBIN` 出现两次——出现了两次就记两条，自检里专门喂了一份「多行块」夹具来锁这个差异。
+
 
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
@@ -333,7 +379,8 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 | --- | --- | --- | --- |
 | frontend（ubuntu） | `check:colors`（在 build 里）→ 门禁清单对账 → 静态注册表 → 输入覆盖 → 基线留痕 → build | 颜色字面量、登记对齐、输入漏收、留痕缺失、类型、构建 | 任何渲染结果 |
 | ui-headless（windows） | 同上 + 封印 `--portable` + 面板持久化 + `--structure` 两段 | 卡真的渲染了、行不多不少、无报错、封印没过期 | 几何数值 |
-| 本机 pre-push | 清单 → selftest → registry → inputs → baseline → docs → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| 本机 pre-push | 清单 → 钩子实体 → selftest → registry → inputs → baseline → docs → Rust 格式/裁剪 → 封印 → structure 戳 → gate ×2 | 全部（含几何，但只在本机环境内） | 换机器后的几何 |
+| 发版 `guard`（`release.yml`：`v*` 标签） | 版本规则自测 → tag 与版本文件一致 → selftest → registry → docs → 清单对账 → 封印 `--portable` | 「这个 tag 指的提交至少判据自洽」 | 安装包本身对不对（那是 `build` 的事，且 `--no-verify` 早就跳过了本机那十二道） |
 | 预览冒烟（`smoke.yml`：手动 + 门禁脚本改动的 push） | `preview-smoke.mjs`：clone → `npm ci` → build → 六道静态 + 封印 `--portable` → gate=2 → structure=8 → 钩子 100755 | 「新机器上装得起来、跑得动」 | 几何数值 |
 
 几何数值跨机不可比（字体与 Chrome 版本不同），要跨机比就得先自托管字体并钉浏览器版本——那是另一件事，别在 CI 里放宽容差去凑。
@@ -376,4 +423,4 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 
 ## 七、当前规模
 
-13 张预览卡、28 条关键档位、93 条 `must`、清单 v6；构建输入 71 个文件（约定 71 + 引用图 0）；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 2 分 40（实测 159.4 s）。
+13 张预览卡、28 条关键档位、93 条 `must`、清单 v6；门禁 12 道（钩子）/ CI 17 步 / 发版 12 步 / 自检 58 项；构建输入 71 个文件（约定 71 + 引用图 0）；默认段 127 对象 / 皮肤段 139 对象；两段并行全量约 2 分 40（实测 159.4 s）。

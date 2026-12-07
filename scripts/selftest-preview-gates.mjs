@@ -343,19 +343,33 @@ const gHook = path.join(gTmp, "pre-push");
 const gReadme = path.join(gTmp, "README.md");
 const gSnap = path.join(gTmp, "preview-gates.json");
 const gCi = path.join(gTmp, "ci.yml");
+const gRel = path.join(gTmp, "release.yml");
 const gLines = ["check-preview-gates.mjs", "selftest-preview-gates.mjs"];
 const gCiLines = ["check-preview-gates.mjs", "preview-seal.mjs --portable"];
+const gRelLines = ["check-preview-gates.mjs", "preview-seal.mjs --portable"];
 const hookOf = (lines) => lines.map((l) => `node scripts/${l}`).join("\n") + "\n";
-const readmeOf = (lines, ciLines = gCiLines) =>
+const readmeOf = (lines, ciLines = gCiLines, relLines = gRelLines) =>
   `# 假 README\n\n<!-- gate-list -->\n${lines.map((l) => `- ${l}`).join("\n")}\n<!-- /gate-list -->\n\n` +
-  `<!-- ci-gates -->\n- frontend: ${ciLines.join(", ")}\n<!-- /ci-gates -->\n`;
+  `<!-- ci-gates -->\n- frontend: ${ciLines.join(", ")}\n<!-- /ci-gates -->\n\n` +
+  `<!-- release-gates -->\n- guard: ${relLines.join(", ")}\n<!-- /release-gates -->\n`;
 const ciOf = (lines, job = "frontend") =>
   `jobs:\n  ${job}:\n    runs-on: windows-latest\n    steps:\n` +
   lines.map((l) => `      - name: ${l}\n        run: node scripts/${l}\n`).join("");
+// 发版那份故意写成「多行 run: | 块」的形状，让自检也覆盖 releaseGates 与 ciGates 唯一不同的那处解析差异：
+// 步骤里的命令是块内单独一行（带缩进），不是 `run: node ...` 一行。
+const relOf = (lines) =>
+  `jobs:\n  guard:\n    runs-on: ubuntu-latest\n    steps:\n` +
+  lines
+    .map((l) => {
+      const [file, ...flags] = l.split(/\s+/);
+      return `      - name: ${file}\n        shell: bash\n        run: |\n          set -e\n          node scripts/${file} ${flags.map((f) => `"${f}"`).join(" ")}\n`;
+    })
+    .join("");
 write(gCi, ciOf(gCiLines));
+write(gRel, relOf(gRelLines));
 write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines)}exit $fail\n`);
 write(gReadme, readmeOf(gLines));
-const gArgs = ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--snapshot", gSnap];
+const gArgs = ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--release", gRel, "--snapshot", gSnap];
 expect("gates: 先盖一份快照 → 0", run("check-preview-gates.mjs", {}, [...gArgs, "--write", "--note", "自检"]), 0, "盖不出快照，后面几条就没意义");
 expect("gates: 清单与快照都一致 → 0", run("check-preview-gates.mjs", {}, gArgs), 0, "好输入必须通过");
 write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines.slice(0, 1))}exit $fail\n`);
@@ -376,7 +390,19 @@ write(gCi, ciOf(gCiLines, "frontend") + "  extra:\n    steps:\n      - run: node
 expect("gates: CI 多一个没登记的作业 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "新加的 CI 作业也要登记，否则它的步骤没人看着");
 write(gCi, ciOf(["check-preview-gates.mjs", "preview-seal.mjs"]));
 expect("gates: CI 步骤丢了开关 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "「--portable」这类开关是承诺的一部分，丢了等于换了个更弱的检查");
-write(gCi, ciOf(gCiLines));expect("gates: 没有快照 → 16", run("check-preview-gates.mjs", {}, ["--hook", gHook, "--readme", gReadme, "--snapshot", path.join(gTmp, "nope.json")]), 16, "缺快照不能当成通过");
+write(gCi, ciOf(gCiLines));
+write(gRel, relOf(["check-preview-gates.mjs"]));
+expect("gates: 发版少一步 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "tag 可以打在一个没走过 CI 的提交上：发版这侧少一步，发出去的包就没有判据背书");
+write(gRel, relOf(gRelLines));
+write(gReadme, readmeOf(gLines).replace(/<!-- release-gates -->[\s\S]*?<!-- \/release-gates -->\n/, ""));
+expect("gates: 没有 release-gates 登记块 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "缺登记块不是「不用比」，是不比也说不出话");
+// 整条作业连同登记一起删：两侧的循环都只看「现在有哪些作业」，只有快照还记得它
+write(gRel, "jobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n");
+write(gReadme, readmeOf(gLines).replace(/- guard: .*\n/, ""));
+expect("gates: 发版整条作业被删 → 16", run("check-preview-gates.mjs", {}, gArgs), 16, "作业名和登记行一起消失时，快照是唯一还记得它的人");
+write(gRel, relOf(gRelLines));
+write(gReadme, readmeOf(gLines));
+expect("gates: 没有快照 → 16", run("check-preview-gates.mjs", {}, ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--release", gRel, "--snapshot", path.join(gTmp, "nope.json")]), 16, "缺快照不能当成通过（清单本身对齐，否则这条就不是在验快照）");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });
