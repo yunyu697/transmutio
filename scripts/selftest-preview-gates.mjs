@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\nhooks-installed: 0 18\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\nhooks-installed: 0 18\nrelease-provenance: 0 19\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -403,6 +403,27 @@ expect("gates: 发版整条作业被删 → 16", run("check-preview-gates.mjs", 
 write(gRel, relOf(gRelLines));
 write(gReadme, readmeOf(gLines));
 expect("gates: 没有快照 → 16", run("check-preview-gates.mjs", {}, ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--release", gRel, "--snapshot", path.join(gTmp, "nope.json")]), 16, "缺快照不能当成通过（清单本身对齐，否则这条就不是在验快照）");
+
+// ---------- 发版来历：这个提交绿过没有 ----------
+// 这道门本身要联网，所以自检换掉那一次请求（PROVENANCE_API 指向一份假响应），
+// 断言的是「判定逻辑」：三条都绿才放行，缺一条 / 还在跑 / 取不到都算没证。
+const rpTmp = path.join(TMP, "prov");
+const rpApi = path.join(rpTmp, "check-runs.json");
+const rpEnv = { GITHUB_REPOSITORY: "owner/repo", GITHUB_SHA: "abcdef1234567890", PROVENANCE_API: rpApi };
+const runOf = (name, id, status, conclusion) => ({ id, name, status, conclusion, started_at: "2026-01-01T00:00:00Z", completed_at: "2026-01-01T00:05:00Z" });
+const rpGreen = [runOf("backend", 1, "completed", "success"), runOf("frontend", 2, "completed", "success"), runOf("ui-headless", 3, "completed", "success")];
+write(rpApi, JSON.stringify({ total_count: 3, check_runs: rpGreen }));
+expect("provenance: 三条都绿 → 0", run("check-release-provenance.mjs", rpEnv), 0, "好输入必须通过");
+write(rpApi, JSON.stringify({ check_runs: [runOf("backend", 1, "completed", "failure"), runOf("backend", 9, "completed", "success"), runOf("frontend", 2, "completed", "success"), runOf("ui-headless", 3, "completed", "success")] }));
+expect("provenance: 同一作业重跑成功 → 0", run("check-release-provenance.mjs", rpEnv), 0, "取 id 最大那次：重跑成功应当放过，不然红了就只能删 tag");
+write(rpApi, JSON.stringify({ check_runs: [runOf("frontend", 2, "completed", "success"), runOf("ui-headless", 3, "completed", "success")] }));
+expect("provenance: 少了 backend → 19", run("check-release-provenance.mjs", rpEnv), 19, "三条里少一条就是没证；「没记录」不能当「没问题」");
+write(rpApi, JSON.stringify({ check_runs: [runOf("backend", 1, "completed", "success"), runOf("frontend", 2, "completed", "success"), runOf("ui-headless", 3, "in_progress", null)] }));
+expect("provenance: 还有作业在跑 → 19", run("check-release-provenance.mjs", rpEnv), 19, "没跑完就发，等于发一个没人看过的包");
+write(rpApi, JSON.stringify({ message: "Not Found" }));
+expect("provenance: 响应不是 check-runs → 19", run("check-release-provenance.mjs", rpEnv), 19, "形态不对按判不了算");
+expect("provenance: 取不到（文件不存在）→ 19", run("check-release-provenance.mjs", { ...rpEnv, PROVENANCE_API: path.join(rpTmp, "nope.json") }), 19, "网络/权限问题同样不放行");
+expect("provenance: 没有 repo/sha → 19", run("check-release-provenance.mjs", { PROVENANCE_API: rpApi }), 19, "不在 CI 里跑就是「判不了」，不许静默通过");
 
 // ---------- 收尾 ----------
 fs.rmSync(TMP, { recursive: true, force: true });

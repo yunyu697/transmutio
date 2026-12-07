@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  # 发版来历那一步要读 check-runs（这条 tag 指的提交绿过没有）
+  checks: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -44,6 +46,13 @@ jobs:
         run: node scripts/check-preview-gates.mjs
       - name: 封印（--portable：源码/判据/基线哈希与入库封印是否一致）
         run: node scripts/preview-seal.mjs --portable
+      # 上面五步只证明「这个提交的判据自洽」，证明不了「这个提交被量过」——几何判据只在
+      # 本机报告里（samples/ 是 gitignore 的）。所以再问一次 GitHub：这个 sha 的三条作业绿过没有。
+      # 判不了（无 token / 还在跑 / 没有记录）一律 19，不放行。
+      - name: 发版来历（这个提交必须有一个绿过的 CI）
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-release-provenance.mjs
 
   build:
     needs: guard

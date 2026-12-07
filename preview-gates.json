@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-07T03:42:35.660Z",
+  "updatedAt": "2026-12-07T04:34:46.336Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -47,7 +47,8 @@
       "check-preview-registry.mjs",
       "check-preview-docs.mjs",
       "check-preview-gates.mjs",
-      "preview-seal.mjs --portable"
+      "preview-seal.mjs --portable",
+      "check-release-provenance.mjs"
     ],
     "build": [
       "check-version.mjs --tag --skip-alpha-sequence --binary",
@@ -67,7 +68,7 @@
     "scenarios.default": 127,
     "ciSteps.frontend": 7,
     "ciSteps.ui-headless": 10,
-    "releaseSteps.guard": 7,
+    "releaseSteps.guard": 8,
     "releaseSteps.build": 3,
     "releaseSteps.release": 2
   },
@@ -100,6 +101,12 @@
       "at": "2026-12-07T03:42:35.521Z",
       "head": "c8e0a65",
       "note": "release.yml 成为第五份事实：guard 作业加 selftest/registry/docs/gates/seal --portable 五步（约 3 s，纯静态），堵「tag 指到没走过 CI 的提交」",
+      "gates": 12
+    },
+    {
+      "at": "2026-12-07T04:34:46.204Z",
+      "head": "cf34fc4",
+      "note": "guard 加第 8 步：发版来历（check-release-provenance，exit 19）——发出去的包必须对应一个绿过的提交",
       "gates": 12
     }
   ]

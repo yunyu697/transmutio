@@ -193,16 +193,16 @@ function countsNow() {
   return out;
 }
 
-function diffList(registered, actual, who = "hook") {
+function diffList(registered, actual, who = "hook", regLabel = "登记簿") {
   const problems = [];
   const max = Math.max(registered.length, actual.length);
   for (let i = 0; i < max; i += 1) {
     const r = registered[i];
     const a = actual[i];
     if (r === a) continue;
-    if (r === undefined) problems.push(`第 ${i + 1} 道：${who} 新加了「${a}」，登记簿没写`);
-    else if (a === undefined) problems.push(`第 ${i + 1} 道：登记簿有「${r}」，${who} 里没有（被删或被注释了？）`);
-    else problems.push(`第 ${i + 1} 道：登记簿「${r}」≠ ${who}「${a}」（顺序变了或换了实现）`);
+    if (r === undefined) problems.push(`第 ${i + 1} 道：${who} 新加了「${a}」，${regLabel}没写`);
+    else if (a === undefined) problems.push(`第 ${i + 1} 道：${regLabel}有「${r}」，${who} 里没有（被删或被注释了？）`);
+    else problems.push(`第 ${i + 1} 道：${regLabel}「${r}」≠ ${who}「${a}」（顺序变了或换了实现）`);
   }
   return problems;
 }
@@ -290,7 +290,7 @@ function main() {
   } else {
     const snap = JSON.parse(fs.readFileSync(SNAPSHOT, "utf8"));
     if (JSON.stringify(snap.gates ?? []) !== JSON.stringify(actual)) {
-      const d = diffList(snap.gates ?? [], actual);
+      const d = diffList(snap.gates ?? [], actual, "hook", "快照");
       for (const p of d) problems.push(`与快照不符：${p}`);
       if (!d.length) problems.push("与快照不符：门禁清单变了（条数相同但内容不同）");
     }
@@ -298,7 +298,7 @@ function main() {
       const was = (snap.ci ?? {})[job];
       if (!was) problems.push(`快照里没有 CI 作业 ${job}：新作业要 --write 进快照`);
       else if (JSON.stringify(was) !== JSON.stringify(ciActual[job])) {
-        const d = diffList(was, ciActual[job], "ci.yml");
+        const d = diffList(was, ciActual[job], "ci.yml", "快照");
         for (const p of d.slice(0, 3)) problems.push(`与快照不符：ci.yml/${job} ${p}`);
         if (!d.length) problems.push(`与快照不符：ci.yml/${job} 的步骤变了（条数相同但内容不同）`);
       }
@@ -307,7 +307,7 @@ function main() {
       const was = (snap.release ?? {})[job];
       if (!was) problems.push(`快照里没有发版作业 ${job}：新作业要 --write 进快照`);
       else if (JSON.stringify(was) !== JSON.stringify(relActual[job])) {
-        const d = diffList(was, relActual[job], "release.yml");
+        const d = diffList(was, relActual[job], "release.yml", "快照");
         for (const p of d.slice(0, 3)) problems.push(`与快照不符：release.yml/${job} ${p}`);
         if (!d.length) problems.push(`与快照不符：release.yml/${job} 的步骤变了（条数相同但内容不同）`);
       }

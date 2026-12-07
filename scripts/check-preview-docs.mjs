@@ -89,6 +89,7 @@ if (declared) {
     "gates-check": [...new Set(Object.values(codesOf("check-preview-gates.mjs").gatesCheck))].sort((a, b) => a - b),
     "rust-style": [...new Set(Object.values(codesOf("check-rust-style.mjs").rustStyle))].sort((a, b) => a - b),
     "hooks-installed": [...new Set(Object.values(codesOf("check-preview-hooks.mjs").hooksInstalled))].sort((a, b) => a - b),
+    "release-provenance": [...new Set(Object.values(codesOf("check-release-provenance.mjs").releaseProvenance))].sort((a, b) => a - b),
   };
 
   for (const key of Object.keys(actual)) {
