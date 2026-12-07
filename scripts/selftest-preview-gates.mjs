@@ -224,7 +224,7 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\n-->";
+const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\nhooks-installed: 0 18\n-->";
 // 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
 const goodModes = [
   "<!-- modes",
@@ -274,6 +274,24 @@ function fakeCargo(name, code, msg) {
 expect("rust-style: 假 cargo 全通过 → 0", run("check-rust-style.mjs", { CARGO: fakeCargo("cargo-ok", 0) }), 0, "好输入必须通过");
 expect("rust-style: 假 cargo 报错 → 17", run("check-rust-style.mjs", { CARGO: fakeCargo("cargo-bad", 101, "error: expected one of") }), 17, "CI 那两条命令红了，本机也得红");
 expect("rust-style: cargo 不在 → 17", run("check-rust-style.mjs", { CARGO: path.join(TMP, "no-such-cargo") }), 17, "缺件不能当通过");
+
+// ---------- 钩子实体：有效 hooks 目录里跑的是不是仓库那份 ----------
+// 真钩子拷进临时目录当「装好的那份」；HOOKS_DIR 是这道门的自检缝，
+// 这样不用碰本机 core.hooksPath 也能造出「没装」「装的是旧版」两种情形。
+const hookSrc = read_utf8(path.join(ROOT, "scripts", "hooks", "pre-push"));
+function hooksDir(name, body) {
+  const dir = path.join(TMP, name);
+  fs.mkdirSync(dir, { recursive: true });
+  if (body !== null) {
+    const file = path.join(dir, "pre-push");
+    write(file, body);
+    if (process.platform !== "win32") fs.chmodSync(file, 0o755);
+  }
+  return dir;
+}
+expect("hooks: 装的就是仓库那份 → 0", run("check-preview-hooks.mjs", { HOOKS_DIR: hooksDir("hooks-ok", hookSrc) }), 0, "好输入必须通过");
+expect("hooks: 目录里没有 pre-push（没装） → 18", run("check-preview-hooks.mjs", { HOOKS_DIR: hooksDir("hooks-empty", null) }), 18, "一道门都不跑时不能算绿");
+expect("hooks: 装的是旧副本 → 18", run("check-preview-hooks.mjs", { HOOKS_DIR: hooksDir("hooks-stale", `${hookSrc}# 旧副本\n`) }), 18, "少跑新加的门同样是漏");
 
 // ---------- 封印：写一份能过、再逐项破坏 ----------
 // 用真仓库的现状盖一份临时封印（PREVIEW_SEAL 指到 TMP），所以不依赖仓库里那份是否新鲜；

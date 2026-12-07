@@ -1,9 +1,10 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-07T02:04:55.873Z",
+  "updatedAt": "2026-12-07T02:17:08.185Z",
   "gates": [
     "check-preview-gates.mjs",
+    "check-preview-hooks.mjs",
     "selftest-preview-gates.mjs",
     "check-preview-registry.mjs",
     "check-preview-inputs.mjs",
@@ -65,6 +66,12 @@
       "head": "3f1aa76",
       "note": "新增第 7 道 check-rust-style.mjs：把 CI backend 的 fmt --check 与 clippy(--all-targets --features dev-tools) 搬到本机，堵「本机全绿、CI backend 红」",
       "gates": 11
+    },
+    {
+      "at": "2026-12-07T02:17:08.046Z",
+      "head": "6e4e830",
+      "note": "新增第 2 道 check-preview-hooks.mjs（exit 18）：已装的 pre-push 必须存在且与仓库同字节，堵「core.hooksPath 没设/指歪 = 一道门都不跑却全绿」",
+      "gates": 12
     }
   ]
 }

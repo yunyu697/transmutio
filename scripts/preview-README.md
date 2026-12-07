@@ -15,6 +15,7 @@ smoke: 0 1
 seal: 0 12 13 14 15
 gates-check: 0 16
 rust-style: 0 17
+hooks-installed: 0 18
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把五个脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
@@ -65,7 +66,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 `--with-structure` 会在这之后接着跑两段结构，并要求 `check-preview-structure` 从 8 变成 0——这一步才第一次写 `samples/`。
 
-**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十一道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
+**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十二道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
 
 四条容易踩的：
 
@@ -175,6 +176,7 @@ node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
 
 <!-- gate-list -->
 - check-preview-gates.mjs
+- check-preview-hooks.mjs
 - selftest-preview-gates.mjs
 - check-preview-registry.mjs
 - check-preview-inputs.mjs
@@ -218,9 +220,31 @@ node scripts/check-rust-style.mjs --exit-codes # 给 check-preview-docs 对账
 
 CI 那侧不重复登记：`ci.yml` 跑的是 `cargo` 本身，不是这个 node 包装；把包装再塞进 CI 只是把同一件事跑两遍。
 
+## 三补五、钩子自己也在判据里（exit 18）
+
+三补三管「清单齐不齐」，三补四管「CI 那侧有没有数」。这两道判的都是**仓库里**的 `scripts/hooks/pre-push`——可推送时 git 执行的是**有效 hooks 目录**里的那份，两者可以不是同一个文件：
+
+| 常见情形 | 实际发生什么 | 之前的外观 |
+| --- | --- | --- |
+| 新克隆 / 换机器，没跑 `npm run hooks:install`（`core.hooksPath` 未设） | git 去 `.git/hooks/` 找 `pre-push`，那里没有 → **一道门都不跑** | 全部「通过」，因为没有任何东西在跑 |
+| `core.hooksPath` 指到别处，或留了一份旧副本 | 跑的是旧清单，少掉新加的几道（Rust、本门自己） | 同上：不尖叫、不报错 |
+
+`check-preview-hooks.mjs` 断言的是**实体**：问 git 要 `core.hooksPath` 解析出的目录 → 里面必须有 `pre-push` → 与仓库那份归一换行后同哈希 → POSIX 上还要有执行位。三件事任一不成立就 `18`。
+
+```
+node scripts/check-preview-hooks.mjs              # 0 / 18；约 0.05 s
+node scripts/check-preview-hooks.mjs --exit-codes # 给 check-preview-docs 对账
+```
+
+它只能在本机跑（CI 的 checkout 从不 `hooks:install`，装上也没人触发），所以**不进 ci.yml**；反过来由 `preview-smoke.mjs` 在干净克隆里 `hooks:install` 之后跑一次，证明「装完真的指对」——这一条是本机判据在服务端的唯一一处实证。
+
+反证实测：`git config core.hooksPath .git/hooks` → `18`（目录里没有 `pre-push`）；往那里放一份同路径的旧副本（尾部多一行注释）→ `18`（印出 `仓库 d9ac8b17 / 实际 bbc1eef2`）；改回 `scripts/hooks` → `0`。
+
+**剩下的洞只有一条**：`git push --no-verify`。它绕过的不是某一道门，是「钩子这一层」本身；本机任何脚本都拦不住它——那需要用 GitHub ruleset 把 `main` 变成「必须 PR + 四个作业绿才能合」，属于流程改动，另行决定。
+
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
-前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十一道，见三补三 / 三补四）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
+前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十二道，见三补三 / 三补四 / 三补五）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
 
 `preview-seal.json`（仓库根，入库）补这个洞。它只记**可跨机复现的哈希**，不记任何几何数值：
 

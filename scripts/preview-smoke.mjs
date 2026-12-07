@@ -139,6 +139,10 @@ if (gate) {
     }) && gate;
 }
 
+// 「装了」和「跑的就是仓库那份」是两件事：core.hooksPath 指歪／留着旧副本时，
+// 推送一道门都不跑，而所有静态门照绿。这条是那道判据在干净克隆里的唯一实证。
+if (gate) gate = step("check-preview-hooks（装完真的指对）", 0, () => node("check-preview-hooks.mjs")) && gate;
+
 const bad = results.filter((r) => r.got !== r.expect);
 console.log(
   bad.length

@@ -88,6 +88,7 @@ if (declared) {
     seal: [...new Set(Object.values(codesOf("preview-seal.mjs").seal))].sort((a, b) => a - b),
     "gates-check": [...new Set(Object.values(codesOf("check-preview-gates.mjs").gatesCheck))].sort((a, b) => a - b),
     "rust-style": [...new Set(Object.values(codesOf("check-rust-style.mjs").rustStyle))].sort((a, b) => a - b),
+    "hooks-installed": [...new Set(Object.values(codesOf("check-preview-hooks.mjs").hooksInstalled))].sort((a, b) => a - b),
   };
 
   for (const key of Object.keys(actual)) {

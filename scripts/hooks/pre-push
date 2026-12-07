@@ -8,6 +8,12 @@ fail=0
 node scripts/check-preview-gates.mjs
 g=$?
 [ "$g" -ne 0 ] && fail=1
+# 钩子实体自检：0.05 s，确认「有效 hooks 目录里跑的就是仓库这份」。
+# check-preview-gates 只看仓库里的 scripts/hooks/pre-push；actual 跑的那份可以不是它
+# （core.hooksPath 没设 = 一道都不跑，指到旧副本 = 少跑新加的那几道），都不尖叫。
+node scripts/check-preview-hooks.mjs
+h=$?
+[ "$h" -ne 0 ] && fail=1
 # 门禁自检最先跑：约 1 s，验证「检查本身」对好输入给 0、对坏输入给各自的码。
 # 它坏掉时其余几道会一起变成「永远绿」，所以这一道必须排在它们前面。
 node scripts/selftest-preview-gates.mjs
@@ -53,7 +59,7 @@ b=$?
 [ "$b" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（清单=$g / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / rust=$x / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过（清单=$g / 钩子=$h / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / rust=$x / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"
@@ -62,6 +68,7 @@ if [ "$fail" -ne 0 ]; then
   echo "[pre-push] 自检不过=检查自己坏了：看它打印的「期望 X，实际 Y」，修的是检查脚本不是界面"
   echo "[pre-push] 封印过期（12 没盖 / 13 过期 / 14 不可信）：两段 --judge 后 node scripts/preview-seal.mjs --write"
   echo "[pre-push] Rust 侧不通过（17）：cargo fmt --manifest-path src-tauri/Cargo.toml 修格式；clippy 按 CI 口径 --all-targets --features dev-tools 看错误"
+  echo "[pre-push] 钩子实体不对（18）：npm run hooks:install（core.hooksPath 必须是 scripts/hooks，且跑的那份与仓库同字节）"
   echo "[pre-push] 确实要跳过：git push --no-verify（但 CI 的 --portable 那一步仍会按封印判）"
   exit 1
 fi
