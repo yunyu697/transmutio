@@ -426,33 +426,32 @@ mod tests {
         Ctx::silent(Arc::new(AppState::default()))
     }
 
+    /// 夹具路径从本机临时目录派生：写死 `C:\…` 在 Linux 上会被当成「一个带反斜杠的
+    /// 文件名」，`file_stem` 与分隔符都对不上，测试就只在本机能过。
     fn spec(kind: &str, params: Value) -> PreviewSpec {
+        let root = std::env::temp_dir().join("tm-preview-fixture");
         PreviewSpec {
             kind: kind.into(),
-            input: r"C:\in\a.wav".into(),
+            input: root.join("a.wav").to_string_lossy().into_owned(),
             inputs: vec![],
-            output_dir: r"C:\out".into(),
+            output_dir: root.join("out").to_string_lossy().into_owned(),
             params,
         }
     }
 
     #[tokio::test]
     async fn audio_preview_uses_the_same_builder_as_execution() {
-        let cmd = preview(
-            &ctx(),
-            &spec(
-                "audio-mp3",
-                serde_json::json!({ "format": "mp3", "bitrateKbps": 192 }),
-            ),
-        )
-        .await
-        .unwrap()
-        .unwrap();
+        let s = spec(
+            "audio-mp3",
+            serde_json::json!({ "format": "mp3", "bitrateKbps": 192 }),
+        );
+        let cmd = preview(&ctx(), &s).await.unwrap().unwrap();
         assert!(cmd.starts_with("ffmpeg "), "{cmd}");
         assert!(cmd.contains("libmp3lame"), "{cmd}");
-        assert!(cmd.contains(r"C:\in\a.wav"), "{cmd}");
-        // 输出按 kind 的扩展名落位，不是硬编码字符串
-        assert!(cmd.contains(r"C:\out\a.mp3"), "{cmd}");
+        assert!(cmd.contains(&s.input), "{cmd}");
+        // 输出按 kind 的扩展名落位，不是硬编码字符串；分隔符由 std::path 决定
+        let expect = std::path::Path::new(&s.output_dir).join("a.mp3");
+        assert!(cmd.contains(&*expect.to_string_lossy()), "{cmd}");
     }
 
     #[tokio::test]
