@@ -242,6 +242,40 @@ node scripts/check-preview-hooks.mjs --exit-codes # 给 check-preview-docs 对�
 
 **剩下的洞只有一条**：`git push --no-verify`。它绕过的不是某一道门，是「钩子这一层」本身；本机任何脚本都拦不住它——那需要用 GitHub ruleset 把 `main` 变成「必须 PR + 四个作业绿才能合」，属于流程改动，另行决定。
 
+## 三补六、新机器上手：另一台 Windows 的实测（没有新退出码）
+
+前两节证明的是「CI 那侧」和「干净克隆」，这一节补第三类：**别人的机器**。实测环境是第二台 Windows（MS-7B54，与主力机不同机器），从零开始只做下面这条顺序，全程 3 分钟出头：
+
+```
+git clone --depth 1 <repo> && cd <repo>
+npm ci                     # 5.5 s（锁文件指向 registry.npmjs.org，这台机器直连可用；被墙就换 --registry）
+npm run build              # 10 s
+npm run hooks:install      # core.hooksPath=scripts/hooks
+node scripts/check-preview-hooks.mjs   # 18 → 0，装完这一条必须过
+```
+
+| 前置 | 实测版本 | 缺了会怎样 |
+| --- | --- | --- |
+| git | 2.56.1.windows.1 | 什么都做不了 |
+| node / npm | 22.23.2 / 10.9.8 | 所有 node 门都起不来 |
+| cargo + rustc + **clippy 组件** | 1.99.1 / 1.99.1 / clippy 0.1.99 | `check-rust-style` 判 17（提示会指「修格式」，别被带偏——先看是不是工具没装） |
+| 浏览器 | 本机只有 Edge 158.0.4370.45，**没有 Chrome 158.0.8127.108** | 探针两段（`--structure` / `--gate`）与 `panel-persist-check` 跑不了，只能靠 CI 的 windows-latest |
+
+静态门在这台机器上的实测（干净克隆、还没采报告）：
+
+| 命令 | 首跑 | 说明 |
+| --- | --- | --- |
+| `selftest-preview-gates.mjs` | `0`，15.2 s | 55 项全过，跨机器不需要额外准备 |
+| `check-preview-{registry,inputs,baseline,docs,gates}.mjs` | 全 `0`，合计 2.3 s | 一次都没红 |
+| `preview-seal.mjs --portable` | `0`，0.4 s | 跨机可比那部分哈希一致 |
+| `check-preview-structure.mjs` | **`8`** | 干净克隆没跑过结构比对，这是**预期**，不是故障 |
+| `preview-probe.cjs --gate` | **`2`** | 没有报告，同样预期；`samples/` 是 gitignore 的 |
+| `check-preview-hooks.mjs` | **`18`** → `0` | 装之前的正常表态；装完必须变 0 |
+| `check-rust-style.mjs` | `0`，**145.2 s** | fmt 2.1 s + clippy 143.0 s（首次编译全部依赖）；之后有缓存约 3 s |
+| `verify:formats` / `version:test` / `version:check` | `0`，各约 0.9 s | 32/32、18 项、版本一致 |
+
+新机器上「三道红」完全可以同时出现而不代表坏了：`structure=8`、`gate=2`、`hooks=18`——它们分别表示「没采过」「没报告」「没装钩子」，正是干净克隆该有的样子。**先把这三条读成预期，再去看真正的红**，否则第一次上手的人会把它们当故障排查。
+
 ## 三补二、封印：让 `--no-verify` 也绕不过去
 
 前面所有门都挂在客户端钩子上，所以一直有个明摆的洞：**`git push --no-verify` 一次就把九道全跳过（现在是十二道，见三补三 / 三补四 / 三补五）**，而 CI 又判不了 `--gate`（`samples/` 是 gitignore 的，CI 里没有报告）。
