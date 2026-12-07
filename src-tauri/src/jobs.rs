@@ -4119,36 +4119,27 @@ mod tests {
 
     #[test]
     fn frames_stem_applies_template_to_whole_batch() {
+        // 路径用本机分隔符拼：`file_stem` 走 `Path`，在 Linux 上不认反斜杠（CI 就是这么红的）。
+        fn p(stem: &str) -> String {
+            let s = std::path::MAIN_SEPARATOR;
+            format!("{s}in{s}{stem}.mkv")
+        }
+        let out = {
+            let s = std::path::MAIN_SEPARATOR;
+            format!("{s}out{s}renamed")
+        };
         // 没模板：第一个用入队时算好的输出名，其余各按自己的文件名（旧行为不变）。
-        assert_eq!(
-            frames_stem("", r"C:\in\a.mkv", 0, r"C:\out\renamed", "png"),
-            "renamed"
-        );
-        assert_eq!(
-            frames_stem("  ", r"C:\in\b.mkv", 1, r"C:\out\renamed", "png"),
-            "b"
-        );
+        assert_eq!(frames_stem("", &p("a"), 0, &out, "png"), "renamed");
+        assert_eq!(frames_stem("  ", &p("b"), 1, &out, "png"), "b");
         // 有模板：整批都按模板渲染，{name} 取各自的源名、{index} 是第几个视频。
-        let first = frames_stem(
-            "{name}-{index}",
-            r"C:\in\a.mkv",
-            0,
-            r"C:\out\renamed",
-            "png",
-        );
+        let first = frames_stem("{name}-{index}", &p("a"), 0, &out, "png");
         assert_eq!(first, "a-1");
-        let second = frames_stem(
-            "{name}-{index}",
-            r"C:\in\b.mkv",
-            1,
-            r"C:\out\renamed",
-            "png",
-        );
+        let second = frames_stem("{name}-{index}", &p("b"), 1, &out, "png");
         assert_eq!(second, "b-2");
         // 不含 {name} 的模板：整批同名，靠连续帧号区分，而不是各自从 0001 撞名。
         assert_eq!(
-            frames_stem("shot-{date}", r"C:\in\a.mkv", 0, r"C:\out\x", "png"),
-            frames_stem("shot-{date}", r"C:\in\b.mkv", 1, r"C:\out\x", "png")
+            frames_stem("shot-{date}", &p("a"), 0, &out, "png"),
+            frames_stem("shot-{date}", &p("b"), 1, &out, "png")
         );
     }
 
