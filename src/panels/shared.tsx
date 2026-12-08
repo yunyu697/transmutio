@@ -542,7 +542,8 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   value: T;
-  options: { value: T; label: string; disabled?: boolean; title?: string }[];
+  /** icon 只做前缀图形，不改变控件高与内距；不带 icon 的选项与旧行为一致。 */
+  options: { value: T; label: string; icon?: ReactNode; disabled?: boolean; title?: string }[];
   onChange: (value: T) => void;
 }) {
   return (
@@ -556,6 +557,7 @@ export function Segmented<T extends string>({
           title={option.title}
           type="button"
         >
+          {option.icon ? <span className="seg-icon">{option.icon}</span> : null}
           {option.label}
         </button>
       ))}

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { paletteIds, palettes } from "@transmutio/design-tokens";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { higColors, paletteIds, palettes, resolveMode } from "@transmutio/design-tokens";
 import { api, type Capabilities, type FlavorInfo, type ToolsInfo } from "../lib/api";
-import type { Settings } from "../lib/settings";
+import { systemPrefersDark, type Settings } from "../lib/settings";
 import { Icon } from "./Icon";
 import { Field, Segmented, SwitchRow } from "../panels/shared";
 import { UpdatePanel } from "./UpdatePanel";
@@ -59,7 +59,21 @@ export function SettingsSheet({
   const [ffmpegPath, setFfmpegPath] = useState(settings.ffmpegPath);
   /** 硬件能力明细默认收起：35 项编码器明细会把下面的设置推到很远，只留摘要。 */
   const [capDetailOpen, setCapDetailOpen] = useState(false);
+  /** 系统偏好是否深色：只用于「跟随系统」那行的解析结果，系统切换时跟着变。 */
+  const [sysDark, setSysDark] = useState(systemPrefersDark);
   const paneRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => setSysDark(query.matches);
+    setSysDark(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  const resolvedMode = resolveMode(settings.brightness, sysDark);
+  const modeLabel = resolvedMode === "dark" ? "深色" : "浅色";
 
   /* 弹窗开着时接管 Esc 与上下键：方向键在导航项之间移动，和左侧列表的视觉方向一致。 */
   useEffect(() => {
@@ -105,23 +119,30 @@ export function SettingsSheet({
               value={settings.brightness}
               onChange={(value) => onPatch({ brightness: value })}
               options={[
-                { value: "light", label: "浅色" },
-                { value: "dark", label: "深色（默认）" },
-                { value: "system", label: "跟随系统" },
+                { value: "light", label: "浅色", icon: <Icon name="sun" size={14} /> },
+                { value: "dark", label: "深色（默认）", icon: <Icon name="moon" size={14} /> },
+                { value: "system", label: "跟随系统", icon: <Icon name="display" size={14} /> },
               ]}
             />
+            {/* 跟随系统时把解析结果显示出来，否则用户点完看不出到底是浅还是深。 */}
+            {settings.brightness === "system" ? (
+              <div className="mode-resolve">当前解析：{modeLabel}（系统偏好）</div>
+            ) : null}
           </Field>
-          <Field label="配色方案">
+          <Field label="配色方案" hint="选一套整套换；选中「HIG 官方」后四套配色让位，点回任一套即退出">
             <div className="palette-grid">
               {paletteIds.map((id) => {
                 const def = palettes[id];
+                const isCurrent = settings.skin === "brand" && settings.palette === id;
+                const covered = settings.skin === "hig";
                 return (
                   <button
                     key={id}
                     type="button"
-                    className={`palette ${settings.palette === id ? "on" : ""}`}
-                    onClick={() => onPatch({ palette: id })}
-                    aria-pressed={settings.palette === id}
+                    className={`palette ${isCurrent ? "on" : ""} ${covered ? "dim" : ""}`}
+                    onClick={() => onPatch({ palette: id, skin: "brand" })}
+                    aria-pressed={isCurrent}
+                    title={covered ? `选中「${def.name}」即退出 HIG 官方，回到这套配色` : def.hint}
                   >
                     <span className="swatches" aria-hidden>
                       {[def.dark.bg, def.dark.surf, def.dark.accent].map((color, index) => (
@@ -135,14 +156,58 @@ export function SettingsSheet({
                       <b>{def.name}</b>
                       <small>{def.hint}</small>
                     </span>
+                    {isCurrent ? (
+                      <span className="flag">当前</span>
+                    ) : covered ? (
+                      <span className="flag muted">被覆盖</span>
+                    ) : null}
                   </button>
                 );
               })}
+              {/* HIG 不再是隐藏的默认值：作为第五张卡跨两列，让用户看得见、退得回。 */}
+              <button
+                type="button"
+                className={`palette hig ${settings.skin === "hig" ? "on" : ""}`}
+                onClick={() => onPatch({ skin: "hig" })}
+                aria-pressed={settings.skin === "hig"}
+                title="按 Apple HIG 官方 kit 取值；明暗仍然可选，「跟随系统」照常生效"
+              >
+                <span className="swatches" aria-hidden>
+                  {[higColors.dark.bg, higColors.dark.surf, higColors.dark.accent].map((color, index) => (
+                    <i key={`hd${index}`} style={{ background: color }} />
+                  ))}
+                  {[higColors.light.bg, higColors.light.surf, higColors.light.accent].map((color, index) => (
+                    <i key={`hl${index}`} style={{ background: color }} />
+                  ))}
+                </span>
+                <span className="meta">
+                  <b>HIG 官方</b>
+                  <small>Apple 规范 · 只留明暗</small>
+                </span>
+                {settings.skin === "hig" ? <span className="flag">当前</span> : null}
+              </button>
+            </div>
+          </Field>
+          <Field label="状态色" hint="随配色方案成套变化，这里只做四类样例，不可点">
+            <div className="state-chips">
+              {(
+                [
+                  ["成功", "--ds-color-success"],
+                  ["警告", "--ds-color-warn"],
+                  ["危险", "--ds-color-danger"],
+                  ["强调", "--ds-color-accent"],
+                ] as const
+              ).map(([label, token]) => (
+                <span key={label} className="state-chip" style={{ "--chip": `var(${token})` } as CSSProperties}>
+                  <i aria-hidden />
+                  <span>{label}</span>
+                </span>
+              ))}
             </div>
           </Field>
         </div>
         <div className="note">
-          明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。
+          明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选中 HIG 官方后，四套配色让位，只有明暗继续生效。
         </div>
         <div className="note">界面语言：本版仅提供简体中文。en-US 词典仅为未完成骨架，暂不提供切换。</div>
       </>

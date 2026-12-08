@@ -1681,7 +1681,7 @@ body.fl-marquee {
 .palette-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-4);
   min-width: 0;
 }
 .palette {
@@ -1729,10 +1729,44 @@ body.fl-marquee {
 }
 .palette small {
   font-size: var(--ds-type-role-caption);
-  color: var(--ds-color-text-muted);
+  /* 副文本用 fg2 不用 fg3：fg3 在 HIG 下最淡只剩 1.8:1，读不出「这套配色什么气质」。 */
+  color: var(--ds-color-text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 当前 / 被覆盖 标记：贴在卡片右侧，不占色块宽度。 */
+.palette .flag {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 1px var(--ds-space-3);
+  border-radius: var(--ds-radius-hairline);
+  border: 1px solid var(--ds-color-accent);
+  color: var(--ds-color-accent);
+  font-size: var(--ds-type-role-micro);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.palette .flag.muted {
+  border-color: var(--ds-color-line-strong);
+  color: var(--ds-color-text-muted);
+}
+/* HIG 选中时四套配色整体让位：仍可点，点即退出 HIG。
+   只降色块与文字，不降整卡——整卡 opacity 会把「被覆盖」这枚标记也一起压到读不出。 */
+.palette.dim .swatches,
+.palette.dim .meta {
+  opacity: 0.5;
+}
+.palette.dim:hover .swatches,
+.palette.dim:hover .meta {
+  opacity: 0.8;
+}
+.palette.dim .flag.muted {
+  color: var(--ds-color-text-2);
+}
+/* HIG 卡跨两列：它是第五个方案，不是第五套配色。 */
+.palette.hig {
+  grid-column: 1 / -1;
 }
 
 .group {
@@ -2837,11 +2871,12 @@ body.fl-marquee {
   flex-direction: column;
   gap: var(--ds-space-4);
 }
-/* 每组一个面：pane 里不再有折叠头，标题由导航与 pane 头承担。 */
+/* 每组一个面：pane 里不再有折叠头，标题由导航与 pane 头承担。
+   gap 取 DPP 的 field 角色（12），不是 space-4（8）：8 会让标签与控件贴成一条带。 */
 .settings-sec {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-4);
+  gap: var(--ds-space-6);
   padding: var(--ds-space-5);
   border: 1px solid var(--ds-color-line);
   border-radius: var(--ds-radius-role-card);
@@ -2849,6 +2884,45 @@ body.fl-marquee {
 }
 .settings-pane .palette-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* 「跟随系统」的解析结果：11 号、fg2，紧贴分段控件下方 6px。 */
+.mode-resolve {
+  margin-top: var(--ds-space-2);
+  color: var(--ds-color-text-2);
+  font-size: var(--ds-type-role-caption);
+}
+/* 状态色样例：四枚只读 chip，12% 弱底 + 本色圆点，文字用正文色保证可读。 */
+.state-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  height: var(--ds-control-h-sm);
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-role-control);
+  border: 1px solid color-mix(in srgb, var(--chip) 38%, transparent);
+  background: color-mix(in srgb, var(--chip) 12%, transparent);
+  color: var(--ds-color-text);
+  font-size: var(--ds-type-role-caption);
+  font-weight: 500;
+}
+.state-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chip);
+  flex: 0 0 auto;
+}
+/* 分段控件里的图标：只做前缀，14px 与文字间距 4。 */
+.seg-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--ds-space-2);
+  vertical-align: -2px;
 }
 /* 三选一在 600px 宽的 pane 里撑满会把每项拉到 200px，像一排搜索框；
    限宽到 340 让分段控件保持控件尺度。 */
