@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="graphite" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transmutio · 设置弹窗定稿稿</title>
+<style>
+/* =============================================================
+   设置弹窗定稿稿 · Transmutio 1.5.2
+   基准：src/styles.css 的 .settings-modal 实测值 + design-system tokens.json
+   稿上可直接切换 明暗(2) × 方案(5: 石墨/深海/暖砂/苔原/HIG 官方)
+   尺寸不写「差不多」：880 / 208 / 40 / 28 / 24 / 12 / 11 / 10 / 8 / 6 / 4 / 2
+   ============================================================= */
+
+:root{
+  --space-1:2px; --space-2:4px; --space-3:6px; --space-4:8px;
+  --space-5:12px; --space-6:16px; --space-7:24px; --space-8:32px;
+  --radius-tag:4px; --radius-control:6px; --radius-md:8px; --radius-card:10px; --radius-panel:14px; --radius-pill:999px;
+  --control-h-sm:24px; --control-h-md:28px; --control-h-lg:32px;
+  --type-card:14px; --type-section:16px; --type-body:12px; --type-caption:11px; --type-micro:10px;
+  --leading-tight:1.25; --leading-snug:1.4; --leading-base:1.5;
+  --font-sans:-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+  --elevation-3:0 12px 32px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.06);
+  --elevation-2:0 2px 8px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+  --dur-2:120ms; --dur-3:160ms;
+  --ease-standard:cubic-bezier(.2,0,0,1);
+
+  /* 草稿外壳（不属于产品界面） */
+  --draft-bg:#101216; --draft-fg:#E6EBF2; --draft-fg2:#8A94A6; --draft-line:#242B36;
+  --draft-accent:#5B8CFF;
+}
+
+/* ---------- 四套配色 × 明暗（与 packages/design-tokens/src/index.ts 逐值一致） ---------- */
+html[data-scheme="graphite"][data-mode="dark"]{
+  --bg:#0A0E14; --bg2:#0D131B; --surf:#121A24; --surf2:#17212D; --surf3:#1E2937;
+  --line:#233040; --line-strong:#2E3D50; --text:#E9EFF8; --text2:#A7B4C6; --text3:#7C8DA8;
+  --accent:#2ED3B7; --accent-weak:rgba(46,211,183,.14); --accent2:#4F8CFF;
+  --ok:#3DDC97; --warn:#F5A524; --danger:#F0546A; --overlay:rgba(3,6,10,.55);
+}
+html[data-scheme="graphite"][data-mode="light"]{
+  --bg:#EDF1F6; --bg2:#F6F8FB; --surf:#FFFFFF; --surf2:#F2F6FA; --surf3:#E3EAF3;
+  --line:#D9E3EF; --line-strong:#C4D2E3; --text:#15202B; --text2:#4A5A6E; --text3:#5F7086;
+  --accent:#0A8571; --accent-weak:rgba(10,133,113,.12); --accent2:#2E6FE0;
+  --ok:#0F7F59; --warn:#96600A; --danger:#D22F4A; --overlay:rgba(24,40,64,.28);
+}
+html[data-scheme="ocean"][data-mode="dark"]{
+  --bg:#070F1C; --bg2:#0B1626; --surf:#101D31; --surf2:#152540; --surf3:#1B2E4C;
+  --line:#22375A; --line-strong:#2D4671; --text:#E6EEFB; --text2:#A9BCDA; --text3:#7B90B4;
+  --accent:#5AA6FF; --accent-weak:rgba(90,166,255,.16); --accent2:#59E0C6;
+  --ok:#4BD6A0; --warn:#F2AE45; --danger:#F2687E; --overlay:rgba(2,6,16,.6);
+}
+html[data-scheme="ocean"][data-mode="light"]{
+  --bg:#E9F1FB; --bg2:#F4F8FF; --surf:#FFFFFF; --surf2:#EDF3FC; --surf3:#DCE7F7;
+  --line:#D2E0F2; --line-strong:#B4C8E4; --text:#0F1E33; --text2:#3E5677; --text3:#5B7395;
+  --accent:#1A64CC; --accent-weak:rgba(26,100,204,.12); --accent2:#0B8D7B;
+  --ok:#12865C; --warn:#8F5600; --danger:#BE2A46; --overlay:rgba(18,42,80,.26);
+}
+html[data-scheme="amber"][data-mode="dark"]{
+  --bg:#14100C; --bg2:#1A1510; --surf:#221B13; --surf2:#2A2119; --surf3:#33281E;
+  --line:#3F3225; --line-strong:#54422F; --text:#F7EEE2; --text2:#CDBBA6; --text3:#A08B74;
+  --accent:#F0AE55; --accent-weak:rgba(240,174,85,.16); --accent2:#8FB4D8;
+  --ok:#6CC48F; --warn:#F0B44F; --danger:#EE7568; --overlay:rgba(14,9,4,.58);
+}
+html[data-scheme="amber"][data-mode="light"]{
+  --bg:#F7F1E8; --bg2:#FCF8F1; --surf:#FFFFFF; --surf2:#F6EEE1; --surf3:#EDE1D0;
+  --line:#E3D5C2; --line-strong:#CBB89E; --text:#2A2118; --text2:#584634; --text3:#77604A;
+  --accent:#9C5B06; --accent-weak:rgba(156,91,6,.12); --accent2:#2A6AA3;
+  --ok:#186E45; --warn:#815100; --danger:#B0332C; --overlay:rgba(72,52,24,.24);
+}
+html[data-scheme="forest"][data-mode="dark"]{
+  --bg:#0A1210; --bg2:#0E1815; --surf:#13201C; --surf2:#182A24; --surf3:#1E332C;
+  --line:#284237; --line-strong:#345548; --text:#E7F2ED; --text2:#ABC5BA; --text3:#81998B;
+  --accent:#4BD79C; --accent-weak:rgba(75,215,156,.15); --accent2:#83C2FF;
+  --ok:#4BD79C; --warn:#EFB055; --danger:#F0707A; --overlay:rgba(4,12,9,.58);
+}
+html[data-scheme="forest"][data-mode="light"]{
+  --bg:#ECF3EE; --bg2:#F5FAF6; --surf:#FFFFFF; --surf2:#EEF6F1; --surf3:#DFEBE3;
+  --line:#D2E1D7; --line-strong:#B6CCBE; --text:#14261D; --text2:#3C5949; --text3:#5A7566;
+  --accent:#0C8159; --accent-weak:rgba(12,129,89,.12); --accent2:#2A69A8;
+  --ok:#0F724C; --warn:#8C5A00; --danger:#B42B44; --overlay:rgba(18,52,34,.24);
+}
+html[data-scheme="hig"][data-mode="light"]{
+  --bg:#F6F6F6; --bg2:#F6F6F6; --surf:#FFFFFF; --surf2:#F6F6F6; --surf3:#DCDCDC;
+  --line:rgba(0,0,0,.10); --line-strong:rgba(60,60,67,.29); --text:rgba(0,0,0,.85); --text2:rgba(0,0,0,.50); --text3:rgba(0,0,0,.25);
+  --accent:#007AFF; --accent-weak:rgba(0,122,255,.12); --accent2:#0064E1;
+  --ok:#34C759; --warn:#FF8D28; --danger:#FF383C; --overlay:rgba(0,0,0,.28);
+}
+html[data-scheme="hig"][data-mode="dark"]{
+  --bg:#1E1E1E; --bg2:#1E1E1E; --surf:#1E1E1E; --surf2:#282828; --surf3:#464646;
+  --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.14); --text:#FFFFFF; --text2:rgba(255,255,255,.55); --text3:rgba(255,255,255,.25);
+  --accent:#007AFF; --accent-weak:rgba(0,122,255,.22); --accent2:#0059D1;
+  --ok:#30D158; --warn:#FF9230; --danger:#FF4245; --overlay:rgba(0,0,0,.60);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;
+  background:var(--draft-bg);
+  color:var(--draft-fg);
+  font-family:var(--font-sans);
+  font-size:var(--type-body);
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- 稿工具条：只属于设计稿，不进入产品 ---------- */
+.draftbar{
+  position:sticky; top:0; z-index:5;
+  display:flex; align-items:center; gap:var(--space-6); flex-wrap:wrap;
+  padding:var(--space-4) var(--space-6);
+  background:rgba(16,18,22,.92);
+  backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--draft-line);
+}
+.draftbar .ident{display:flex; flex-direction:column; gap:1px; min-width:0}
+.draftbar .ident b{font-size:12px; font-weight:600; letter-spacing:.2px}
+.draftbar .ident span{font-size:var(--type-caption); color:var(--draft-fg2)}
+.draftbar .grp{display:flex; align-items:center; gap:var(--space-3)}
+.draftbar .grp > label{font-size:var(--type-caption); color:var(--draft-fg2)}
+.switchset{display:flex; gap:2px; padding:2px; border-radius:var(--radius-md); background:#1A1E25; border:1px solid #262D39}
+.switchset button{
+  height:24px; padding:0 10px; border:0; border-radius:var(--radius-control);
+  background:transparent; color:var(--draft-fg2); font-family:inherit; font-size:var(--type-caption);
+  cursor:pointer; display:inline-flex; align-items:center; gap:var(--space-2);
+  transition:background var(--dur-2) var(--ease-standard), color var(--dur-2) var(--ease-standard);
+}
+.switchset button[aria-pressed="true"]{background:#2A3240; color:#F2F6FC; font-weight:600}
+.switchset button:hover{color:#DCE4F0}
+.draftbar .tail{margin-left:auto; font-size:var(--type-caption); color:var(--draft-fg2)}
+
+/* ---------- 舞台：模拟 1440×960 的应用窗口底 ---------- */
+.stage{
+  min-height:calc(100vh - 53px);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-5);
+  padding:var(--space-7) var(--space-8);
+  background:
+    radial-gradient(900px 420px at 50% 0%, rgba(90,140,255,.07), transparent 70%),
+    linear-gradient(180deg, #0D1015, #08090C);
+}
+/* 窗口底：给弹窗一个真实的环境色，避免稿在纯黑上看不出遮罩层级 */
+.window-bed{
+  width:100%; max-width:1200px; height:760px;
+  border-radius:var(--radius-panel);
+  background:var(--bg);
+  border:1px solid var(--line);
+  position:relative; overflow:hidden;
+  display:flex; flex-direction:column;
+}
+/* 应用窗口的残留骨架（顶栏 + 侧栏），只做氛围，不参与评审 */
+.bed-top{height:40px; flex:0 0 auto; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:var(--space-4); padding:0 var(--space-6); background:var(--bg2)}
+.bed-dot{width:8px; height:8px; border-radius:50%; background:var(--line-strong); opacity:.7}
+.bed-title{width:96px; height:8px; border-radius:var(--radius-tag); background:var(--line-strong); opacity:.5}
+.bed-body{flex:1; display:flex; min-height:0; opacity:.55}
+.bed-rail{width:64px; flex:0 0 auto; border-right:1px solid var(--line); padding:var(--space-4); display:flex; flex-direction:column; gap:var(--space-3)}
+.bed-rail i{width:100%; height:24px; border-radius:var(--radius-control); background:var(--surf3); opacity:.5}
+.bed-main{flex:1; padding:var(--space-7); display:flex; flex-direction:column; gap:var(--space-5)}
+.bed-card{height:120px; border-radius:var(--radius-card); border:1px solid var(--line); background:var(--surf); opacity:.6}
+.bed-card.short{height:64px}
+
+/* ---------- 遮罩 + 弹窗（实测基准：880 宽 / min 400 / max 86vh / r14 / elev3） ---------- */
+.backdrop{
+  position:absolute; inset:0; z-index:2;
+  background:var(--overlay);
+  display:flex; align-items:center; justify-content:center;
+  padding:var(--space-8);
+}
+.modal{
+  width:880px; max-width:100%; height:660px;
+  display:flex; flex-direction:column; overflow:hidden;
+  background:var(--bg2);
+  border:1px solid var(--line);
+  border-radius:var(--radius-panel);
+  box-shadow:var(--elevation-3);
+}
+.modal-head{
+  height:40px; flex:0 0 auto;
+  display:flex; align-items:center; gap:var(--space-4);
+  padding:0 var(--space-6);
+  border-bottom:1px solid var(--line);
+}
+.modal-head b{font-size:var(--type-card); font-weight:600; color:var(--text)}
+.modal-head .hintline{font-size:var(--type-caption); color:var(--text3)}
+.modal-head .spacer{flex:1}
+.iconbtn{
+  width:var(--control-h-md); height:var(--control-h-md);
+  display:grid; place-items:center; border:0; border-radius:var(--radius-md);
+  background:transparent; color:var(--text2); cursor:pointer;
+}
+.iconbtn:hover{background:var(--surf2); color:var(--text)}
+
+.modal-main{flex:1; min-height:0; display:flex}
+
+/* 导航：208 宽，padding 6，gap 2，项高 28，选中 = surf3 底 + 图标 accent + 左内 2px 条 */
+.nav{
+  width:208px; flex:0 0 auto;
+  display:flex; flex-direction:column; gap:2px;
+  padding:var(--space-3);
+  overflow-y:auto;
+  border-right:1px solid var(--line);
+  background:var(--bg);
+}
+.nav button{
+  display:flex; align-items:center; gap:var(--space-3);
+  min-height:var(--control-h-md); padding:0 var(--space-4);
+  border:0; border-radius:var(--radius-md);
+  background:transparent; color:var(--text2);
+  text-align:left; cursor:pointer; font-family:inherit; font-size:var(--type-body);
+}
+.nav button > span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nav button:hover{background:var(--surf2); color:var(--text)}
+.nav button.on{
+  background:var(--surf3); color:var(--text);
+  box-shadow:inset 2px 0 0 var(--accent);
+}
+.nav button.on svg{color:var(--accent)}
+.nav button svg{color:var(--text3); flex:0 0 auto}
+.nav button:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+.nav .navgrp{padding:var(--space-2) var(--space-4) 2px; font-size:var(--type-micro); color:var(--text3); letter-spacing:.4px}
+
+/* 内容面 */
+.pane{flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden}
+/* hidden 属性必须先于 display:flex 生效：不加这条，八组会横向并排 */
+.pane[hidden]{display:none}
+.pane-head{flex:0 0 auto; padding:var(--space-6) var(--space-7) 0}
+.pane-head h2{margin:0; font-size:var(--type-section); font-weight:600; color:var(--text)}
+.pane-head p{margin:2px 0 0; color:var(--text2); font-size:var(--type-caption)}
+.pane-body{
+  flex:1; min-height:0; overflow-y:auto;
+  padding:var(--space-5) var(--space-7) var(--space-8);
+  display:flex; flex-direction:column; gap:var(--space-4);
+}
+.sec{
+  /* 字段间距取 DPP 角色 field（12），实现当前是 8——稿上按标准，落地时一并改 */
+  display:flex; flex-direction:column; gap:var(--space-5);
+  padding:var(--space-5);
+  border:1px solid var(--line); border-radius:var(--radius-card);
+  background:var(--surf);
+}
+
+/* 字段：label 12 muted，与控件间隔 6 */
+.field{display:flex; flex-direction:column; gap:var(--space-3)}
+.field > .lb{font-size:var(--type-body); color:var(--text3); display:flex; align-items:center; gap:var(--space-3)}
+.field > .lb .tag{font-size:var(--type-micro); padding:1px var(--space-3); border-radius:var(--radius-pill); background:var(--surf3); color:var(--text3)}
+
+/* 分段：容器 surf2 / padding 2 / gap 2 / r8；项高 24 / r6 */
+.segmented{
+  display:flex; flex-wrap:wrap; gap:2px; padding:2px;
+  border-radius:var(--radius-md); background:var(--surf2); max-width:340px;
+}
+.segmented button{
+  flex:1 1 auto; min-width:40px; height:var(--control-h-sm);
+  border:0; border-radius:var(--radius-control);
+  background:transparent; color:var(--text2);
+  font-family:inherit; font-size:var(--type-body); cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2);
+  white-space:nowrap;
+  transition:background var(--dur-2) var(--ease-standard), color var(--dur-2) var(--ease-standard);
+}
+.segmented button.on{
+  background:var(--surf3); color:var(--text); font-weight:600;
+  box-shadow:0 .5px 1.5px rgba(0,0,0,.16), 0 0 0 .5px rgba(0,0,0,.04);
+}
+.segmented button svg{width:14px; height:14px; flex:0 0 auto}
+
+/* 配色卡：2 列；卡内 6 色块（3 列 × 2 行 9px）+ 名称 + 一句气质 */
+.palette-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--space-3)}
+.palette{
+  display:flex; align-items:center; gap:var(--space-4);
+  padding:var(--space-3) var(--space-4);
+  border:1px solid var(--line); border-radius:var(--radius-md);
+  background:var(--surf); color:var(--text); text-align:left; cursor:pointer;
+  min-width:0; font-family:inherit;
+  transition:border-color var(--dur-2) var(--ease-standard), background var(--dur-2) var(--ease-standard);
+}
+.palette:hover{border-color:var(--line-strong); background:var(--surf2)}
+.palette.on{border-color:var(--accent); background:var(--accent-weak)}
+.palette .swatches{flex:0 0 48px; display:grid; grid-template-columns:repeat(3,1fr); grid-auto-rows:9px; gap:var(--space-1)}
+.palette .swatches i{border-radius:2px; border:1px solid color-mix(in srgb, var(--text) 12%, transparent); display:block}
+.palette .meta{display:flex; flex-direction:column; gap:1px; min-width:0}
+.palette .meta b{font-size:var(--type-body); font-weight:600}
+.palette .meta small{font-size:var(--type-caption); color:var(--text2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.palette.wide{grid-column:1 / -1}
+.palette .flag{
+  margin-left:auto; font-size:var(--type-micro); color:var(--accent);
+  border:1px solid currentColor; border-radius:var(--radius-pill); padding:1px 6px; flex:0 0 auto;
+}
+/* HIG 选中时四套配色变只读：不是禁用，是「被规范皮肤覆盖」——保留可点但明确标注后果 */
+.palette.dim{opacity:.55}
+.palette.dim .meta small{color:var(--text3)}
+
+/* 状态色样例：一行看完五套方案里的成功/警告/危险/强调，判断可辨识度 */
+.swatchrow{display:flex; flex-wrap:wrap; gap:var(--space-3)}
+.chip{
+  display:inline-flex; align-items:center; gap:var(--space-3);
+  height:var(--control-h-sm); padding:0 var(--space-4);
+  border-radius:var(--radius-control);
+  border:1px solid color-mix(in srgb, var(--c) 38%, transparent);
+  background:color-mix(in srgb, var(--c) 12%, transparent);
+  /* 文字用正文色：同色相文字压在同色相弱底上只有 1.6~2:1，色相靠圆点表达 */
+  color:var(--text); font-size:var(--type-caption); font-weight:500;
+}
+.chip i{width:6px; height:6px; border-radius:50%; background:var(--c); flex:0 0 auto}
+
+/* 说明条：11 号、text-2、左侧 2px accent 竖线 */
+.note{
+  display:flex; gap:var(--space-4);
+  padding:var(--space-4) var(--space-5);
+  border-left:2px solid var(--accent);
+  border-radius:0 var(--radius-control) var(--radius-control) 0;
+  background:var(--surf2);
+  font-size:var(--type-caption); color:var(--text2); line-height:var(--leading-snug);
+}
+
+/* 输入 / 下拉 / 按钮：高 28 / r8 / 1px 边 / 底 surf2 */
+.input, .select{
+  height:var(--control-h-md); width:100%;
+  border:1px solid var(--line); border-radius:var(--radius-md);
+  background:var(--surf2); color:var(--text);
+  padding:0 var(--space-4); font-family:inherit; font-size:var(--type-body);
+}
+.select{appearance:none; padding-right:26px;
+  background-image:linear-gradient(45deg, transparent 50%, var(--text3) 50%), linear-gradient(135deg, var(--text3) 50%, transparent 50%);
+  background-position:calc(100% - 14px) 12px, calc(100% - 9px) 12px;
+  background-size:5px 5px, 5px 5px; background-repeat:no-repeat;
+}
+.input:focus, .select:focus{outline:none; border-color:var(--accent)}
+.input:disabled{opacity:.5}
+.row-inline{display:flex; align-items:center; gap:var(--space-3)}
+.row-inline > .input{flex:1; min-width:0}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--space-3);
+  height:var(--control-h-md); padding:0 var(--space-5);
+  border:1px solid var(--line); border-radius:var(--radius-md);
+  background:var(--surf2); color:var(--text2); font-family:inherit; font-size:var(--type-body);
+  cursor:pointer; white-space:nowrap;
+}
+.btn:hover{background:var(--surf3); color:var(--text)}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+
+/* 单选：行高 36（带副文本的设置项），可点整行 */
+.radio-group{display:flex; flex-direction:column; gap:var(--space-2)}
+.radio{display:flex; align-items:center; gap:var(--space-4); min-height:32px; padding:0 var(--space-2); border-radius:var(--radius-md); cursor:pointer; font-size:var(--type-body); color:var(--text2)}
+.radio:hover{background:var(--surf2)}
+.radio input{appearance:none; width:14px; height:14px; margin:0; border-radius:50%; border:1px solid var(--line-strong); background:var(--surf2); display:grid; place-items:center; flex:0 0 auto}
+.radio input:checked{border-color:var(--accent); background:var(--accent)}
+.radio input:checked::after{content:""; width:5px; height:5px; border-radius:50%; background:var(--surf); display:block}
+.radio.on{color:var(--text)}
+
+/* kv：12 号 / 标签 text3 / 值 text2，标签列定宽 */
+.kv{display:flex; gap:var(--space-4); font-size:var(--type-body); color:var(--text3); line-height:var(--leading-base)}
+.kv .k{flex:0 0 88px}
+.kv b{color:var(--text2); font-weight:500; word-break:break-all}
+
+/* 未定稿组的结构占位：不假装有明细 */
+.placeholder{
+  display:flex; flex-direction:column; gap:var(--space-4);
+  padding:var(--space-6); border:1px dashed var(--line-strong); border-radius:var(--radius-card);
+  background:transparent;
+}
+.placeholder .ph-head{display:flex; align-items:center; gap:var(--space-3)}
+.placeholder .ph-head .dot{width:6px; height:6px; border-radius:50%; background:var(--warn); flex:0 0 auto}
+.placeholder .ph-head b{font-size:var(--type-body); font-weight:600; color:var(--text2)}
+.placeholder p{margin:0; font-size:var(--type-caption); color:var(--text3); line-height:var(--leading-snug)}
+.placeholder .ph-lines{display:flex; flex-direction:column; gap:var(--space-3)}
+.placeholder .ph-line{height:28px; border-radius:var(--radius-md); background:var(--surf2); opacity:.55}
+
+/* 稿尾：差异表（默认收起） */
+.foot{
+  max-width:1200px; width:100%; margin:var(--space-5) auto 0;
+}
+.foot details{
+  border:1px solid var(--draft-line); border-radius:var(--radius-card);
+  background:#12151A; padding:var(--space-4) var(--space-5);
+}
+.foot summary{cursor:pointer; font-size:var(--type-caption); color:var(--draft-fg2); outline:none}
+.foot details[open] summary{margin-bottom:var(--space-4)}
+.foot table{width:100%; border-collapse:collapse; font-size:var(--type-caption)}
+.foot th, .foot td{
+  text-align:left; padding:var(--space-3) var(--space-4);
+  border-bottom:1px solid var(--draft-line); vertical-align:top; color:#C9D2E0;
+}
+.foot th{color:#8A94A6; font-weight:500; white-space:nowrap}
+.foot td.kind{color:#9AB4FF; white-space:nowrap}
+
+@media (max-width: 900px){
+  .modal{width:100%; height:auto; max-height:none}
+  .nav{width:168px}
+  .palette-grid{grid-template-columns:minmax(0,1fr)}
+  .palette.wide{grid-column:auto}
+  .draftbar .tail{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ 稿工具条（不进入产品） ============ -->
+<header class="draftbar">
+  <div class="ident">
+    <b>设置弹窗 · 定稿稿 v1</b>
+    <span>880 × 高自适应 · 8 组 · 明暗 × 5 方案 · 尺寸取自 DPP 令牌</span>
+  </div>
+
+  <div class="grp">
+    <label>明暗</label>
+    <div class="switchset" id="sw-mode">
+      <button type="button" data-mode="light" aria-pressed="false">浅色</button>
+      <button type="button" data-mode="dark" aria-pressed="true">深色</button>
+    </div>
+  </div>
+
+  <div class="grp">
+    <label>方案</label>
+    <div class="switchset" id="sw-scheme">
+      <button type="button" data-scheme="graphite" aria-pressed="true">石墨</button>
+      <button type="button" data-scheme="ocean" aria-pressed="false">深海</button>
+      <button type="button" data-scheme="amber" aria-pressed="false">暖砂</button>
+      <button type="button" data-scheme="forest" aria-pressed="false">苔原</button>
+      <button type="button" data-scheme="hig" aria-pressed="false">HIG 官方</button>
+    </div>
+  </div>
+
+  <span class="tail" id="tail">当前：深色 · 石墨</span>
+</header>
+
+<!-- ============ 舞台 ============ -->
+<main class="stage">
+  <div class="window-bed" aria-label="应用窗口底（氛围示意）">
+    <div class="bed-top">
+      <i class="bed-dot"></i><i class="bed-dot"></i><i class="bed-dot"></i>
+      <div class="bed-title"></div>
+    </div>
+    <div class="bed-body">
+      <div class="bed-rail"><i></i><i></i><i></i><i></i></div>
+      <div class="bed-main">
+        <div class="bed-card"></div>
+        <div class="bed-card short"></div>
+      </div>
+    </div>
+
+    <div class="backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+
+        <!-- 弹窗头：40 高，标题 14 / 提示 11 / 右侧关闭 28 -->
+        <header class="modal-head">
+          <b id="modal-title">设置</b>
+          <span class="hintline">明暗与方案选完立即生效</span>
+          <span class="spacer"></span>
+          <button type="button" class="iconbtn" aria-label="关闭">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </header>
+
+        <div class="modal-main">
+          <!-- 左导航：208 宽，8 组全列（与实现一致） -->
+          <nav class="nav" role="tablist" aria-label="设置分组" aria-orientation="vertical">
+            <span class="navgrp">外观</span>
+            <button type="button" class="on" data-pane="appearance" role="tab" aria-selected="true">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3.2" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke="currentColor" stroke-width="1.2"/></svg>
+              <span>外观与语言</span>
+            </button>
+            <button type="button" data-pane="task" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4.6a1.6 1.6 0 0 1 1.6-1.6h2.4l1.4 1.6h4.6a1.6 1.6 0 0 1 1.6 1.6v5.6A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4V4.6Z" stroke="currentColor" stroke-width="1.3"/></svg>
+              <span>任务与输出</span>
+            </button>
+
+            <span class="navgrp">运行环境</span>
+            <button type="button" data-pane="ffmpeg" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="3.4" y="3.4" width="9.2" height="9.2" rx="1.4" stroke="currentColor" stroke-width="1.3"/><path d="M6 1v2.4M10 1v2.4M6 12.6v2.4M10 12.6v2.4M1 6h2.4M1 10h2.4M12.6 6h2.4M12.6 10h2.4" stroke="currentColor" stroke-width="1.2"/></svg>
+              <span>FFmpeg</span>
+            </button>
+            <button type="button" data-pane="caps" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.6" y="4" width="10.8" height="8" rx="1.4" stroke="currentColor" stroke-width="1.3"/><path d="M6 4V2.6h4V4M5 8.6h6M5 10.8h4" stroke="currentColor" stroke-width="1.2"/></svg>
+              <span>硬件能力</span>
+            </button>
+            <button type="button" data-pane="license" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.4l5 2v4.2c0 3-2.1 4.9-5 5.8-2.9-.9-5-2.8-5-5.8V4.4l5-2Z" stroke="currentColor" stroke-width="1.3"/><path d="M8 6.2v2.6" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="11" r=".7" fill="currentColor"/></svg>
+              <span>许可策略</span>
+            </button>
+
+            <span class="navgrp">工具</span>
+            <button type="button" data-pane="preset" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 2.4h5.2L12.4 5.6v8H4V2.4Z" stroke="currentColor" stroke-width="1.3"/><path d="M8.8 2.8v3.2h3" stroke="currentColor" stroke-width="1.1"/><path d="M6 9h4.4M6 11h3" stroke="currentColor" stroke-width="1.2"/></svg>
+              <span>预设</span>
+            </button>
+            <button type="button" data-pane="diag" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7" stroke="currentColor" stroke-width="1.3"/><path d="M13.4 2.6v3.2h-3.2" stroke="currentColor" stroke-width="1.3"/></svg>
+              <span>诊断与更新</span>
+            </button>
+
+            <span class="navgrp">信息</span>
+            <button type="button" data-pane="about" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3"/><path d="M8 7v4.2" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.9" r=".8" fill="currentColor"/></svg>
+              <span>关于</span>
+            </button>
+          </nav>
+
+          <!-- ============ 屏 1：外观与语言 ============ -->
+          <div class="pane" data-pane="appearance">
+            <div class="pane-head">
+              <h2>外观与语言</h2>
+              <p>明暗与配色选完立即生效</p>
+            </div>
+            <div class="pane-body">
+              <div class="sec">
+                <div class="field">
+                  <span class="lb">明暗</span>
+                  <div class="segmented" id="seg-brightness">
+                    <button type="button" data-brightness="light" aria-pressed="false">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M8 2v1.6M8 12.4v1.6M2 8h1.6M12.4 8h1.6M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" stroke="currentColor" stroke-width="1.2"/></svg>
+                      <span>浅色</span>
+                    </button>
+                    <button type="button" data-brightness="dark" aria-pressed="true" class="on">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M10.6 2.4a5.8 5.8 0 1 0 3 8.6 4.6 4.6 0 0 1-3-8.6Z" stroke="currentColor" stroke-width="1.3"/></svg>
+                      <span>深色</span>
+                    </button>
+                    <button type="button" data-brightness="system" aria-pressed="false">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="8" rx="1.2" stroke="currentColor" stroke-width="1.3"/><path d="M6 13h4" stroke="currentColor" stroke-width="1.3"/></svg>
+                      <span>跟随系统</span>
+                    </button>
+                  </div>
+                  <span class="hintline" style="font-size:var(--type-caption); color:var(--text3)">当前解析：深色（系统偏好）</span>
+                </div>
+
+                <div class="field">
+                  <span class="lb">配色方案 <span class="tag">选一套整套换</span></span>
+                  <div class="palette-grid" id="palette-grid"></div>
+                </div>
+
+                <div class="field">
+                  <span class="lb">状态色 <span class="tag">随方案成套变化</span></span>
+                  <div class="swatchrow">
+                    <span class="chip" style="--c:var(--ok)"><i></i><span>成功</span></span>
+                    <span class="chip" style="--c:var(--warn)"><i></i><span>警告</span></span>
+                    <span class="chip" style="--c:var(--danger)"><i></i><span>危险</span></span>
+                    <span class="chip" style="--c:var(--accent)"><i></i><span>强调</span></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="note">
+                <span>明暗只决定亮度基调；配色方案是一整套色板——背景、卡片、边框、文字、强调与状态色一起换。两者可任意组合并各自记住。选中 HIG 官方后，四套配色让位，只有明暗继续生效。</span>
+              </div>
+              <div class="note">
+                <span>界面语言：本版仅提供简体中文。en-US 词典是未完成的骨架，暂不提供切换——这一屏因此不画语言下拉，避免造出点不动的入口。</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============ 屏 2：任务与输出 ============ -->
+          <div class="pane" data-pane="task" hidden>
+            <div class="pane-head">
+              <h2>任务与输出</h2>
+              <p>并发数、输出目录与批次完成后的动作</p>
+            </div>
+            <div class="pane-body">
+              <div class="sec">
+                <div class="field">
+                  <span class="lb">同时运行的任务数</span>
+                  <select class="select" aria-label="同时运行的任务数">
+                    <option>4（默认）</option>
+                    <option>1</option><option>2</option><option>3</option>
+                    <option>5</option><option>6</option><option>7</option><option>8</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <span class="lb">输出位置</span>
+                  <div class="radio-group">
+                    <label class="radio on"><input type="radio" name="output-mode" checked><span>与源文件相同目录</span></label>
+                    <label class="radio"><input type="radio" name="output-mode"><span>自定义目录</span></label>
+                  </div>
+                  <div class="row-inline">
+                    <input class="input" disabled placeholder="当前写回每个源文件所在目录">
+                    <button class="btn" type="button" disabled>选择</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <span class="lb">批次完成后</span>
+                  <select class="select" aria-label="批次完成后">
+                    <option>不操作</option>
+                    <option>打开输出目录</option>
+                    <option>关机（需环境变量授权）</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="note">
+                <span>自定义目录未选时，路径框与「选择」一并置灰，占位文字直接写明「当前写回每个源文件所在目录」——不让用户对着可点却无效的控件猜。</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============ 其余 5 组：结构占位（明确标注未定稿） ============ -->
+          <div class="pane" data-pane="ffmpeg" hidden>
+            <div class="pane-head"><h2>FFmpeg</h2><p>指定可执行文件位置，并核对探测结果</p></div>
+            <div class="pane-body">
+              <div class="placeholder">
+                <div class="ph-head"><i class="dot"></i><b>该组只示意结构，未定稿</b></div>
+                <p>字段顺序按现有实现：路径输入与「选择」同排 → 探测结果（版本 / 编码器数 / 硬件加速）以 kv 行呈现 → 下载源与回退顺序在底部说明条。数值与状态色待本组单独出稿。</p>
+                <div class="ph-lines"><div class="ph-line"></div><div class="ph-line" style="height:56px"></div><div class="ph-line"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane" data-pane="caps" hidden>
+            <div class="pane-head"><h2>硬件能力</h2><p>本机可用的编码器与解码加速</p></div>
+            <div class="pane-body">
+              <div class="placeholder">
+                <div class="ph-head"><i class="dot"></i><b>该组只示意结构，未定稿</b></div>
+                <p>能力行沿用 .cap-row：名称 + 副文本单行截断 + 右侧状态徽标，行间 1px 虚线分隔。35 项明细的滚动与分组方式待单独出稿。</p>
+                <div class="ph-lines"><div class="ph-line"></div><div class="ph-line"></div><div class="ph-line"></div><div class="ph-line"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane" data-pane="license" hidden>
+            <div class="pane-head"><h2>许可策略</h2><p>当前发行变体允许的编码器范围</p></div>
+            <div class="pane-body">
+              <div class="placeholder">
+                <div class="ph-head"><i class="dot"></i><b>该组只示意结构，未定稿</b></div>
+                <p>变体名、许可标签、可用与不可用编码器两组清单；不可用项用 danger 弱底 + 说明，不给「启用」按钮（无法在运行期解除）。</p>
+                <div class="ph-lines"><div class="ph-line"></div><div class="ph-line" style="height:72px"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane" data-pane="preset" hidden>
+            <div class="pane-head"><h2>预设</h2><p>把面板参数导出成文件，或从文件导入</p></div>
+            <div class="pane-body">
+              <div class="placeholder">
+                <div class="ph-head"><i class="dot"></i><b>该组只示意结构，未定稿</b></div>
+                <p>导出与导入两个动作并排，下方是已有预设的列表（名称 + 适用方法 + 参数摘要）。覆盖与重名规则待出稿。</p>
+                <div class="ph-lines"><div class="ph-line" style="height:40px"></div><div class="ph-line"></div><div class="ph-line"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane" data-pane="diag" hidden>
+            <div class="pane-head"><h2>诊断与更新</h2><p>检查新版本，或导出诊断日志</p></div>
+            <div class="pane-body">
+              <div class="placeholder">
+                <div class="ph-head"><i class="dot"></i><b>该组只示意结构，未定稿</b></div>
+                <p>更新状态区（当前版本 / 通道 / 最近检查时间）+ 两个动作（检查更新、导出日志）；检查中与失败态待出稿。</p>
+                <div class="ph-lines"><div class="ph-line"></div><div class="ph-line" style="height:56px"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============ 屏 3：关于 ============ -->
+          <div class="pane" data-pane="about" hidden>
+            <div class="pane-head"><h2>关于</h2><p>版本、发行变体与构建信息</p></div>
+            <div class="pane-body">
+              <div class="sec">
+                <div class="kv"><span class="k">版本</span><b>Transmutio v1.5.1</b></div>
+                <div class="kv"><span class="k">发行变体</span><b>Transmutio（LGPL）</b></div>
+                <div class="kv"><span class="k">许可</span><b>LGPL-3.0 · 不含 GPL 编码器</b></div>
+                <div class="kv"><span class="k">更新通道</span><b>latest</b></div>
+                <div class="kv"><span class="k">构建</span><b>2026-12-09 · windows x64 · 未签名</b></div>
+              </div>
+              <div class="row-inline">
+                <button class="btn ghost" type="button">复制诊断信息</button>
+                <span style="font-size:var(--type-caption); color:var(--text3)">复制版本、变体与构建号，便于反馈时直接粘贴</span>
+              </div>
+              <div class="note">
+                <span>「未签名」是事实，不藏：Windows 安装包未做代码签名，首次运行会看到 SmartScreen 提示；macOS 包未公证。这一行写进关于页，比让用户在弹窗里撞上更好。</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ 稿尾：差异表 ============ -->
+  <div class="foot">
+    <details>
+      <summary>定稿口径与实现差异（8 条，点开看）</summary>
+      <table>
+        <thead><tr><th>项</th><th>类别</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="kind">第五张方案卡</td>
+            <td>设计新增</td>
+            <td>实现里 <code>skin</code> 恒为 HIG、界面无入口。稿上把「HIG 官方」作为第五张卡并入配色方案区；选中后四套配色降透明并保留可点，点击即回到该配色（等于退出 HIG）。落地需在 <code>Settings</code> 增加皮肤选择项。</td>
+          </tr>
+          <tr>
+            <td class="kind">明暗分段带图标</td>
+            <td>设计新增</td>
+            <td>三选项各配 14px 线性图标（日 / 月 / 屏），文字不变。图标盒子 14、与文字间距 4，不改变控件高 24 与分段容器内距 2。</td>
+          </tr>
+          <tr>
+            <td class="kind">跟随系统显示解析结果</td>
+            <td>设计新增</td>
+            <td>选中「跟随系统」时，在控件下方以 11 号 text3 写「当前解析：深色（系统偏好）」；避免用户以为没生效。</td>
+          </tr>
+          <tr>
+            <td class="kind">状态色样例行</td>
+            <td>设计新增</td>
+            <td>在配色方案下加一行四枚状态 chip（成功 / 警告 / 危险 / 强调），底色取各自 12% 弱底、圆点取本色、文字用正文色。文字不用本色是因为本色字压在同色相 12% 弱底上实测只有 1.6~2.0:1，色相改由圆点表达，全组实测最低 11.3:1。目的是让「配色的状态色是否可辨」在一屏里就能审。落地即四个只读样例，不可点。</td>
+          </tr>
+          <tr>
+            <td class="kind">配色卡副文本降级</td>
+            <td>改实现</td>
+            <td>配色卡名称下那句气质说明，实现取 <code>fg3</code>（最淡一级），八组组合实测最低 5.0:1，HIG 下只剩 1.8:1。稿改用 <code>fg2</code>，最低 7.0:1、HIG 下 3.98:1。落地改这一处字色。</td>
+          </tr>
+          <tr>
+            <td class="kind">HIG 浅色说明文字 3.9:1</td>
+            <td>待批</td>
+            <td>HIG 的说明文字取官方 Secondary Label（<code>rgba(0,0,0,.5)</code>），对 <code>#F6F6F6</code> 实测 3.92:1，低于 AA 的 4.5。改到 0.6 可得约 5.2:1，但那是偏离官方 kit 的取值。默认按官方画，要不要为 AA 偏离，等你定；其余九组组合最低 5.5:1，已过 AA。</td>
+          </tr>
+          <tr>
+            <td class="kind">字段间距 8 → 12</td>
+            <td>改实现</td>
+            <td>实现里 <code>.settings-sec</code> 的 <code>gap</code> 是 8px，字段之间读起来挤在一条带上。DPP 角色 <code>--ds-space-role-field</code> 为 12，稿按 12 画；落地时改该一处即可，其余尺寸不动。</td>
+          </tr>
+          <tr>
+            <td class="kind">弹窗高度</td>
+            <td>口径说明</td>
+            <td>稿上固定 660 便于并排评审；实现为 <code>min-height 400 / max-height 86vh</code> 随内容自适应。评审只对宽度 880 与内部布局，不对总高。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="margin:12px 0 0; font-size:11px; color:#8A94A6; line-height:1.5">
+        未列出的尺寸（40 / 208 / 28 / 24 / 12 / 11 / 10 / 8 / 6 / 4 / 2、r14 / r10 / r8 / r6 / r4）全部取自
+        design-system tokens 与 src/styles.css 现有实测值，未做任何手调。五套方案色值逐条抄自
+        packages/design-tokens/src/index.ts，不打近似。
+      </p>
+    </details>
+  </div>
+</main>
+
+<script>
+/* ---------- 五套方案：色块取样值（与 tokens 逐值一致） ----------
+   仅用于生成配色卡上的 6 个色块，界面本身由上面的 CSS 变量导出。 */
+var SCHEMES = [
+  { id:"graphite", name:"石墨", hint:"冷灰中性 · 青绿强调",
+    dark:["#0A0E14","#121A24","#2ED3B7"], light:["#EDF1F6","#FFFFFF","#0A8571"] },
+  { id:"ocean", name:"深海", hint:"蓝调沉着 · 冷光强调",
+    dark:["#070F1C","#101D31","#5AA6FF"], light:["#E9F1FB","#FFFFFF","#1A64CC"] },
+  { id:"amber", name:"暖砂", hint:"米纸暖调 · 琥珀强调",
+    dark:["#14100C","#221B13","#F0AE55"], light:["#F7F1E8","#FFFFFF","#9C5B06"] },
+  { id:"forest", name:"苔原", hint:"绿灰低饱和 · 薄荷强调",
+    dark:["#0A1210","#13201C","#4BD79C"], light:["#ECF3EE","#FFFFFF","#0C8159"] },
+  { id:"hig", name:"HIG 官方", hint:"Apple 规范 · 只留明暗",
+    dark:["#1E1E1E","#282828","#007AFF"], light:["#F6F6F6","#FFFFFF","#007AFF"] }
+];
+
+var state = { scheme:"graphite", mode:"dark" };
+var SCHEME_NAMES = { graphite:"石墨", ocean:"深海", amber:"暖砂", forest:"苔原", hig:"HIG 官方" };
+var MODE_NAMES = { light:"浅色", dark:"深色" };
+
+function swatches(scheme){
+  var blocks = scheme.dark.concat(scheme.light);
+  var out = "";
+  for (var i = 0; i < blocks.length; i++) {
+    out += '<i style="background:' + blocks[i] + '"></i>';
+  }
+  return out;
+}
+
+function renderPalettes(){
+  var grid = document.getElementById("palette-grid");
+  var html = "";
+  for (var i = 0; i < SCHEMES.length; i++){
+    var s = SCHEMES[i];
+    var isOn = s.id === state.scheme;
+    /* 选了 HIG：四套配色降透明，明确表示「被规范皮肤覆盖」 */
+    var isDim = state.scheme === "hig" && s.id !== "hig";
+    var flag = isOn ? '<span class="flag">当前</span>' : (isDim ? '<span class="flag" style="color:var(--text3)">被覆盖</span>' : '');
+    html +=
+      '<button type="button" class="palette' + (isOn ? " on" : "") + (isDim ? " dim" : "") + (s.id === "hig" ? " wide" : "") + '" data-scheme-pick="' + s.id + '" aria-pressed="' + isOn + '">' +
+        '<span class="swatches" aria-hidden="true">' + swatches(s) + '</span>' +
+        '<span class="meta"><b>' + s.name + '</b><small>' + s.hint + '</small></span>' +
+        flag +
+      '</button>';
+  }
+  grid.innerHTML = html;
+}
+
+function syncControls(){
+  var m = document.querySelectorAll("#sw-mode button");
+  for (var i = 0; i < m.length; i++){
+    m[i].setAttribute("aria-pressed", m[i].getAttribute("data-mode") === state.mode ? "true" : "false");
+  }
+  var s = document.querySelectorAll("#sw-scheme button");
+  for (var j = 0; j < s.length; j++){
+    s[j].setAttribute("aria-pressed", s[j].getAttribute("data-scheme") === state.scheme ? "true" : "false");
+  }
+  document.getElementById("tail").textContent = "当前：" + MODE_NAMES[state.mode] + " · " + SCHEME_NAMES[state.scheme];
+  renderPalettes();
+}
+
+function apply(){
+  document.documentElement.setAttribute("data-mode", state.mode);
+  document.documentElement.setAttribute("data-scheme", state.scheme);
+  document.documentElement.style.colorScheme = state.mode;
+  /* 屏 1 内嵌的明暗分段与稿工具条保持一致（这是产品控件，稿上点它也应生效） */
+  var bs = document.querySelectorAll("#seg-brightness button");
+  for (var i = 0; i < bs.length; i++){
+    var v = bs[i].getAttribute("data-brightness");
+    var on = (v === "system") ? false : (v === state.mode);
+    bs[i].classList.toggle("on", on);
+    bs[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  syncControls();
+}
+
+document.getElementById("sw-mode").addEventListener("click", function(e){
+  var t = e.target.closest("button[data-mode]");
+  if (!t) return;
+  state.mode = t.getAttribute("data-mode");
+  apply();
+});
+
+document.getElementById("sw-scheme").addEventListener("click", function(e){
+  var t = e.target.closest("button[data-scheme]");
+  if (!t) return;
+  state.scheme = t.getAttribute("data-scheme");
+  apply();
+});
+
+document.getElementById("palette-grid").addEventListener("click", function(e){
+  var t = e.target.closest("button[data-scheme-pick]");
+  if (!t) return;
+  state.scheme = t.getAttribute("data-scheme-pick");
+  apply();
+});
+
+document.getElementById("seg-brightness").addEventListener("click", function(e){
+  var t = e.target.closest("button[data-brightness]");
+  if (!t) return;
+  var v = t.getAttribute("data-brightness");
+  if (v !== "system"){ state.mode = v; }
+  apply();
+  /* 跟随系统在稿上按深色解析，选中后按钮保持不亮，与实现一致 */
+});
+
+/* 导航切换 */
+var nav = document.querySelector(".nav");
+nav.addEventListener("click", function(e){
+  var t = e.target.closest("button[data-pane]");
+  if (!t) return;
+  var id = t.getAttribute("data-pane");
+  var buttons = nav.querySelectorAll("button[data-pane]");
+  for (var i = 0; i < buttons.length; i++){
+    var on = buttons[i].getAttribute("data-pane") === id;
+    buttons[i].classList.toggle("on", on);
+    buttons[i].setAttribute("aria-selected", on ? "true" : "false");
+  }
+  var panes = document.querySelectorAll(".pane[data-pane]");
+  for (var j = 0; j < panes.length; j++){
+    panes[j].hidden = panes[j].getAttribute("data-pane") !== id;
+  }
+  /* 切换分组后回到顶部，长组不继承上一组的滚动位置 */
+  var body = document.querySelector('.pane[data-pane="' + id + '"] .pane-body');
+  if (body) body.scrollTop = 0;
+});
+
+/* 键盘：Alt+1..5 切方案，Tab 行为保持原生 */
+document.addEventListener("keydown", function(e){
+  if (!e.altKey) return;
+  var map = { "1":"graphite", "2":"ocean", "3":"amber", "4":"forest", "5":"hig" };
+  if (map[e.key]){ state.scheme = map[e.key]; apply(); }
+});
+
+apply();
+</script>
+</body>
+</html>
