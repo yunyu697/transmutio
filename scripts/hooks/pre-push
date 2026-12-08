@@ -62,9 +62,15 @@ node scripts/preview-probe.cjs --skins --gate
 b=$?
 [ "$a" -ne 0 ] && fail=1
 [ "$b" -ne 0 ] && fail=1
+# 引导页结构：约 20 s，Edge 无头渲染 dist/ 的首次启动屏（mock 后端）。
+# 这道门此前根本不在钩子里：两段 preview-probe 的探针把 resolve_tools 打桩成「ffmpeg 就绪」，
+# 从不渲染引导页，于是「整页塌成 64px 左栏 + 状态栏 1px」一路推到了实机验收。
+node scripts/setup-ui-check.mjs
+u=$?
+[ "$u" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（清单=$g / 钩子=$h / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / decisions=$q / rust=$x / seal=$k / structure=$c / default=$a / skins=$b），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过（清单=$g / 钩子=$h / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / decisions=$q / rust=$x / seal=$k / structure=$c / default=$a / skins=$b / setup=$u），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"

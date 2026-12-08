@@ -68,7 +68,7 @@ node scripts/preview-smoke.mjs --from <git-url|本地路径> --dir <目录> --ke
 
 `--with-structure` 会在这之后接着跑两段结构，并要求 `check-preview-structure` 从 8 变成 0——这一步才第一次写 `samples/`。
 
-**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十二道（含 165 s 的两段结构）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
+**为什么它没进 pre-push**：它要网络、要 `npm ci`、要 70 s，而推送前已经有十四道（含 165 s 的两段结构与一道 20 s 的引导页渲染）。它回答的是「换机器/换干净目录还成立吗」——这个问题按环境问一次就够，不必每次推送都问。它靠两件事不腐烂：断言的是具体退出码而不是「没崩」，以及 `--exit-codes` 接进了 `check-preview-docs`（README 写的 0/1 和代码不一致就红）。
 
 四条容易踩的：
 
@@ -192,6 +192,7 @@ node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
 - check-preview-structure.mjs
 - preview-probe.cjs --gate
 - preview-probe.cjs --skins --gate
+- setup-ui-check.mjs
 <!-- /gate-list -->
 
 CI 那侧同样登记，同样是棘轮管的（删一行 CI 步骤一样没有症状，而 CI 是我们唯一拦得住「本地手快」的那一侧）：

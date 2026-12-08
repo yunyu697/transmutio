@@ -265,6 +265,85 @@ async function newPage(browser, origin, cfg) {
 const text = async (page, selector) => (await page.locator(selector).first().innerText()).trim();
 const count = (page, selector) => page.locator(selector).count();
 
+/**
+ * 结构性断言：引导页「整页塌成左侧一条窄栏」这类事故必须在门禁里红，而不是等用户截图。
+ *
+ * 事故形态（v1.4.0 实机）：`.body` 带着主界面的相位类、被主界面那条更高权重的
+ * `grid-template-columns: 64px …` 规则压住，引导页唯一子元素被塞进 64px 第一列，文字逐字换行；
+ * `.app` 写死三行 grid 而引导页不渲染顶栏，状态栏掉进 `1fr` 行只剩 1px。
+ *
+ * 因此判据不看「某个元素存在」，只看四个几何事实：
+ *   1. 内容区单列且铺满视口宽（塌陷时列数是 2、首列 64px）；
+ *   2. 状态栏贴底且高度正常（塌陷时高 1px）；
+ *   3. 引导卡片不是窄栏（塌陷时卡片被压到委托给 64px 列）；
+ *   4. 全文没有「宽 < 120px 且自身文本 > 40 字」的块——这是逐字竖排的可观测特征。
+ */
+async function assertSetupLayout(page, add) {
+  const layout = await page.evaluate(() => {
+    const body = document.querySelector(".body");
+    const statusbar = document.querySelector(".statusbar");
+    const card = document.querySelector(".setup-card");
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    const box = (el) => (el ? el.getBoundingClientRect() : null);
+    const style = body ? getComputedStyle(body) : null;
+    const isGrid = Boolean(style && style.display.includes("grid"));
+    const cols = isGrid
+      ? style.gridTemplateColumns.split(/\s+/).filter((t) => t && t !== "none").length
+      : 1;
+    const stacked = [];
+    for (const el of document.querySelectorAll(".body *")) {
+      if (el.getClientRects().length === 0) continue;
+      if (["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(el.tagName)) continue;
+      const own = [...el.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent || "")
+        .join("")
+        .replace(/\s+/g, "");
+      if (own.length <= 40) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.width < 120) {
+        stacked.push({ tag: el.tagName, cls: String(el.className).slice(0, 40), width: Math.round(r.width), chars: own.length });
+      }
+      if (stacked.length >= 4) break;
+    }
+    return {
+      viewport: { vw, vh },
+      display: style ? style.display : "missing",
+      body: { width: Math.round(box(body)?.width ?? 0), height: Math.round(box(body)?.height ?? 0), cols },
+      statusbar: statusbar ? { y: Math.round(box(statusbar).y), h: Math.round(box(statusbar).height) } : null,
+      card: card ? { w: Math.round(box(card).width), x: Math.round(box(card).x) } : null,
+      stackedCount: stacked.length,
+      stacked,
+    };
+  });
+
+  add(
+    "内容区单列且铺满视口",
+    layout.body.cols === 1 && Math.abs(layout.body.width - layout.viewport.vw) <= 1,
+    `body ${layout.body.width}x${layout.body.height} / 视口 ${layout.viewport.vw}x${layout.viewport.vh}，display=${layout.display}，列数=${layout.body.cols}`,
+  );
+  add(
+    "状态栏贴底且高度正常",
+    Boolean(layout.statusbar) &&
+      layout.statusbar.h >= 24 &&
+      Math.abs(layout.statusbar.y + layout.statusbar.h - layout.viewport.vh) <= 2,
+    layout.statusbar
+      ? `状态栏 y=${layout.statusbar.y} h=${layout.statusbar.h} / 视口高 ${layout.viewport.vh}`
+      : "没有渲染 .statusbar",
+  );
+  add(
+    "引导卡片不是窄栏",
+    Boolean(layout.card) && layout.card.w > 500,
+    layout.card ? `卡片宽 ${layout.card.w} x=${layout.card.x}` : "没有渲染 .setup-card",
+  );
+  add(
+    "没有逐字竖排的文字块",
+    layout.stackedCount === 0,
+    layout.stackedCount ? `发现 ${layout.stackedCount} 处：${JSON.stringify(layout.stacked)}` : "0 处",
+  );
+}
+
 async function scenarioMissing(browser, origin, results) {
   const cfg = {
     tools: baseTools(),
@@ -288,6 +367,7 @@ async function scenarioMissing(browser, origin, results) {
       (await count(page, ".taskcenter, .queuebar")) === 0,
     `setup 尺寸 ${setupBox?.width}x${setupBox?.height}，侧栏/方法网格/任务队列均未渲染`,
   );
+  await assertSetupLayout(page, add);
 
   const title = await text(page, ".setup-head h1");
   add("缺失标题文案", title === "第一次使用：先准备 FFmpeg", title);
@@ -343,7 +423,13 @@ async function scenarioMissing(browser, origin, results) {
   );
 
   add("安装后离开引导页进入主界面", (await count(page, ".sidenav")) === 1, "侧栏已渲染");
-  add("安装后任务队列条恢复", (await count(page, ".queuebar")) === 1, "底部队列条已重新出现");
+  // v14 起任务列表并入主区（按全部/视频/音频/图片分类），旧底部队列条组件已无引用，
+  // 这里断言的是「它没有回来」，而不是「它还在」——旧断言在 v14 结构下会永久红。
+  add(
+    "安装后不残留已废弃的底部队列条",
+    (await count(page, ".queuebar")) === 0,
+    "底部队列条未渲染（任务列表在主区，QueueBar 已无调用方）",
+  );
   const status = await text(page, ".statusbar");
   add("状态栏显示 FFmpeg 就绪", status.includes("FFmpeg"), status.replace(/\s+/g, " ").slice(0, 80));
   add(
@@ -376,6 +462,7 @@ async function scenarioNonfree(browser, origin, results) {
   await page.waitForSelector(".setup", { timeout: 10000 });
   const title = await text(page, ".setup-head h1");
   add("已有不合规构建时标题", title === "当前 FFmpeg 不符合 LGPL 许可路线", title);
+  await assertSetupLayout(page, add);
   const note = await text(page, ".setup-head + .note");
   add("说明为何被接管", note.includes("nonfree") && note.includes(NONFREE_PATH), note);
 
@@ -430,6 +517,7 @@ async function scenarioGplVariant(browser, origin, results) {
   await page.waitForSelector(".setup", { timeout: 10000 });
   const title = await text(page, ".setup-head h1");
   add("GPL 版标题文案", title === "第一次使用：先准备 GPL 构建的 FFmpeg", title);
+  await assertSetupLayout(page, add);
   const intro = await text(page, ".setup-head p");
   add("GPL 版说明文案", intro.includes("GPL 版") && intro.includes("libx264"), intro.replace(/\s+/g, " ").slice(0, 100));
   const placeholder = await page.locator(".setup-steps > li:nth-child(2) .setup-row input").getAttribute("placeholder");
@@ -489,7 +577,11 @@ async function scenarioGplVariant(browser, origin, results) {
     status.includes("Transmutio GPL · GPL") && status.includes("FFmpeg 构建：GPL"),
     status.replace(/\s+/g, " ").slice(0, 120),
   );
-  add("GPL 版安装后任务队列条恢复", (await count(page, ".queuebar")) === 1, "底部队列条已重新出现");
+  add(
+    "GPL 版安装后不残留已废弃的底部队列条",
+    (await count(page, ".queuebar")) === 0,
+    "底部队列条未渲染（任务列表在主区，QueueBar 已无调用方）",
+  );
   add("页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
   await page.close();
   return "setup-ui-gpl.png";

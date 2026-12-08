@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-07T09:57:59.328Z",
+  "updatedAt": "2026-12-08T00:55:58.776Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -15,7 +15,8 @@
     "preview-seal.mjs",
     "check-preview-structure.mjs",
     "preview-probe.cjs --gate",
-    "preview-probe.cjs --skins --gate"
+    "preview-probe.cjs --skins --gate",
+    "setup-ui-check.mjs"
   ],
   "ci": {
     "frontend": [
@@ -115,6 +116,12 @@
       "head": "332304c",
       "note": "六条界面待定全做：新增第 13 道 check-decisions（② 序列转视频单入口 / ⑤ 注脚一套令牌 / ⑥ 不自托管字体）；抽帧加命名模板档、预检加复制档、EXIF 加退回档，关键档位 28→31、must 93→106",
       "gates": 13
+    },
+    {
+      "at": "2026-12-08T00:55:58.611Z",
+      "head": "ba84297",
+      "note": "第 14 道接 setup-ui-check：v1.4.0 整页塌成 64px 左栏时两段 preview 探针全绿（探针把 resolve_tools 打桩成 ffmpeg 就绪，从不渲染引导页），补四条几何断言后已用注入塌陷反证（13 条转红）",
+      "gates": 14
     }
   ]
 }

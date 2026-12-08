@@ -4,7 +4,8 @@
  *
  * - 同一份源码：GPL 变体只通过 Cargo feature `gpl` + Tauri 配置 overlay 注入，不复制代码分支。
  * - 构建前先跑 `flavor-report`，记录实际生效的编译期开关（同样的 feature 组合）。
- * - 构建后把安装包从共享的 target 目录复制到 dist-artifacts/<flavor>/，避免两个变体互相覆盖。
+ * - 构建后把安装包从共享的 target 目录复制到 dist-artifacts/<flavor>/，避免两个变体互相覆盖；
+ *   便携版（target/release 下的主程序）一并归档，因为下一个变体构建就会把它顶掉。
  * - 产物名 / 大小 / SHA256 写入 samples/build-<flavor>.json，并复核另一变体产物仍在且哈希未变。
  *
  * 用法：node scripts/build-flavor.mjs [lgpl|gpl]
@@ -149,6 +150,7 @@ for (const path of walk(bundleDir)) {
     name,
     size: statSync(target).size,
     sha256: sha256(target),
+    kind: "installer",
   });
 }
 
@@ -157,6 +159,34 @@ for (const path of walk(bundleDir)) {
 const generatedNsi = join(root, "src-tauri", "target", "release", "nsis", "x64", "installer.nsi");
 if (existsSync(generatedNsi)) {
   copyFileSync(generatedNsi, join(distDir, "installer.generated.nsi"));
+}
+
+// 3.2) 归档便携包（target/release 下的主程序本体）。
+//      这个目录是两个变体共用的：构建 GPL 时，同名/不同名的 exe 只会留下最新的那一份，
+//      所以「把 target/release/xxx.exe 当作便携版交付路径」在另一变体构建后必然失效。
+//      便携版必须和安装包一起落在 dist-artifacts/<flavor>/，报告里也要有它（下一轮的 otherVariant 会复核）。
+//      关闭方式：PORTABLE=0（跨平台打包或只想验安装包时）。
+if (process.env.PORTABLE !== "0") {
+  const mergedConfig = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+  if (flavor === "gpl") Object.assign(mergedConfig, JSON.parse(readFileSync(join(root, overlayPath), "utf8")));
+  const binaryName = mergedConfig.mainBinaryName || mergedConfig.productName;
+  const exeSuffix = process.platform === "win32" ? ".exe" : "";
+  const portableSource = join(root, "src-tauri", "target", "release", `${binaryName}${exeSuffix}`);
+  if (existsSync(portableSource)) {
+    const portableName = `${mergedConfig.productName}_${pkgVersion}_x64-portable${exeSuffix}`;
+    const portableTarget = join(distDir, portableName);
+    copyFileSync(portableSource, portableTarget);
+    artifacts.push({
+      file: portableTarget,
+      name: portableName,
+      size: statSync(portableTarget).size,
+      sha256: sha256(portableTarget),
+      kind: "portable",
+    });
+    console.log(`[portable] ${binaryName}${exeSuffix} → dist-artifacts/${flavor}/${portableName}`);
+  } else {
+    console.warn(`[portable] 没找到 ${portableSource}，便携版未归档（安装包不受影响）`);
+  }
 }
 
 // 4) 复核另一变体没有被覆盖
@@ -193,8 +223,8 @@ writeReport({
   artifactNamesDistinct: namesDistinct,
   otherVariant: otherCheck,
   note:
-    "安装包从 src-tauri/target/release/bundle 复制到 dist-artifacts/<flavor>/；" +
-    "构建后的产物名/SHA256 用于确认两个变体互不覆盖。",
+    "安装包从 src-tauri/target/release/bundle 复制，便携版从 target/release 主程序复制，两者都落在 dist-artifacts/<flavor>/；" +
+    "构建后的产物名/SHA256 用于确认两个变体互不覆盖（kind 区分 installer / portable）。",
 });
 
 if (!ok || artifacts.length === 0) {
