@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-08T13:20:29.237Z",
-  "head": "14efee6",
+  "sealedAt": "2026-12-08T13:56:35.296Z",
+  "head": "d68e969",
   "yardstick": "6e8f37870c273c02",
   "baseline": "9e84ba695f3c02e887919c3572aa036366de074b3822c417de9b8544d3867060",
   "inputs": {
     "count": 70,
-    "digest": "b6f9f232061de3668f1fbea0901d90d9a67ba962bac4bd6317c3cfc2d80b8cf6",
+    "digest": "be4e39b511bb0e0e3694f49fd1223b78c33bc854adf4ac4ed253e62b873781f8",
     "files": [
       {
         "path": "index.html",
@@ -274,7 +274,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "3c4bc842b2f3299ec7e08e4b5b6115103ffe77fdf3175e6c69f5bfa9a9de9628"
+        "digest": "294f7b577b1a9620382258b9203b76d0eaa552f8069718b2ff6fc17f9f33f5e9"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -292,9 +292,9 @@
   },
   "reports": {
     "default": {
-      "digest": "e665b23bd6c7c532a05fe25ee05ad33808c90ee58d1ef42f69a953a900a495ac",
-      "generatedAt": "2026-12-08T13:16:52.834Z",
-      "judgeStamp": "2026-12-08T13:17:40.342Z",
+      "digest": "a2608a04da51777c9d2867cc70640b7bdbd0b37c2c6ef73785a56afbe52142d3",
+      "generatedAt": "2026-12-08T13:52:58.264Z",
+      "judgeStamp": "2026-12-08T13:53:42.087Z",
       "mode": "default",
       "lineCount": 166,
       "errors": 0,
@@ -306,9 +306,9 @@
       }
     },
     "skins": {
-      "digest": "ce18dbbfdddac06349dca0191fc640726efd07893d84da49ab75881be347a455",
-      "generatedAt": "2026-12-08T13:17:32.730Z",
-      "judgeStamp": "2026-12-08T13:17:41.263Z",
+      "digest": "805277c96fb44ba5457aa60dbf5f7e4a097cfe513732e80a9edc66095ead8463",
+      "generatedAt": "2026-12-08T13:53:28.098Z",
+      "judgeStamp": "2026-12-08T13:53:42.384Z",
       "mode": "skins",
       "lineCount": 178,
       "errors": 0,

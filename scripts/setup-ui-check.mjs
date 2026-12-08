@@ -583,9 +583,111 @@ async function scenarioGplVariant(browser, origin, results) {
     "底部队列条未渲染（任务列表在主区，QueueBar 已无调用方）",
   );
   await assertSettingsModal(page, add);
+  await assertButtonCentering(page, add);
   add("页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
   await page.close();
   return "setup-ui-gpl.png";
+}
+
+/**
+ * 按钮内容居中：全站扫一遍，不只验当前这一屏。
+ *
+ * 事故形态（v1.5.0）：26 个方法面板上的 24×24 图标按钮（`.sibtn`、`.collapse`、`.addps`）
+ * 只写了宽高，没清 UA 的 `padding: 1px 6px`，16px 图标被挤出内容区并整体右移 3px；
+ * 20px 的「＋」同理会偏。上一轮只把 `.iconbtn`（设置关闭按钮）修好就以为没事了，
+ * 因为自检只看了设置弹窗——这是典型「判据覆盖没跟上对象族」。
+ *
+ * 口径：紧凑按钮（宽≤40 且高≤40，或类名在固定尺寸集合里）逐个量
+ * 「内容包围盒中心」对「按钮盒中心」，水平与垂直都不得超过 1px；
+ * 文字按钮（`.tab`、`.segmented button`）只判水平。覆盖 26 个方法面板 + 设置弹窗 8 组。
+ */
+async function assertButtonCentering(page, add) {
+  const COMPACT = "^(iconbtn|sibtn|collapse|addps|fl-row-remove|ibn)$";
+  const scan = () =>
+    page.evaluate((compactSrc) => {
+      const compact = new RegExp(compactSrc);
+      const bad = [];
+      let total = 0;
+      for (const el of document.querySelectorAll("button")) {
+        if (!el.getClientRects().length) continue;
+        const r = el.getBoundingClientRect();
+        const cls = String(el.className || "");
+        const isCompact = (r.width <= 40 && r.height <= 40) || compact.test(cls.split(/\s+/)[0] || "");
+        const isText = Boolean(el.closest(".segmented")) || /\btab\b/.test(cls);
+        if (!isCompact && !isText) continue;
+        total += 1;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const grow = (b) => {
+          if (!b || b.width <= 0 || b.height <= 0) return;
+          minX = Math.min(minX, b.left); minY = Math.min(minY, b.top);
+          maxX = Math.max(maxX, b.right); maxY = Math.max(maxY, b.bottom);
+        };
+        for (const child of el.children) {
+          if (getComputedStyle(child).display === "none") continue;
+          grow(child.getBoundingClientRect());
+        }
+        for (const n of el.childNodes) {
+          if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          grow(range.getBoundingClientRect());
+        }
+        if (!isFinite(minX)) continue;
+        const dx = (minX + maxX) / 2 - (r.left + r.width / 2);
+        const dy = (minY + maxY) / 2 - (r.top + r.height / 2);
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          bad.push(`${cls || "(无类名)"}「${(el.textContent || "").trim().slice(0, 12)}」 dx=${dx.toFixed(1)} dy=${dy.toFixed(1)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+        }
+      }
+      return { total, bad };
+    }, COMPACT);
+
+  const groupTabs = page.locator(".grow");
+  const groupCount = await groupTabs.count();
+  let panels = 0;
+  let total = 0;
+  const bad = [];
+  for (let g = 0; g < groupCount; g += 1) {
+    await groupTabs.nth(g).click();
+    await page.waitForTimeout(120);
+    const items = await page.locator(".side-method").count();
+    for (let i = 0; i < items; i += 1) {
+      await page.locator(".side-method").nth(i).click();
+      await page.waitForTimeout(80);
+      const result = await scan();
+      total += result.total;
+      bad.push(...result.bad.map((row) => `[${g}/${i}] ${row}`));
+      panels += 1;
+    }
+  }
+  add(
+    `${panels} 个方法面板的按钮内容居中（≤1 px）`,
+    panels >= 20 && bad.length === 0,
+    bad.length ? `偏移 ${bad.length} 处：${bad.slice(0, 5).join(" | ")}` : `${panels} 屏共 ${total} 个按钮样本，最大偏移 ≤1 px`,
+  );
+
+  await page.locator('button[title="设置"]').first().click();
+  await page.waitForSelector(".settings-modal", { timeout: 8000 });
+  await page.waitForTimeout(250);
+  const tabs = await page.locator(".settings-nav button").count();
+  let settingsTotal = 0;
+  const settingsBad = [];
+  for (let i = 0; i < tabs; i += 1) {
+    await page.locator(".settings-nav button").nth(i).click();
+    await page.waitForTimeout(100);
+    const result = await scan();
+    settingsTotal += result.total;
+    settingsBad.push(...result.bad);
+  }
+  add(
+    `设置弹窗 ${tabs} 组按钮内容居中（≤1 px）`,
+    tabs === 8 && settingsBad.length === 0,
+    settingsBad.length ? `偏移 ${settingsBad.length} 处：${settingsBad.slice(0, 5).join(" | ")}` : `8 组共 ${settingsTotal} 个按钮样本，最大偏移 ≤1 px`,
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  await mkdir(SAMPLE_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "btn-center-main.png") });
 }
 
 /**

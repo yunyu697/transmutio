@@ -129,6 +129,18 @@ select {
   color: inherit;
 }
 
+/* UA 对 <button> 自带 border: 2px outset 与 padding: 1px 6px。
+   固定宽高的自绘图标按钮（.sibtn 24×24、.collapse 24×24、.addps 20×20、.fl-row-remove）
+   只写了 width/height，没清 padding → 内容区被 6px 双侧内距吃成 12px，16px 图标溢出来并整体右移 3px；
+   outset 的白色高光在深色界面上还会被读成一整块白边（设置弹窗关闭按钮曾是白方块）。
+   统一在基础层清掉，组件只声明自己真正需要的值（.btn / .segmented button 自有 padding 与边框）。 */
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 ::-webkit-scrollbar {
   width: 9px;
   height: 9px;
