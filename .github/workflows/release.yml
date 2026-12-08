@@ -98,8 +98,17 @@ jobs:
               BIN="$(ls dist-artifacts/lgpl/*portable.exe | head -1)"
               GBIN="$(ls dist-artifacts/gpl/*portable.exe | head -1)" ;;
             macos)
-              BIN="src-tauri/target/release/bundle/macos/Transmutio.app/Contents/MacOS/Transmutio"
-              GBIN="src-tauri/target/release/bundle/macos/Transmutio GPL.app/Contents/MacOS/Transmutio GPL" ;;
+              # .app 内可执行名以 Info.plist 的 CFBundleExecutable 为准，不要按产品名猜。
+              # 1.5.0 的发布就卡在这里：写死 Contents/MacOS/Transmutio，实际不是这个名字，
+              # 校验脚本拿不到文件 → 整个 release job 被跳过。
+              APP="src-tauri/target/release/bundle/macos/Transmutio.app"
+              GAPP="src-tauri/target/release/bundle/macos/Transmutio GPL.app"
+              EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+              GEXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$GAPP/Contents/Info.plist")"
+              BIN="$APP/Contents/MacOS/$EXE"
+              GBIN="$GAPP/Contents/MacOS/$GEXE"
+              test -x "$BIN" || { echo "找不到可执行文件：$BIN（CFBundleExecutable=$EXE）"; exit 1; }
+              test -x "$GBIN" || { echo "找不到可执行文件：$GBIN（CFBundleExecutable=$GEXE）"; exit 1; } ;;
             *) BIN="src-tauri/target/release/Transmutio"; GBIN="src-tauri/target/release/Transmutio GPL" ;;
           esac
           node scripts/check-version.mjs --tag "$GITHUB_REF_NAME" --skip-alpha-sequence --binary "$BIN"
