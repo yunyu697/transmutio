@@ -3573,6 +3573,17 @@ body.fl-marquee {
 .trow[data-st="paused"] .tst i {
   background: var(--ds-color-warn);
 }
+/* 图片压缩压到下限仍不达目标：状态旁挂一枚警告徽标。产物保留，所以不算失败。 */
+.tunmet {
+  margin-left: var(--ds-space-1);
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-role-pill);
+  font-size: var(--ds-type-role-caption);
+  color: var(--ds-color-warn);
+  background: var(--ds-color-warn-weak);
+  border: 1px solid color-mix(in srgb, var(--ds-color-warn) 30%, transparent);
+  white-space: nowrap;
+}
 
 .trs {
   text-align: right;

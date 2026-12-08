@@ -338,14 +338,15 @@ check(
   "ImagePanel 的 onClick 要按 twoStep / stagedCount / addAndGo 分支给空态留一个能点的入口；disabled 里不该再出现 !files.length",
 );
 
-const taskCenterSource = readFileSync(join(root, "src/components/TaskCenter.tsx"), "utf8");
+// v14 把任务列表并进主区，这条能力跟着搬到了 TaskList.tsx；抽屉组件已删，别再指回去。
+const taskListSource = readFileSync(join(root, "src/components/TaskList.tsx"), "utf8");
 check(
-  "队列显示未达标徽标与压缩汇总",
-  taskCenterSource.includes("image-compress") &&
-    taskCenterSource.includes("targetMet === false") &&
-    taskCenterSource.includes("未达标") &&
-    taskCenterSource.includes("成功 {compressSummary.ok} / 未达标 {compressSummary.unmet} / 失败 {compressSummary.failed}"),
-  "TaskCenter 按 targetMet === false 显示「未达标」徽标，并汇总「成功 / 未达标 / 失败」",
+  "任务列表显示未达标徽标与图片压缩汇总",
+  taskListSource.includes("image-compress") &&
+    taskListSource.includes("targetMet === false") &&
+    taskListSource.includes("未达标") &&
+    taskListSource.includes("成功 {compressSummary.ok} / 未达标 {compressSummary.unmet} / 失败 {compressSummary.failed}"),
+  "主区任务列表按 targetMet === false 在状态旁挂「未达标」徽标，并在页签行右侧汇总「成功 / 未达标 / 失败」",
 );
 
 // 第九轮：音量增益 / 视频分割 / 图片 GIF。

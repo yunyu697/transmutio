@@ -167,6 +167,18 @@ export function TaskList({
   }, [cfgOpen, onSelect]);
 
   const batch = sel.length > 1;
+  // 图片压缩批次汇总：只统计 image-compress；成功 = 完成且没被标「未达标」。
+  const compressSummary = tasks.some((job) => job.kind === "image-compress")
+    ? {
+        ok: tasks.filter(
+          (job) => job.kind === "image-compress" && job.status === "done" && job.targetMet !== false,
+        ).length,
+        unmet: tasks.filter(
+          (job) => job.kind === "image-compress" && job.status === "done" && job.targetMet === false,
+        ).length,
+        failed: tasks.filter((job) => job.kind === "image-compress" && job.status === "failed").length,
+      }
+    : null;
   // 稿的 selTasks() 取全部任务（不受当前分类过滤影响），切分类不会把已选行弄丢。
   const pickedJobs = batch ? tasks.filter((job) => sel.includes(job.id)) : [];
   const retryable = pickedJobs.filter(
@@ -191,6 +203,11 @@ export function TaskList({
           </button>
         ))}
         <span className="spacer" />
+        {compressSummary ? (
+          <span className="tasks-sum">
+            图片压缩：成功 {compressSummary.ok} / 未达标 {compressSummary.unmet} / 失败 {compressSummary.failed}
+          </span>
+        ) : null}
       </div>
 
       <div className="tasks-card">
@@ -299,6 +316,14 @@ export function TaskList({
                   <span className="tst">
                     <i />
                     {STATUS_LABEL[job.status]}
+                    {job.kind === "image-compress" && job.status === "done" && job.targetMet === false ? (
+                      <span
+                        className="tunmet"
+                        title={`质量 ${job.qualityUsed ?? "—"} · 尝试 ${job.attemptsUsed ?? "—"} 次`}
+                      >
+                        未达标
+                      </span>
+                    ) : null}
                   </span>
                   <span className="trs">{outputOf(job)}</span>
 

@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-08T06:10:09.231Z",
-  "head": "3b22c2f",
+  "sealedAt": "2026-12-08T08:14:57.483Z",
+  "head": "0466da7",
   "yardstick": "81ca4329a72c975c",
   "baseline": "040066a033496588a67aef80c5271ddf6b0dc99c821e447e14f60d37c4a4c536",
   "inputs": {
     "count": 70,
-    "digest": "6c0773d25b7f85c8eec098e06d397203b3e858f1acbf8b99f90c61aa38ec9552",
+    "digest": "74409edc31e1df1b4671594f7daf018d8d264f24ede35b5331ae854871eb8d3d",
     "files": [
       {
         "path": "index.html",
@@ -146,7 +146,7 @@
       },
       {
         "path": "src/components/TaskList.tsx",
-        "digest": "a6e6db3bb85a64fc471a78665dcda41855db8e66d0286aff5db7c11e46b508f9"
+        "digest": "1060affd8d764ba13eff695be8fece075550c20b34020c54de26d86d51c1a4e2"
       },
       {
         "path": "src/components/UpdatePanel.tsx",
@@ -274,7 +274,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "01cc1d7439c6847d741dd560277f63b7c05454f6dfc9c3e9373c7a241ffc3425"
+        "digest": "bcdaa88147447f4b2a5a1481fbaee5b94d3313c0e308ae2a6b0cce0dd90f5fa7"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -292,9 +292,9 @@
   },
   "reports": {
     "default": {
-      "digest": "6110b6ba3af5c0b54da2afcfd71409fc24276103352baec1c9298839222b444a",
-      "generatedAt": "2026-12-08T06:06:24.993Z",
-      "judgeStamp": "2026-12-08T06:07:05.016Z",
+      "digest": "078ecc06d9b3bc186f9a06541540cf15c896da853fc33d39231243539523a327",
+      "generatedAt": "2026-12-08T08:11:24.816Z",
+      "judgeStamp": "2026-12-08T08:12:03.963Z",
       "mode": "default",
       "lineCount": 166,
       "errors": 0,
@@ -306,9 +306,9 @@
       }
     },
     "skins": {
-      "digest": "92b1ad9582460c68c49496d15cf6ea58e8cf2a07a861699129f1fc4f78e0de6d",
-      "generatedAt": "2026-12-08T06:06:54.499Z",
-      "judgeStamp": "2026-12-08T06:07:05.653Z",
+      "digest": "5015715d6a5a9a6dd3f5c1ff1ca7feb8f851516996ca8eb7d477ba458790fae0",
+      "generatedAt": "2026-12-08T08:11:54.865Z",
+      "judgeStamp": "2026-12-08T08:12:04.548Z",
       "mode": "skins",
       "lineCount": 178,
       "errors": 0,
