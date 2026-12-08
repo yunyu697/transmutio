@@ -559,6 +559,7 @@ export default function App() {
         flavor={flavor}
         tools={tools}
         caps={caps}
+        appVersion={appVersion}
         probing={probing}
         onClose={() => setSettingsOpen(false)}
         onPatch={(patch) => {

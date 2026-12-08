@@ -582,9 +582,309 @@ async function scenarioGplVariant(browser, origin, results) {
     (await count(page, ".queuebar")) === 0,
     "底部队列条未渲染（任务列表在主区，QueueBar 已无调用方）",
   );
+  await assertSettingsModal(page, add);
   add("页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
   await page.close();
   return "setup-ui-gpl.png";
+}
+
+/**
+ * 设置弹窗（居中 modal + 左侧分组导航）的几何与交互判据。
+ *
+ * 事故形态（v1.5.0）：八组竖排在一条 460px 抽屉里，改「并发数」要滚过 FFmpeg 与 35 项能力明细；
+ * 改成左导航后要守的四件事：弹窗真居中、导航不压内容、一次只渲染当前组、切换与关闭即时生效。
+ * 另外逐配色 × 明暗量一遍选中/未选中的对比度与底色差——只看默认配色会把暖色板下的失效漏掉。
+ */
+async function assertSettingsModal(page, add) {
+  const FEATURE = {
+    "外观与语言": "配色方案",
+    "任务与输出": "同时运行的任务数",
+    "FFmpeg": "可执行文件路径",
+    "硬件能力": "视频编码可用",
+    "许可策略": "GPL 编码器",
+    "预设": "导出预设",
+    "诊断与更新": "导出诊断日志",
+    "关于": "技术栈",
+  };
+  const LABELS = Object.keys(FEATURE);
+
+  await page.locator('button[title="设置"]').first().click();
+  await page.waitForSelector(".settings-modal", { timeout: 8000 });
+  await page.waitForTimeout(250); // ff-slide-up 落定再量
+
+  const geo = await page.evaluate(() => {
+    const modal = document.querySelector(".settings-modal");
+    const nav = document.querySelector(".settings-nav");
+    const pane = document.querySelector(".settings-pane");
+    const body = document.querySelector(".settings-pane-body");
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    const r = modal.getBoundingClientRect();
+    const nr = nav.getBoundingClientRect();
+    const pr = pane.getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('.settings-nav [role="tab"]')];
+    const closeBtn = modal.querySelector(".settings-head .iconbtn");
+    const cs = closeBtn ? getComputedStyle(closeBtn) : null;
+    const cr = closeBtn ? closeBtn.getBoundingClientRect() : null;
+    const active = document.activeElement;
+    return {
+      vw,
+      vh,
+      modal: { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 },
+      nav: { w: nr.width, h: nr.height, x: nr.x, right: nr.right, padLeft: 0 },
+      pane: { x: pr.x, w: pr.width },
+      tabCount: tabs.length,
+      selected: tabs.filter((t) => t.getAttribute("aria-selected") === "true").length,
+      tabHeights: tabs.map((t) => Math.round(t.getBoundingClientRect().height)),
+      tabClip: tabs.map((t) => Math.round(t.scrollWidth - t.clientWidth)),
+      tabPadLeft: tabs.length ? getComputedStyle(tabs[0]).paddingLeft : "—",
+      navItems: tabs.map((t) => {
+        const tr = t.getBoundingClientRect();
+        const svg = t.querySelector("svg");
+        return {
+          label: (t.textContent || "").trim(),
+          x: tr.x,
+          cx: tr.x + tr.width / 2,
+          w: tr.width,
+          svgCx: svg ? svg.getBoundingClientRect().x + svg.getBoundingClientRect().width / 2 : null,
+        };
+      }),
+      bodyScroll: body.scrollHeight - body.clientHeight,
+      close: cs
+        ? {
+            bg: cs.backgroundColor,
+            color: cs.color,
+            outline: cs.outlineStyle + " " + cs.outlineWidth + " " + cs.outlineColor,
+            shadow: cs.boxShadow,
+            border: cs.borderTopWidth + " " + cs.borderTopStyle + " " + cs.borderTopColor,
+            rect: cr ? { x: cr.x, y: cr.y, w: cr.width, h: cr.height } : null,
+          }
+        : null,
+      activeInPane: Boolean(document.activeElement && document.querySelector(".settings-pane").contains(document.activeElement)),
+      activeTag: active ? `${active.tagName}.${String(active.className).slice(0, 24)}` : "none",
+    };
+  });
+
+  add(
+    "弹窗居中（内容中心 ↔ 视口中心）",
+    Math.abs(geo.modal.cx - geo.vw / 2) <= 0.75 && Math.abs(geo.modal.cy - geo.vh / 2) <= 0.75,
+    `modal.cx=${geo.modal.cx.toFixed(2)} vw/2=${(geo.vw / 2).toFixed(2)}；modal.cy=${geo.modal.cy.toFixed(2)} vh/2=${(geo.vh / 2).toFixed(2)}`,
+  );
+  add("弹窗宽度 880 / 高度随内容（400～86vh）", Math.abs(geo.modal.w - 880) <= 1 && geo.modal.h >= 400 && geo.modal.h <= geo.vh * 0.87, `实测 ${geo.modal.w}×${geo.modal.h}，86vh=${(geo.vh * 0.86).toFixed(1)}`);
+  add("弹窗不溢出视口", geo.modal.x >= 0 && geo.modal.y >= 0 && geo.modal.x + geo.modal.w <= geo.vw && geo.modal.y + geo.modal.h <= geo.vh, `x=${geo.modal.x} y=${geo.modal.y}`);
+  add("左导航 8 组", geo.tabCount === 8, `实测 ${geo.tabCount} 项`);
+  add("导航恰有一项选中", geo.selected === 1, `aria-selected=true 共 ${geo.selected} 项`);
+  add("导航与内容不重叠", geo.pane.x >= geo.nav.right - 1, `nav.right=${geo.nav.right.toFixed(2)} pane.x=${geo.pane.x.toFixed(2)}`);
+  add("导航宽 208（含 1px 分隔线由边框计）", Math.abs(geo.nav.w - 208) <= 1, `实测 ${geo.nav.w}`);
+  add("导航项高度 ≥ 24", geo.tabHeights.every((h) => h >= 24), `高度序列 ${geo.tabHeights.join("/")}`);
+  add("导航项文字不裁切", geo.tabClip.every((d) => d <= 0), `scrollWidth-clientWidth=%${geo.tabClip.join("/")}`);
+  // 窄带成对量：容器宽 + 内容相对位置（图标与文字的起点在同一列）
+  add(
+    "导航项图标与文字同列（同一基线）",
+    geo.navItems.every((item) => Math.abs(item.svgCx - item.x - 14) <= 6),
+    geo.navItems.map((item) => `${item.label}:svg.cx-x=${item.svgCx === null ? "—" : (item.svgCx - item.x).toFixed(1)}`).join("；"),
+  );
+  add("打开后焦点在内容区", geo.activeInPane, `焦点落在 ${geo.activeTag}`);
+  add(
+    "关闭按钮不出现非设计的白底/白环",
+    Boolean(geo.close) &&
+      geo.close.bg !== "rgb(255, 255, 255)" &&
+      geo.close.border.startsWith("0") &&
+      !/rgb\(255, 255, 255\)/.test(geo.close.outline),
+    geo.close ? `bg=${geo.close.bg} color=${geo.close.color} outline=${geo.close.outline} shadow=${geo.close.shadow} border=${geo.close.border}` : "找不到关闭按钮",
+  );
+
+  /* 八组逐一切换：标题同步、本组内容在、其它组内容不在（证明一次只渲染一组）。 */
+  for (const label of LABELS) {
+    await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: label }).click();
+    await page.waitForTimeout(120);
+    const info = await page.evaluate(({ feature, labels }) => {
+      const h2 = (document.querySelector(".settings-pane-head h2")?.textContent || "").trim();
+      const body = document.querySelector(".settings-pane-body");
+      const txt = (body?.innerText || "").replace(/\s+/g, "");
+      const others = labels.filter((item) => item !== feature.key).map((item) => ({
+        label: item,
+        hit: (body?.innerText || "").includes(feature.words[item]),
+      }));
+      const norm = (value) => String(value).replace(/\s+/g, "");
+      return {
+        h2,
+        chars: txt.length,
+        featureHit: txt.includes(norm(feature.words[feature.key])),
+        othersHit: others.filter((o) => o.hit).map((o) => o.label),
+        overflowX: body.scrollWidth - body.clientWidth,
+        scroll: body.scrollHeight - body.clientHeight,
+        clientH: body.clientHeight,
+        scrollH: body.scrollHeight,
+      };
+    }, { feature: { key: label, words: FEATURE }, labels: LABELS });
+    add(`组「${label}」标题同步`, info.h2 === label, `pane 标题=${info.h2}`);
+    add(`组「${label}」本组内容在默认面`, info.featureHit && info.chars > 20, `命中「${FEATURE[label]}」=${info.featureHit}，正文 ${info.chars} 字`);
+    add(`组「${label}」未混入其它组内容`, info.othersHit.length === 0, info.othersHit.length ? `混入：${info.othersHit.join(" / ")}` : "无");
+    add(`组「${label}」无横向溢出`, info.overflowX <= 2, `scrollWidth-clientWidth=${info.overflowX}`);
+  }
+
+  /* 关于页的版本号必须是运行时值，不能再是写死的 0.1.0（1.5.0 的包里读到 0.1.0 是展示不符）。 */
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "关于" }).click();
+  await page.waitForTimeout(120);
+  const verText = (await page.locator(".settings-pane-body .kv").first().innerText()).replace(/\s+/g, " ");
+  add("关于页版本不是写死 0.1.0", !/0\.1\.0/.test(verText), verText);
+
+  /* 配色 × 明暗：选中/未选中的对比度与底色差，逐项实测。 */
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "外观与语言" }).click();
+  const paletteCount = await page.locator(".palette").count();
+  const samples = [];
+  for (const mode of ["浅色", "深色"]) {
+    await page.locator(".segmented button").filter({ hasText: mode }).click();
+    for (let index = 0; index < paletteCount; index++) {
+      await page.locator(".palette").nth(index).click();
+      await page.waitForTimeout(90);
+      const sample = await page.evaluate(() => {
+        const parse = (value) => {
+          const nums = (value.match(/[\d.]+/g) || []).map(Number);
+          return { r: nums[0] || 0, g: nums[1] || 0, b: nums[2] || 0, a: nums.length > 3 ? nums[3] : 1 };
+        };
+        const lum = (c) => {
+          const f = (v) => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+        };
+        const ratio = (a, b) => {
+          const la = lum(a);
+          const lb = lum(b);
+          return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+        };
+        const tabs = [...document.querySelectorAll('.settings-nav [role="tab"]')];
+        const nav = document.querySelector(".settings-nav");
+        const on = tabs.find((t) => t.getAttribute("aria-selected") === "true");
+        const off = tabs.find((t) => t.getAttribute("aria-selected") !== "true");
+        const navBg = parse(getComputedStyle(nav).backgroundColor);
+        const onBg = parse(getComputedStyle(on).backgroundColor);
+        const onColor = parse(getComputedStyle(on).color);
+        const offColor = parse(getComputedStyle(off).color);
+        const icon = parse(getComputedStyle(on.querySelector("svg")).color);
+        const probe = document.createElement("span");
+        probe.style.color = "var(--ds-color-accent)";
+        document.body.appendChild(probe);
+        const accent = parse(getComputedStyle(probe).color);
+        probe.remove();
+        const sameColor = (a, b) => a.r === b.r && a.g === b.g && a.b === b.b;
+        return {
+          onText: ratio(onColor, onBg),
+          offText: ratio(offColor, navBg),
+          iconOn: ratio(icon, onBg),
+          bgLumOn: lum(onBg),
+          bgLumNav: lum(navBg),
+          insetBar: /inset/.test(getComputedStyle(on).boxShadow),
+          iconIsAccent: sameColor(icon, accent),
+          accent: getComputedStyle(document.documentElement).getPropertyValue("--ds-color-accent").trim(),
+        };
+      });
+      samples.push({ mode, index, ...sample });
+    }
+  }
+  const worst = samples.reduce((a, b) => (a.onText < b.onText ? a : b));
+  const worstOff = samples.reduce((a, b) => (a.offText < b.offText ? a : b));
+  /* 层级线索预算：选中/常态至少要两条独立线索。底明度差在深色配色里只到 ΔL≈0.02，
+     单靠它不成立，所以把「抬一档底色 / accent 指示条 / accent 图标」三条一起计，要求 ≥2。 */
+  const clues = (s) =>
+    (Math.abs(s.bgLumOn - s.bgLumNav) >= 0.05 ? 1 : 0) + (s.insetBar ? 1 : 0) + (s.iconIsAccent ? 1 : 0);
+  const thinSamples = samples.filter((s) => clues(s) < 2);
+  add(
+    "导航选中文字对比度 ≥ 4.5（逐配色逐明暗）",
+    samples.every((s) => s.onText >= 4.5),
+    `最差 ${worst.mode}#${worst.index} = ${worst.onText.toFixed(2)}（共 ${samples.length} 组）`,
+  );
+  add(
+    "导航未选中文字对比度 ≥ 4.5（逐配色逐明暗）",
+    samples.every((s) => s.offText >= 4.5),
+    `最差 ${worstOff.mode}#${worstOff.index} = ${worstOff.offText.toFixed(2)}`,
+  );
+  add(
+    "导航选中态 ≥ 两条独立线索",
+    thinSamples.length === 0,
+    thinSamples.length
+      ? `线索不足：${thinSamples.map((s) => `${s.mode}#${s.index}`).join(" / ")}`
+      : `线索数 ${Math.min(...samples.map(clues))}~${Math.max(...samples.map(clues))}；底色 ΔL 最小 ${Math.min(...samples.map((s) => Math.abs(s.bgLumOn - s.bgLumNav))).toFixed(3)}`,
+  );
+
+  /* 键盘：ArrowDown 从当前项移到下一项；Esc 关闭。 */
+  await page.locator('.settings-nav [role="tab"]').first().click();
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(80);
+  const afterArrow = await page.evaluate(() => {
+    const tabs = [...document.querySelectorAll('.settings-nav [role="tab"]')];
+    return tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
+  });
+  add("ArrowDown 切到下一组", afterArrow === 1, `选中索引=${afterArrow}`);
+
+  await mkdir(SAMPLE_DIR, { recursive: true });
+  /* 两张对照：浅色石墨 / 深色森林，都停在「任务与输出」组，方便并排看层级与留白。 */
+  const goTab = async (label) => {
+    await page.locator('.settings-nav [role="tab"]').filter({ hasText: label }).click();
+    await page.waitForTimeout(120);
+  };
+  await goTab("外观与语言");
+  await page.locator(".segmented button").filter({ hasText: "浅色" }).click();
+  await page.locator(".palette").nth(0).click();
+  await goTab("任务与输出");
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "settings-modal-light.png") });
+  await goTab("外观与语言");
+  await page.locator(".segmented button").filter({ hasText: "深色" }).click();
+  await page.locator(".palette").nth(3).click();
+  await goTab("任务与输出");
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "settings-modal.png") });
+  await goTab("硬件能力");
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "settings-modal-caps.png") });
+  /* 其余组各留一张：配色网格双列、kv 长表、更新面板（内含长文，看它是否被压扁）。 */
+  await goTab("外观与语言");
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "settings-modal-appearance.png") });
+  await goTab("关于");
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "settings-modal-about.png") });
+  await goTab("诊断与更新");
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "settings-modal-update.png") });
+  if (geo.close?.rect) {
+    await page.screenshot({
+      path: path.join(SAMPLE_DIR, "settings-modal-close.png"),
+      clip: { x: geo.close.rect.x - 24, y: geo.close.rect.y - 10, width: geo.close.rect.w + 48, height: geo.close.rect.h + 20 },
+    });
+  }
+  const navBox = await page.locator(".settings-nav").boundingBox();
+  const modalBox = await page.locator(".settings-modal").boundingBox();
+  if (navBox && modalBox) {
+    await page.screenshot({
+      path: path.join(SAMPLE_DIR, "settings-modal-nav.png"),
+      clip: { x: modalBox.x, y: modalBox.y, width: Math.min(navBox.width + 40, modalBox.width), height: modalBox.height },
+    });
+  }
+
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  add("Esc 关闭弹窗", (await page.locator(".settings-modal").count()) === 0, `关闭后残留 ${await page.locator(".settings-modal").count()} 个`);
+
+  await page.locator('button[title="设置"]').first().click();
+  await page.waitForSelector(".settings-modal", { timeout: 8000 });
+  await page.waitForTimeout(200);
+  const insideClick = await page.locator(".settings-pane").click({ position: { x: 40, y: 40 } }).then(() => true).catch(() => false);
+  add("点弹窗内部不关闭", insideClick && (await page.locator(".settings-modal").count()) === 1, `内部点击后仍有 ${await page.locator(".settings-modal").count()} 个`);
+  await page.mouse.click(4, 4);
+  await page.waitForTimeout(150);
+  add("点遮罩关闭弹窗", (await page.locator(".settings-modal").count()) === 0, `遮罩点击后残留 ${await page.locator(".settings-modal").count()} 个`);
+
+  const leftover = await page.evaluate(() => ({
+    modal: document.querySelectorAll(".settings-modal").length,
+    backdrop: document.querySelectorAll(".settings-backdrop").length,
+    drawer: document.querySelectorAll(".drawer").length,
+  }));
+  add("关闭后无残留 DOM", leftover.modal === 0 && leftover.backdrop === 0 && leftover.drawer === 0, JSON.stringify(leftover));
 }
 
 const browser = await chromium.launch({ channel: "msedge", headless: true });

@@ -386,6 +386,10 @@ select {
   height: var(--ds-control-h-md);
   display: grid;
   place-items: center;
+  /* 重置 UA 的 2px outset 默认边框：深色界面上它会被读成一块白框，
+     设置弹窗的关闭按钮曾因此变成白块。 */
+  border: 0;
+  padding: 0;
   border-radius: var(--ds-radius-role-control);
   background: transparent;
   color: var(--ds-color-text-2);
@@ -1881,7 +1885,9 @@ body.fl-marquee {
   transition: background var(--ds-dur-2) ease, color var(--ds-dur-2) ease;
 }
 .segmented button.on {
-  background: var(--ds-color-surface);
+  /* 选中底抬一档到 surface-3：深色下 surface 比容器底更暗，选中项会读成"凹槽"，
+     实际观感是三项都像没选中（设置弹窗的明暗切换就是这样）。 */
+  background: var(--ds-color-surface-3);
   color: var(--ds-color-text);
   font-weight: var(--ds-font-weight-600);
   box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
@@ -2687,6 +2693,178 @@ body.fl-marquee {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-6);
+}
+
+/* ---------------------------------------------------------------
+   设置弹窗：居中 modal + 左侧分组导航。
+   八组原来竖排在一条 460px 抽屉里，改「并发」要滚过 FFmpeg 与 35 项能力明细；
+   现在按「要改什么」分组，右侧一次只渲染一组，导航列常驻但只占 208px。
+   共用层只写结构，尺寸/字号/圆角一律取 --ds-* 令牌，两套皮肤靠令牌各自解析。
+   --------------------------------------------------------------- */
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--ds-color-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-8);
+  animation: ff-fade-in var(--ds-dur-2) var(--ds-ease-standard) both;
+}
+.settings-modal {
+  width: 880px;
+  max-width: 100%;
+  /* 高度随当前组内容走：8 组内容量相差很大，写死 640 会让「硬件能力」这类
+     只有一条摘要的组在下方空出 200 多像素。超过上限才内部滚动。 */
+  max-height: 86vh;
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ds-color-bg-2);
+  border: 1px solid var(--ds-color-line);
+  border-radius: var(--ds-radius-role-panel);
+  box-shadow: var(--ds-elevation-3);
+  animation: ff-slide-up var(--ds-dur-3) var(--ds-ease-standard) both;
+}
+.settings-head {
+  height: var(--ds-layout-toolbar-sm);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-4);
+  padding: 0 var(--ds-space-6);
+  border-bottom: 1px solid var(--ds-color-line);
+}
+.settings-head b {
+  font-size: var(--ds-type-role-card);
+}
+.settings-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.settings-nav {
+  width: 208px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ds-space-3);
+  overflow-y: auto;
+  border-right: 1px solid var(--ds-color-line);
+  background: var(--ds-color-bg);
+}
+.settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-control-h-md);
+  padding: 0 var(--ds-space-4);
+  border: 0;
+  border-radius: var(--ds-radius-role-control);
+  background: transparent;
+  color: var(--ds-color-text-2);
+  text-align: left;
+  cursor: pointer;
+  font-size: var(--ds-type-role-body);
+}
+.settings-nav button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav button:hover {
+  background: var(--ds-color-surface-2);
+  color: var(--ds-color-text);
+}
+/* 选中态三条线索：抬一档的底（surf3）、accent 图标色、左侧 2px accent 指示条。
+   不用 accent-weak 铺底——深色森林配色下它与正文的对比度只有 4.02:1，低于 4.5；
+   也不铺 accent 实底——HIG 蓝 #007AFF 配白字只有 3.6:1，正文会掉到 AA 以下。 */
+.settings-nav button.on {
+  background: var(--ds-color-surface-3);
+  color: var(--ds-color-text);
+  box-shadow: inset 2px 0 0 var(--ds-color-accent);
+}
+.settings-nav button.on svg {
+  color: var(--ds-color-accent);
+}
+.settings-nav button:focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: 1px;
+}
+.settings-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.settings-pane-head {
+  flex: 0 0 auto;
+  padding: var(--ds-space-6) var(--ds-space-7) 0;
+}
+.settings-pane-head h2 {
+  margin: 0;
+  font-size: var(--ds-type-role-section);
+  font-weight: 600;
+}
+.settings-pane-head p {
+  margin: 2px 0 0;
+  color: var(--ds-color-text-2);
+  font-size: var(--ds-type-role-caption);
+}
+.settings-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ds-space-5) var(--ds-space-7) var(--ds-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+/* 每组一个面：pane 里不再有折叠头，标题由导航与 pane 头承担。 */
+.settings-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-5);
+  border: 1px solid var(--ds-color-line);
+  border-radius: var(--ds-radius-role-card);
+  background: var(--ds-color-surface);
+}
+.settings-pane .palette-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* 三选一在 600px 宽的 pane 里撑满会把每项拉到 200px，像一排搜索框；
+   限宽到 340 让分段控件保持控件尺度。 */
+.settings-sec .segmented {
+  max-width: 340px;
+}
+.row-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+.row-inline > .input {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 820px) {
+  .settings-backdrop {
+    padding: var(--ds-space-2);
+  }
+  .settings-modal {
+    height: 100%;
+  }
+  .settings-nav {
+    width: 168px;
+  }
+  .settings-pane .palette-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .cap-row {
