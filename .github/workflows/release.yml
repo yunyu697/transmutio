@@ -98,22 +98,29 @@ jobs:
               BIN="$(ls dist-artifacts/lgpl/*portable.exe | head -1)"
               GBIN="$(ls dist-artifacts/gpl/*portable.exe | head -1)" ;;
             macos)
-              # .app 内可执行名不能按产品名猜，也不能指望 Info.plist 有 CFBundleExecutable
-              # （tauri-bundler 生成的 plist 实测没有这个键，PlistBuddy 直接报 Does Not Exist）。
-              # 按可执行位枚举 Contents/MacOS，并且必须恰好一个——多一个或少一个都说明产物结构变了。
-              # 1.5.0 / 1.5.1 前两次发布都卡在这一步，release job 因此被跳过。
+              # .app 内可执行名不能按产品名猜，Info.plist 里也没有 CFBundleExecutable
+              # （tauri-bundler 生成的 plist 实测缺这个键）。Contents/MacOS 下只有主可执行文件，
+              # 用 ls 数一条并留 ls -la 作证；不要用 find -maxdepth —— macOS 的 BSD find 没有这个选项。
+              # 1.5.0 与 1.5.1 前两次发布都卡在这步，release job 因此被跳过。
               for pair in "lgpl|src-tauri/target/release/bundle/macos/Transmutio.app" \
                           "gpl|src-tauri/target/release/bundle/macos/Transmutio GPL.app"; do
                 flavor="${pair%%|*}"
-                macos="${pair#*|}/Contents/MacOS"
-                count=$(find "$macos" -maxdepth 1 -type f -perm -111 2>/dev/null | wc -l | tr -d ' ')
-                if [ "$count" -ne 1 ]; then
-                  echo "$flavor：$macos 下期望 1 个可执行文件，实际 $count"
-                  ls -la "$macos" || true
+                app="${pair#*|}"
+                dir="$app/Contents/MacOS"
+                if [ ! -d "$dir" ]; then
+                  echo "$flavor：找不到目录 $dir"
+                  ls -la "$app" || true
                   exit 1
                 fi
-                found=$(find "$macos" -maxdepth 1 -type f -perm -111)
+                count=$(ls -1 "$dir" | wc -l | tr -d ' ')
+                if [ "$count" -ne 1 ]; then
+                  echo "$flavor：$dir 下期望 1 个文件，实际 $count"
+                  ls -la "$dir" || true
+                  exit 1
+                fi
+                found="$dir/$(ls -1 "$dir" | head -1)"
                 echo "$flavor macOS 可执行：$found"
+                test -x "$found" || { echo "$found 不可执行"; ls -la "$dir"; exit 1; }
                 if [ "$flavor" = "lgpl" ]; then BIN="$found"; else GBIN="$found"; fi
               done ;;
             *) BIN="src-tauri/target/release/Transmutio"; GBIN="src-tauri/target/release/Transmutio GPL" ;;
