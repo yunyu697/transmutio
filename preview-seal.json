@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-08T01:13:02.726Z",
-  "head": "ba84297",
+  "sealedAt": "2026-12-08T06:10:09.231Z",
+  "head": "3b22c2f",
   "yardstick": "81ca4329a72c975c",
   "baseline": "040066a033496588a67aef80c5271ddf6b0dc99c821e447e14f60d37c4a4c536",
   "inputs": {
-    "count": 71,
-    "digest": "1e8659092f7d563ea1aabab3e85ebde370e90af6111e8b1647e4f8332e6fec82",
+    "count": 70,
+    "digest": "6c0773d25b7f85c8eec098e06d397203b3e858f1acbf8b99f90c61aa38ec9552",
     "files": [
       {
         "path": "index.html",
@@ -145,10 +145,6 @@
         "digest": "6557839aab9bbb6de9188d883b04c1025b33be9fd1e931ce95807073a2d01909"
       },
       {
-        "path": "src/components/TaskCenter.tsx",
-        "digest": "b0c549d8db761fa39ff4577021f178636e4321c7dea3367ddece955f3cdad703"
-      },
-      {
         "path": "src/components/TaskList.tsx",
         "digest": "a6e6db3bb85a64fc471a78665dcda41855db8e66d0286aff5db7c11e46b508f9"
       },
@@ -278,7 +274,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "362a09be7bb74440f4fc86edf79394eca94cc8bd2fe030349d4612bf62d4e3bf"
+        "digest": "01cc1d7439c6847d741dd560277f63b7c05454f6dfc9c3e9373c7a241ffc3425"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -296,9 +292,9 @@
   },
   "reports": {
     "default": {
-      "digest": "1fbf978d7dae32e13396c290e37f4a56811289c644685209124b4e5c1bb2a191",
-      "generatedAt": "2026-12-08T00:59:47.756Z",
-      "judgeStamp": "2026-12-08T01:00:32.122Z",
+      "digest": "6110b6ba3af5c0b54da2afcfd71409fc24276103352baec1c9298839222b444a",
+      "generatedAt": "2026-12-08T06:06:24.993Z",
+      "judgeStamp": "2026-12-08T06:07:05.016Z",
       "mode": "default",
       "lineCount": 166,
       "errors": 0,
@@ -310,9 +306,9 @@
       }
     },
     "skins": {
-      "digest": "8caddc4501bb32d53d6c05e2350ee6a9bec6b55b1e959447ede241de3f77702c",
-      "generatedAt": "2026-12-08T01:00:17.343Z",
-      "judgeStamp": "2026-12-08T01:00:33.345Z",
+      "digest": "92b1ad9582460c68c49496d15cf6ea58e8cf2a07a861699129f1fc4f78e0de6d",
+      "generatedAt": "2026-12-08T06:06:54.499Z",
+      "judgeStamp": "2026-12-08T06:07:05.653Z",
       "mode": "skins",
       "lineCount": 178,
       "errors": 0,
