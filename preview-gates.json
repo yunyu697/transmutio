@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-08T00:55:58.776Z",
+  "updatedAt": "2026-12-08T23:11:16.970Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -52,6 +52,9 @@
       "preview-seal.mjs --portable",
       "check-release-provenance.mjs"
     ],
+    "ui-gate": [
+      "setup-ui-check.mjs"
+    ],
     "build": [
       "check-version.mjs --tag --skip-alpha-sequence --binary",
       "check-version.mjs --tag --skip-alpha-sequence --binary",
@@ -71,6 +74,7 @@
     "ciSteps.frontend": 7,
     "ciSteps.ui-headless": 10,
     "releaseSteps.guard": 8,
+    "releaseSteps.ui-gate": 1,
     "releaseSteps.build": 3,
     "releaseSteps.release": 2
   },
@@ -121,6 +125,12 @@
       "at": "2026-12-08T00:55:58.611Z",
       "head": "ba84297",
       "note": "第 14 道接 setup-ui-check：v1.4.0 整页塌成 64px 左栏时两段 preview 探针全绿（探针把 resolve_tools 打桩成 ffmpeg 就绪，从不渲染引导页），补四条几何断言后已用注入塌陷反证（13 条转红）",
+      "gates": 14
+    },
+    {
+      "at": "2026-12-08T23:11:16.830Z",
+      "head": "0fc3dbc",
+      "note": "新增 ui-gate 作业：blur 发版带上引导页结构断言（setup-ui-check），与 build 并行、release 同时 needs 两者；guard 保持秒级只读不变",
       "gates": 14
     }
   ]

@@ -206,6 +206,7 @@ CI 那侧同样登记，同样是棘轮管的（删一行 CI 步骤一样没有�
 
 <!-- release-gates -->
 - guard: version-rules-test.mjs, check-version.mjs --tag, selftest-preview-gates.mjs, check-preview-registry.mjs, check-preview-docs.mjs, check-preview-gates.mjs, preview-seal.mjs --portable, check-release-provenance.mjs
+- ui-gate: setup-ui-check.mjs
 - build: check-version.mjs --tag --skip-alpha-sequence --binary, check-version.mjs --tag --skip-alpha-sequence --binary, release-checksums.mjs
 - release: release-manifest.mjs --flat --tag, release-checksums.mjs --flat --normalize-names
 <!-- /release-gates -->
@@ -326,7 +327,9 @@ git push origin v0.9.3-alpha.7    # 触发 release.yml，直接出三平台安�
 
 自检缝是 `PROVENANCE_API`：填 `http(s)` 才真发请求，填路径就当本地 JSON 读，所以「三条都绿 / 重跑取最大 / 少一条 / 还在跑 / 形态不对 / 取不到 / 没有 repo 与 sha」七条判定逻辑能被自检在离线状态下全测一遍（65 项里的 7 项）。
 
-`build` / `release` 两个作业也登记进 `release-gates`，但没有加判据：`build` 里那两条 `check-version.mjs --binary` 要等安装包出来才能跑，`release` 里全是产物搬运。登记它们的用意只是「这条流水线有几处 `node scripts/` 是承诺的一部分，改了要留一句理由」——数进去 13 步，删一步就 `16`。
+`build` / `release` 两个作业也登记进 `release-gates`，但没有加判据：`build` 里那两条 `check-version.mjs --binary` 要等安装包出来才能跑，`release` 里全是产物搬运。登记它们的用意只是「这条流水线有几处 `node scripts/` 是承诺的一部分，改了要留一句理由」——数进去 14 步，删一步就 `16`。
+
+`ui-gate` 是唯一带浏览器的一道：它跑 `setup-ui-check.mjs`（引导页三场景的结构断言，居中对齐、按钮不溢出、弹窗关闭无残留）。没有并进 `guard`，是因为 `guard` 的定位是「秒级、只读文件、不启浏览器」——把 `npm ci` + `vite build` + 浏览器下载塞进去，三个平台的构建启动要一起等它。`ui-gate` 与 `build` 并行，`release` 同时 `needs` 两者，所以它红等于这一版不发：出包绿只证明编得过，证不了点击落点是对的。
 
 ```
 node scripts/check-preview-gates.mjs                         # 0 / 16
