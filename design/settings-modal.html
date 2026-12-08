@@ -707,9 +707,9 @@ body{
             <td>配色卡名称下那句气质说明，实现取 <code>fg3</code>（最淡一级），八组组合实测最低 5.0:1，HIG 下只剩 1.8:1。稿改用 <code>fg2</code>，最低 7.0:1、HIG 下 3.98:1。落地改这一处字色。</td>
           </tr>
           <tr>
-            <td class="kind">HIG 浅色说明文字 3.9:1</td>
-            <td>待批</td>
-            <td>HIG 的说明文字取官方 Secondary Label（<code>rgba(0,0,0,.5)</code>），对 <code>#F6F6F6</code> 实测 3.92:1，低于 AA 的 4.5。改到 0.6 可得约 5.2:1，但那是偏离官方 kit 的取值。默认按官方画，要不要为 AA 偏离，等你定；其余九组组合最低 5.5:1，已过 AA。</td>
+            <td class="kind">HIG 浅色说明文字 3.92:1（已知低于 AA）</td>
+            <td>已定 · 保留官方值</td>
+            <td>HIG 的说明文字取官方 Secondary Label（<code>rgba(0,0,0,.5)</code>），对 <code>#F6F6F6</code> 实测 3.92:1，低于 AA 的 4.5。<strong>结论：保留官方取值，不为达标偏离 kit</strong>；这条按"官方值 + 已知偏差"记录在此，不改数值。若要偏离，<code>0.6</code> 可得约 5.2:1，作为后续可选项，不默认启用。其余九组组合最低 5.5:1，已过 AA。</td>
           </tr>
           <tr>
             <td class="kind">字段间距 8 → 12</td>
