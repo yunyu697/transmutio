@@ -25,7 +25,8 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { chromium } = require("playwright-core");
+// playwright-core 只在真的开浏览器时才加载：--exit-codes 这类纯静态出口
+// 必须能在没 npm ci 的干净克隆里跑（release.yml 的 guard 作业就靠这个）。
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
@@ -765,6 +766,7 @@ const __SEC_LAP = () => {
   }
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}/`;
+  const { chromium } = require("playwright-core");
   const browser = await chromium.launch({
     executablePath: CHROME,
     headless: true,
