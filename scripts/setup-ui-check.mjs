@@ -989,7 +989,10 @@ async function assertSettingsModal(page, add) {
   add("关闭后无残留 DOM", leftover.modal === 0 && leftover.backdrop === 0 && leftover.drawer === 0, JSON.stringify(leftover));
 }
 
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+// 浏览器通道：本机（Windows）用系统自带的 Edge，Linux CI 用 playwright 下载的 chromium
+// （SETUP_UI_CHANNEL=chromium 时走无 channel 的裸 chromium）。不写死，避免 CI 上找不到 msedge。
+const CHANNEL = process.env.SETUP_UI_CHANNEL || (process.platform === "win32" ? "msedge" : "");
+const browser = await chromium.launch({ ...(CHANNEL ? { channel: CHANNEL } : {}), headless: true });
 const server = await startServer();
 const origin = `http://127.0.0.1:${server.address().port}/`;
 const results = [];

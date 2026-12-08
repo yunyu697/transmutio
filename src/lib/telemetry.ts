@@ -10,7 +10,7 @@ export const logger = createLogger({
 });
 
 export const crashReporter = createCrashReporter({
-  appVersion: "0.1.0",
+  appVersion: __APP_VERSION__,
   platform: `${navigator.platform}`,
   logger,
 });

@@ -45,7 +45,7 @@ export function SettingsSheet({
   flavor: FlavorInfo | null;
   tools: ToolsInfo | null;
   caps: Capabilities | null;
-  /** 运行时版本（Tauri getVersion），关于页不再写死 0.1.0。 */
+  /** 运行时版本（Tauri getVersion），关于页不再写死版本号。 */
   appVersion: string;
   probing: boolean;
   onClose: () => void;

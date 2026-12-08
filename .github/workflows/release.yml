@@ -54,16 +54,50 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-release-provenance.mjs
 
+  # 界面判据：引导页三场景的结构断言（居中对齐、按钮不溢出、弹窗无残留）。
+  # 与 build 并行，不放进 guard —— guard 要保持"秒级、只读文件"，一旦塞进浏览器，
+  # 三个平台的构建启动就要一起等一次 npm ci + vite build + 浏览器下载。
+  # 这里失败 = Release 不发布（release 同时 needs 这个和 build）。
+  ui-gate:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      # 探针读的是打包后的 dist（不是 dev server），所以必须先跑一次完整构建。
+      - run: npm ci
+      - run: npm run build
+      - name: 下载 chromium（不依赖 runner 自带的浏览器通道）
+        run: npx playwright install --with-deps chromium
+      - name: 引导页 UI 判据（任意一处居中/溢出判据被改坏必须红）
+        env:
+          SETUP_UI_CHANNEL: chromium
+        run: node scripts/setup-ui-check.mjs
+      - name: 保存探针报告与截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-ui-report
+          path: |
+            samples/setup-ui-report.json
+            samples/setup-ui-*.png
+          if-no-files-found: warn
+
   build:
     needs: guard
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            platform: windows
+          # macOS 排第一个：它的 runner 池最紧张，v1.5.1 曾排队 15 分钟被取消。
+          # 提前投递让它在其他两个平台编译时并行排队，而不是等前两个跑完才开始排。
           - os: macos-latest
             platform: macos
+          - os: windows-latest
+            platform: windows
           - os: ubuntu-22.04
             platform: linux
     runs-on: ${{ matrix.os }}
@@ -143,7 +177,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    # UI 判据没绿就不发布：出包绿只证明编得过，证不了点击落点是对的。
+    needs: [build, ui-gate]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
