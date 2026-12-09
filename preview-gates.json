@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-09T05:04:03.472Z",
+  "updatedAt": "2026-12-09T05:11:56.692Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -69,7 +69,7 @@
     "cards": 23,
     "keyLines": 44,
     "must": 140,
-    "scenarios.skins": 143,
+    "scenarios.skins": 147,
     "scenarios.default": 135,
     "ciSteps.frontend": 7,
     "ciSteps.ui-headless": 10,
@@ -149,6 +149,12 @@
       "at": "2026-12-09T05:04:03.257Z",
       "head": "f4488cc",
       "note": "批次C：视频 7 张预览卡登记（字幕/分割/裁剪/水印/合并/混流/GIF），卡数 16→23",
+      "gates": 14
+    },
+    {
+      "at": "2026-12-09T05:11:56.478Z",
+      "head": "c2b983d",
+      "note": "批次C：skins 基线同步（新增 4 条视频采集行）",
       "gates": 14
     }
   ]
