@@ -70,8 +70,11 @@ jobs:
       # 探针读的是打包后的 dist（不是 dev server），所以必须先跑一次完整构建。
       - run: npm ci
       - run: npm run build
-      - name: 下载 chromium（不依赖 runner 自带的浏览器通道）
-        run: npx playwright install --with-deps chromium
+      # 必须用仓库里那版 playwright-core 的 cli：`npx playwright` 会现拉一个最新包，
+      # 装的浏览器目录名（chromium-<build>）和 playwright-core 1.64.1 期望的对不上，
+      # 运行期仍报「Please run npx playwright install」，等于白下一遍。
+      - name: 下载 chromium（用仓库内 playwright-core 的版本）
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium
       - name: 引导页 UI 判据（任意一处居中/溢出判据被改坏必须红）
         env:
           SETUP_UI_CHANNEL: chromium
