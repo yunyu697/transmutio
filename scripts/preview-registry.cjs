@@ -97,7 +97,7 @@ function registrySelfIssues(reg) {
  *  3) 关键档位缺行，或行在但 must 里的字段被删空 —— 量过 ≠ 量到位；
  *  4) 普通采集行缺失。
  */
-function registryIssues(captures, reg) {
+function registryIssues(captures, reg, opts = {}) {
   const declared = Object.keys(reg.cards ?? {});
   const seen = captures["卡片注册"]?.cards;
   const issues = registrySelfIssues(reg);
@@ -105,6 +105,8 @@ function registryIssues(captures, reg) {
   for (const id of seen) {
     if (!declared.includes(id)) issues.push(`没登记的预览卡：data-pv="${id}" 渲染过，但 scripts/preview-cards.json 里没有它`);
   }
+  // coverage=false：这一段只负责切皮肤，不走全部方法，卡覆盖与关键档位交给 default 段判。
+  if (opts.coverage === false) return issues;
   for (const id of declared) {
     const card = reg.cards[id];
     if (!seen.includes(id)) issues.push(`登记了但没渲染过：${id}（${card.name}）—— 卡没挂出来，或这一轮没走到它`);

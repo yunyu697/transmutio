@@ -3098,6 +3098,23 @@
         "frame": true,
         "tc": "0:00"
       },
+      "字幕 挂上": {
+        "stage": [
+          847,
+          636
+        ],
+        "tracks": 2,
+        "clips": [
+          "发布会主片.mp4",
+          "发布会字幕.srt · 轨内封装"
+        ],
+        "cuts": 0,
+        "note": "封装为字幕轨 · 底部 · 字号 4.5% · 描边 2",
+        "overlay": {
+          "text": "示例字幕 · 确认位置与字号",
+          "fontSize": "20.9841px"
+        }
+      },
       "点轨道 50%": {
         "tc": "1:36",
         "playX": 707,
@@ -3130,7 +3147,7 @@
         "phase": "edit",
         "grid": "240px 1200px 0px"
       },
-      "GIF 初始": {
+      "视频裁剪 比例框": {
         "stage": [
           847,
           636
@@ -3138,6 +3155,43 @@
         "tracks": 1,
         "clips": [
           "发布会主片-2.mp4"
+        ],
+        "cuts": 0,
+        "selPct": null,
+        "note": "居中裁成 9:16 · 约 1214 × 2160 px",
+        "caption": null
+      },
+      "视频水印 未启用": {
+        "stage": null,
+        "tracks": 0,
+        "clips": [],
+        "cuts": 0,
+        "selPct": null,
+        "note": null,
+        "caption": null
+      },
+      "视频水印 落点": {
+        "stage": [
+          847,
+          636
+        ],
+        "tracks": 1,
+        "clips": [
+          "发布会主片-3.mp4"
+        ],
+        "cuts": 0,
+        "selPct": null,
+        "note": "图片按短边 15% 缩放（占位框为估算，实际以图片比例为准）· 右下 · 不透明度 0.90",
+        "caption": null
+      },
+      "GIF 初始": {
+        "stage": [
+          847,
+          636
+        ],
+        "tracks": 1,
+        "clips": [
+          "发布会主片-4.mp4"
         ],
         "cuts": 0,
         "selPct": [
@@ -3154,7 +3208,7 @@
         ],
         "tracks": 1,
         "clips": [
-          "发布会主片-2.mp4"
+          "发布会主片-4.mp4"
         ],
         "cuts": 0,
         "selPct": [
@@ -3228,7 +3282,7 @@
         ],
         "tracks": 2,
         "clips": [
-          "发布会主片-4.mp4",
+          "发布会主片-6.mp4",
           "背景音乐.mp3 · 0:42"
         ],
         "cuts": 0,
@@ -3243,7 +3297,7 @@
         ],
         "tracks": 1,
         "clips": [
-          "发布会主片-5.mp4"
+          "发布会主片-7.mp4"
         ],
         "cuts": 0,
         "selPct": null,
@@ -5009,7 +5063,7 @@
         "head": "1 个文件 · 1 个可转 · 1 条命令",
         "rows": [
           {
-            "name": "发布会主片-9.mp4",
+            "name": "发布会主片-11.mp4",
             "chip": "可转",
             "verdict": "ok",
             "lines": [
@@ -5021,8 +5075,8 @@
         ],
         "cmds": [
           {
-            "name": "发布会主片-9.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\"",
+            "name": "发布会主片-11.mp4",
+            "text": "ffmpeg -hide_banner -y -i \"发布会主片-11.mp4\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \"<输出目录>/发布会主片-11.mp4\"",
             "copy": {
               "label": "复制",
               "disabled": false,
@@ -5050,7 +5104,7 @@
             "copied": "1"
           }
         ],
-        "kept": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" "
+        "kept": "ffmpeg -hide_banner -y -i \"发布会主片-11.mp4\""
       },
       "预检 Esc 后": {
         "open": false
@@ -5076,7 +5130,7 @@
         "head": "1 个文件 · 1 个有提醒 · 1 条命令",
         "rows": [
           {
-            "name": "发布会主片-9.mp4",
+            "name": "发布会主片-11.mp4",
             "chip": "有提醒",
             "verdict": "note",
             "lines": [
@@ -5092,8 +5146,8 @@
         ],
         "cmds": [
           {
-            "name": "发布会主片-9.mp4",
-            "text": "ffmpeg -hide_banner -y -i \"发布会主片-9.mp4\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \"<输出目录>/发布会主片-9.mp4\"",
+            "name": "发布会主片-11.mp4",
+            "text": "ffmpeg -hide_banner -y -i \"发布会主片-11.mp4\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \"<输出目录>/发布会主片-11.mp4\"",
             "copy": {
               "label": "复制",
               "disabled": false,
@@ -5228,7 +5282,7 @@
         "head": "1 个文件 · 1 个有提醒 · 1 条命令",
         "rows": [
           {
-            "name": "无声片-10.mp4",
+            "name": "无声片-12.mp4",
             "chip": "有提醒",
             "verdict": "note",
             "lines": [
@@ -5263,10 +5317,10 @@
         ],
         "count": "约 960 张",
         "sub": "3:12 × 5 fps · 每 200 ms 一帧",
-        "meta": "输出 3840×2160 · PNG发布会主片-11-0001.png → 发布会主片-11-0960.png",
-        "name": "发布会主片-11-0001.png → 发布会主片-11-0960.png",
-        "nameFrom": "发布会主片-11-0001.png",
-        "nameTo": "发布会主片-11-0960.png",
+        "meta": "输出 3840×2160 · PNG发布会主片-13-0001.png → 发布会主片-13-0960.png",
+        "name": "发布会主片-13-0001.png → 发布会主片-13-0960.png",
+        "nameFrom": "发布会主片-13-0001.png",
+        "nameTo": "发布会主片-13-0960.png",
         "templated": false,
         "warns": [],
         "cells": [
@@ -5345,7 +5399,7 @@
       "抽帧告警": {
         "count": "约 5760 张",
         "sub": "3:12 × 30 fps · 每 33 ms 一帧",
-        "meta": "输出 7680×4320 · PNG发布会主片-11-0001.png → 发布会主片-11-5760.png",
+        "meta": "输出 7680×4320 · PNG发布会主片-13-0001.png → 发布会主片-13-5760.png",
         "warns": [
           "目标宽 7680 大于源宽 3840：只是插值放大，不会多出细节。",
           "约 5760 张：一次出图很多，建议先降 fps 或把片段剪短。"
@@ -5368,7 +5422,7 @@
       },
       "抽帧多文件": {
         "count": "4 个视频 · 约 2100 张",
-        "sub": "抽样 发布会主片-11.mp4 · 3:12 × 5 fps · 每 200 ms 一帧",
+        "sub": "抽样 发布会主片-13.mp4 · 3:12 × 5 fps · 每 200 ms 一帧",
         "extra": {
           "text": "另外 3 个也一起跑：片A.mp4约 300 张×片B.mp4约 600 张×片C.mp4约 240 张×",
           "chips": 3
@@ -5404,7 +5458,7 @@
           "video-frames"
         ],
         "stems": [
-          "发布会主片-11"
+          "发布会主片-13"
         ],
         "tpls": [
           "shot-{index}"
@@ -5847,12 +5901,19 @@
           "lv",
           "pc",
           "rf",
-          "sq"
+          "sq",
+          "vcrp",
+          "vgif",
+          "vmrg",
+          "vmux",
+          "vsp",
+          "vsub",
+          "vwm"
         ]
       }
     }
   },
-  "updatedAt": "2026-12-09T04:30:48.343Z",
+  "updatedAt": "2026-12-09T05:03:46.335Z",
   "env": {
     "default": {
       "platform": "win32-x64",
@@ -6146,6 +6207,79 @@
       "envForced": false,
       "envDiff": null,
       "note": null
+    },
+    {
+      "at": "2026-12-09T05:03:06.966Z",
+      "mode": "default",
+      "via": "accept",
+      "head": "f4488cc",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 24,
+      "changes": [
+        "GIF 初始.clips[0]  \"发布会主片-2.mp4\" → \"发布会主片-4.mp4\"",
+        "GIF 拖完右端.clips[0]  \"发布会主片-2.mp4\" → \"发布会主片-4.mp4\"",
+        "混流 视频+音频.clips[0]  \"发布会主片-4.mp4\" → \"发布会主片-6.mp4\"",
+        "裁剪 按比例.clips[0]  \"发布会主片-5.mp4\" → \"发布会主片-7.mp4\"",
+        "预检默认.rows[0].name  \"发布会主片-9.mp4\" → \"发布会主片-11.mp4\"",
+        "预检默认.cmds[0].name  \"发布会主片-9.mp4\" → \"发布会主片-11.mp4\"",
+        "预检默认.cmds[0].text  \"ffmpeg -hide_banner -y -i \\\"发布会主片-9.mp4\\\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \\\"<输出目录>/发布会主片-9.mp4\\\"\" → \"ffmpeg -hide_banner -y -i \\\"发布会主片-11.mp4\\\" -c:v libx264 -crf 20 -c:a aac -b:a 192k \\\"<输出目录>/发布会主片-11.mp4\\\"\"",
+        "预检复制.kept  \"ffmpeg -hide_banner -y -i \\\"发布会主片-9.mp4\\\" \" → \"ffmpeg -hide_banner -y -i \\\"发布会主片-11.mp4\\\"\"",
+        "预检提醒.rows[0].name  \"发布会主片-9.mp4\" → \"发布会主片-11.mp4\"",
+        "预检提醒.cmds[0].name  \"发布会主片-9.mp4\" → \"发布会主片-11.mp4\"",
+        "预检提醒.cmds[0].text  \"ffmpeg -hide_banner -y -i \\\"发布会主片-9.mp4\\\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \\\"<输出目录>/发布会主片-9.mp4\\\"\" → \"ffmpeg -hide_banner -y -i \\\"发布会主片-11.mp4\\\" -c:v libx264 -vf scale=-2:1440 -b:v 12000k -r 30 -c:a aac -b:a 192k \\\"<输出目录>/发布会主片-11.mp4\\\"\"",
+        "预检无音轨.rows[0].name  \"无声片-10.mp4\" → \"无声片-12.mp4\"",
+        "抽帧默认.meta  \"输出 3840×2160 · PNG发布会主片-11-0001.png → 发布会主片-11-0960.png\" → \"输出 3840×2160 · PNG发布会主片-13-0001.png → 发布会主片-13-0960.png\"",
+        "抽帧默认.name  \"发布会主片-11-0001.png → 发布会主片-11-0960.png\" → \"发布会主片-13-0001.png → 发布会主片-13-0960.png\"",
+        "抽帧默认.nameFrom  \"发布会主片-11-0001.png\" → \"发布会主片-13-0001.png\"",
+        "抽帧默认.nameTo  \"发布会主片-11-0960.png\" → \"发布会主片-13-0960.png\"",
+        "抽帧告警.meta  \"输出 7680×4320 · PNG发布会主片-11-0001.png → 发布会主片-11-5760.png\" → \"输出 7680×4320 · PNG发布会主片-13-0001.png → 发布会主片-13-5760.png\"",
+        "抽帧多文件.sub  \"抽样 发布会主片-11.mp4 · 3:12 × 5 fps · 每 200 ms 一帧\" → \"抽样 发布会主片-13.mp4 · 3:12 × 5 fps · 每 200 ms 一帧\"",
+        "抽帧入队.stems[0]  \"发布会主片-11\" → \"发布会主片-13\"",
+        "卡片注册.cards  长度 16 → 23",
+        "字幕 挂上  新增（基线没有、这次多出来）",
+        "视频裁剪 比例框  新增（基线没有、这次多出来）",
+        "视频水印 未启用  新增（基线没有、这次多出来）",
+        "视频水印 落点  新增（基线没有、这次多出来）"
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
+    },
+    {
+      "at": "2026-12-09T05:03:12.891Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "f4488cc",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "envForced": false,
+      "envDiff": null,
+      "note": "无字段变化（初始化 history 或重定环境）"
+    },
+    {
+      "at": "2026-12-09T05:03:46.335Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "f4488cc",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "158",
+        "node": "22.23.2"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "envForced": false,
+      "envDiff": null,
+      "note": "无字段变化（初始化 history 或重定环境）"
     }
   ]
 }

@@ -517,7 +517,8 @@ function registryIssues(captures) {
   } catch (e) {
     return [e.message];
   }
-  return checkRegistry(captures, reg);
+  // skins 段只切皮肤、不走全部方法：卡覆盖与关键档位由 default 段判，这里只查「渲染过却没登记」。
+  return checkRegistry(captures, reg, MODE === "skins" ? { coverage: false } : undefined);
 }
 
 const GATE_EXIT = {
@@ -1148,6 +1149,22 @@ const __SEC_LAP = () => {
     }));
   }
 
+  // 字幕的预览也进判据：画面里的示例字幕 + 两条轨（视频 / 字幕）。
+  // 字段与下面的 stageGeo 对齐；这里 stageGeo 还没定义（在后面），所以就地采一份。
+  console.log("字幕 挂上", JSON.stringify(await page.evaluate(() => {
+    const q = (s) => document.querySelector(s);
+    const box = (el) => (el ? [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)] : null);
+    const overlay = q(".pv-sub");
+    return {
+      stage: box(q(".pv-stage")),
+      tracks: document.querySelectorAll(".pv-trow").length,
+      clips: [...document.querySelectorAll(".pv-clip")].map((e) => e.textContent.trim()),
+      cuts: document.querySelectorAll(".pv-cut").length,
+      note: q(".pv-tnote") ? q(".pv-tnote").textContent : null,
+      overlay: overlay ? { text: overlay.textContent.trim(), fontSize: getComputedStyle(overlay).fontSize } : null,
+    };
+  })));
+
   // 播放头：点轨道中部 → 时间码应走到一半
   const lane = await page.locator(".pv-lane").first().boundingBox();
   await page.mouse.click(lane.x + lane.width * 0.5, lane.y + lane.height / 2);
@@ -1229,6 +1246,38 @@ const __SEC_LAP = () => {
     console.log(tag, JSON.stringify(info));
     return info;
   };
+
+  // —— 画面裁剪：加一个视频就出「比例 → 裁剪」的内接框 ——
+  __SEC_T("画面裁剪：居中裁成比例，框画在画面上");
+  await page.getByText("画面裁剪", { exact: true }).first().click();
+  await page.waitForTimeout(400);
+  await page.locator(".dz").first().click();
+  await page.waitForTimeout(900);
+  await stageGeo("视频裁剪 比例框");
+
+  // —— 添加水印：开关没开就不画；开了才出落点（时间码让位也走这条分支）——
+  __SEC_T("添加水印：落点画在画面上，开关未开时不占画面");
+  await page.getByText("添加水印", { exact: true }).first().click();
+  await page.waitForTimeout(400);
+  await page.locator(".dz").first().click();
+  await page.waitForTimeout(900);
+  const wmSwitch = page.locator('button.switch[aria-label="启用水印"]').first();
+  if (await wmSwitch.count()) {
+    const wasOn = await wmSwitch.evaluate((el) => el.getAttribute("aria-checked") === "true" || el.classList.contains("on"));
+    if (wasOn) {
+      await wmSwitch.click();
+      await page.waitForTimeout(500);
+    }
+    await stageGeo("视频水印 未启用");
+    await wmSwitch.click();
+    await page.waitForTimeout(600);
+    await stageGeo("视频水印 落点");
+    // 复位成关闭，后续水印段用的还是「本来没开」的初始状态
+    await wmSwitch.click();
+    await page.waitForTimeout(500);
+  } else {
+    console.log("视频水印 落点 没找到「启用水印」开关");
+  }
 
   // —— 转 GIF：单轨 + 可拖区间带，拖完写回「开始 / 时长」——
   __SEC_T("转 GIF：单轨 + 可拖区间带，拖完写回「开始 / 时长」");

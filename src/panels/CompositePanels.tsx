@@ -199,7 +199,8 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {stageSpec ? (
-          <div className="wb-stage">
+          // 卡号写死在容器上：注册表只认字面 data-pv（见 DT-559）
+          <div className="wb-stage" data-pv="vmrg">
             <EditStage spec={stageSpec} />
           </div>
         ) : null}
@@ -509,7 +510,8 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         {video.notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{video.notice}</div> : null}
         {audio.notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{audio.notice}</div> : null}
         {stageSpec ? (
-          <div className="wb-stage">
+          // 卡号写死在容器上：注册表只认字面 data-pv（见 DT-559）
+          <div className="wb-stage" data-pv="vmux">
             <EditStage spec={stageSpec} />
           </div>
         ) : null}
@@ -778,7 +780,8 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {stageSpec ? (
-          <div className="wb-stage">
+          // 卡号写死在容器上：注册表只认字面 data-pv（见 DT-559）
+          <div className="wb-stage" data-pv="vgif">
             <EditStage spec={stageSpec} />
           </div>
         ) : null}

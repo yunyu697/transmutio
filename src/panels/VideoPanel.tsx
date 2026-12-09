@@ -1245,9 +1245,23 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           </div>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
-        {stageSpec ? (
-          <div className="wb-stage">
-            <EditStage spec={stageSpec} />
+        {subtitleSpec ? (
+          // 卡号必须是字面：注册表扫的是容器上的 data-pv 属性（写字面 id），传参的动态值扫不到（DT-559）。
+          // 这里是同一个 wb-stage 按优先级分叉，DOM 层数不变。
+          <div className="wb-stage" data-pv="vsub">
+            <EditStage spec={subtitleSpec} />
+          </div>
+        ) : splitSpec ? (
+          <div className="wb-stage" data-pv="vsp">
+            <EditStage spec={splitSpec} />
+          </div>
+        ) : cropSpec ? (
+          <div className="wb-stage" data-pv="vcrp">
+            <EditStage spec={cropSpec} />
+          </div>
+        ) : watermarkSpec ? (
+          <div className="wb-stage" data-pv="vwm">
+            <EditStage spec={watermarkSpec} />
           </div>
         ) : isCheckMethod ? (
           <div className="wb-blank">

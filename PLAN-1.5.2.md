@@ -5,37 +5,41 @@
 
 ## 0. 判据口径（先定死，避免数字漂移）
 
-「某方法有预览」= 该方法在 `src/lib/scenes.ts` 里有场景项（面板据此渲染参数预览 / 预估卡）。
+「某方法有预览」= 该方法**有 EditStage 预览台，并且挂了 `data-pv` 卡号、进了 `scripts/preview-cards.json`**——
+卡号是判据入口，没卡号就没人量它对不对。`scenes.ts` 里的场景项只决定「有没有内置示例」，
+不等于有预览（1.5.2 早期两次口径失真都出在把 scenes 当预览）。
 方法全集以 `src/catalog.ts` 的 `video-*` / `audio-*` 为准（当前视频 10、音频 6）。
 
-盘点结果（2026-12-09）：
+盘点结果（2026-12-09，卡化后）：
 
-| 域 | 方法 | 预览 | 备注 |
-| --- | --- | --- | --- |
-| 视频 | video-mp4 | 有 | 2 场景 |
-| 视频 | video-compress | 有 | 3 场景 |
-| 视频 | video-crop | 有 | 框选预览 |
-| 视频 | video-gif | 有 | 帧序 |
-| 视频 | video-merge | 有 | 顺序卡 |
-| 视频 | video-split | **无** | 1.5.2 补 |
-| 视频 | video-mux | **无** | 1.5.2 补 |
-| 视频 | video-subtitle | **无** | 1.5.2 补 |
-| 视频 | video-watermark | **无** | 1.5.2 补 |
-| 视频 | video-frames | 另有卡 | 走「视频转图片序列」抽帧样张，不在 scenes |
-| 音频 | audio-aac | 有 | 3 场景 |
-| 音频 | audio-trim | 有 | 时间码 |
-| 音频 | audio-merge | **无** | 1.5.2 补 |
-| 音频 | audio-mix | **无** | 1.5.2 补 |
-| 音频 | audio-speed | **无** | 1.5.2 补 |
-| 音频 | audio-volume | **无** | 1.5.2 补 |
+| 域 | 方法 | 预览 | 卡号 | 备注 |
+| --- | --- | --- | --- | --- |
+| 视频 | video-mp4 | 有 | — | 2 场景 |
+| 视频 | video-compress | 有 | — | 3 场景 |
+| 视频 | video-crop | 有 | vcrp | 1.5.2 卡化 |
+| 视频 | video-gif | 有 | vgif | 1.5.2 卡化 |
+| 视频 | video-merge | 有 | vmrg | 1.5.2 卡化 |
+| 视频 | video-split | **有（原判无）** | vsp | 1.5.2 卡化；把 scenes 当预览导致误判 |
+| 视频 | video-mux | **有（原判无）** | vmux | 同上 |
+| 视频 | video-subtitle | **有（原判无）** | vsub | 同上 |
+| 视频 | video-watermark | **有（原判无）** | vwm | 同上 |
+| 视频 | video-frames | 另有卡 | — | 走「视频转图片序列」抽帧样张，不在 scenes |
+| 音频 | audio-aac | 有 | — | 3 场景 |
+| 音频 | audio-trim | 有 | — | 时间码 |
+| 音频 | audio-merge | **有（原判无）** | amrg | 1.5.2 卡化 |
+| 音频 | audio-mix | **有（原判无）** | amix | 1.5.2 卡化 |
+| 音频 | audio-speed | **有（原判无）** | aspd | 1.5.2 卡化 |
+| 音频 | audio-volume | **有（原判无）** | — | 1.5.2 卡化 |
 
-即：视频 4、音频 4，共 8 个方法缺参数预览；`video-frames` 已有独立卡，不计入。
+即：8 个方法本来都有预览台，1.5.2 实际做的是把它们从「画出来了但没人量」变成
+「有卡号、有关键档位、有 must 断言」；`video-crop` / `video-gif` 属相邻同类，一并补口。
 
 ## 1. 范围
 
 ### 做
 
-1. 8 个方法的参数预览（视频 split/mux/subtitle/watermark，音频 merge/mix/speed/volume）。
+1. 8 个方法（视频 split/mux/subtitle/watermark，音频 merge/mix/speed/volume）的预览台**卡化**：
+   写 `data-pv` 字面卡号、登进 `preview-cards.json`、补关键档位与 `must` 断言；相邻同类的 crop / gif 一并补。已完成（B、C 两批）。
 2. 设置弹窗定稿设计稿（明暗 × 5 配色、左侧分组导航、控件基础层），按 DPP 现行条款出稿，稿上可直接切明暗与配色。
 3. 发版链路三处收口：macOS 排队被取消的自动重试、release 校验纳入 UI 门禁、`telemetry.appVersion` 去掉写死值。
 4. `v1.5.0` tag 的历史处理（删 tag 或补一句说明），避免用户点到空 Release 页。
@@ -110,12 +114,29 @@
 4. 三皮肤（含 5 配色 × 明暗）截图归档，图标与文字居中判据全过；
 5. `npm run ship` 全 0。
 
-### 批次 C：视频 4 个预览（2 天）
+### 批次 C：视频预览卡化（已完成）
 
-顺序：`video-split` → `video-mux` → `video-subtitle` → `video-watermark`。
-理由：split 只有时间轴与段数，mux 是双输入替换/追加，subtitle 与 watermark 要叠在画面上、判据最多（落点、遮挡、字号度量）。
+原计划写的是「视频 4 个方法补预览（2 天）」，实证后这个前提是错的：
+`video-split / video-mux / video-subtitle / video-watermark` **本来就有 EditStage 预览**（`video-crop`、`video-gif` 同形态），
+真实缺口是**没有卡号、不进判据体系**——预览画得对不对，没有任何东西在量。所以做法同批次 B：卡化，不重画。
 
-完成定义同批次 B，另加：涉及画面的两项必须在 1080p 与 720p 各截一次，证明落点按比例而非写死像素。
+1. `data-pv` 字面写在既有 `wb-stage` 容器上，不新增 DOM 层。
+2. `VideoPanel` 是**一个共享容器**，按 `subtitleSpec ?? splitSpec ?? cropSpec ?? watermarkSpec` 分叉，
+   故拆成四个字面分支：`vsub` / `vsp` / `vcrp` / `vwm`（`cropSpec` 分支必须保留，否则视频裁剪会掉进 `isCheckMethod` 兜底丢预览）。
+3. `CompositePanels` 三处独立容器直接挂 id：`vmrg`（视频合并）/ `vmux`（混流）/ `vgif`（视频转 GIF）。
+4. 新增 4 条采集行（实测值即判据）：
+   - `字幕 挂上`：2 轨 · clips 2 条（主片 + 「发布会字幕.srt · 轨内封装」）· 注脚「封装为字幕轨 · 底部 · 字号 4.5% · 描边 2」· overlay 文本「示例字幕 · 确认位置与字号」；
+   - `视频裁剪 比例框`：1 轨 · 注脚「居中裁成 9:16 · 约 1214 × 2160 px」；
+   - `视频水印 未启用`：预览台整块不渲染（stage null / 0 轨）——「开关没开就不占画面」这条现在是可量的；
+   - `视频水印 落点`：1 轨 · 注脚「图片按短边 15% 缩放（占位框为估算）· 右下 · 不透明度 0.90」。
+5. 计数：卡 16→**23**、关键档位 35→**44**、must 116→**140**；两段 `--judge` / `--gate` 全绿。
+
+顺手补的一处判据缺口：`--skins` 段只切皮肤、不走全部方法，而注册表原先在 skins 段也要求「每张卡都渲染过」，
+新增 7 张里 4 张在 skins 段根本走不到。改为 `registryIssues` 接受 `coverage: false`，
+skins 段只查「渲染过却没登记」，卡覆盖与关键档位由 default 段判。
+
+范围说明：`video-crop` / `video-gif` 一并挂卡——crop 的分支不写就会丢预览，gif 与另三处是同一形态。
+它们不在原计划的四方法内，属相邻同类补口，不是顺手扩范围。
 
 ### 批次 D：设置弹窗定稿稿 + 落地（1 天）　**已完成**
 
