@@ -211,4 +211,73 @@ export const SCENES: Scene[] = [
     why: "截前 30 秒做样音",
     params: { startSec: 0, endSec: 30, format: "mp3", bitrateKbps: 128 },
   },
+  // ---- 音频合并 / 混音：两个面板共用 AudioOutputParams（只有输出规格与响度），
+  //      没有「直接拼接」开关——合并必逐路统一采样率与声道后 concat，所以场景只落在输出档。----
+  {
+    id: "mrgTalk",
+    methodIds: ["audio-merge"],
+    short: "有声",
+    name: "有声书合辑",
+    why: "几段录音电平不一，合并后统一响度",
+    params: { format: "mp3", bitrateKbps: 192, rateMode: "bitrate", normalize: true },
+  },
+  {
+    id: "mrgMaster",
+    methodIds: ["audio-merge"],
+    short: "母带",
+    name: "无损母带",
+    why: "各段本来就无损，合并不再二次有损",
+    params: { format: "flac", rateMode: "source", normalize: false },
+  },
+  {
+    id: "mixPod",
+    methodIds: ["audio-mix"],
+    short: "播客",
+    name: "播客对谈",
+    why: "人声与垫乐混成一轨，按片上架码率",
+    params: { format: "mp3", bitrateKbps: 192, rateMode: "bitrate", normalize: true },
+  },
+  {
+    id: "mixMaster",
+    methodIds: ["audio-mix"],
+    short: "母带",
+    name: "混音母带",
+    why: "留无损，后面还要再剪一刀",
+    params: { format: "flac", rateMode: "source", normalize: false },
+  },
+  // ---- 变速 / 变调：默认取 1.5× —— 1× 的预览是「3:12 → 3:12」，等于没画。----
+  {
+    id: "spdFast",
+    methodIds: ["audio-speed"],
+    short: "快剪",
+    name: "1.5× 快剪",
+    why: "听感还清楚，时长直接砍掉三分之一",
+    params: { speed: 1.5, keepPitch: true, format: "mp3", bitrateKbps: 192 },
+  },
+  {
+    id: "spdSlow",
+    methodIds: ["audio-speed"],
+    short: "放慢",
+    name: "0.75× 放慢",
+    why: "跟读、逐句校对用",
+    params: { speed: 0.75, keepPitch: true, format: "mp3", bitrateKbps: 192 },
+  },
+  // ---- 音量标准化：后端是 EBU R128 的开关（布尔），目标值固定 -16 LUFS（args.rs 注释写死），
+  //      所以场景只分「归一到 -16」与「相对增益」，不做一个界面上不存在的目标值旋钮。----
+  {
+    id: "volLoud",
+    methodIds: ["audio-volume"],
+    short: "对齐",
+    name: "-16 LUFS 上架",
+    why: "平台通用的播出响度，后端按 EBU R128 归到 -16 LUFS",
+    params: { normalize: true, format: "mp3", bitrateKbps: 192 },
+  },
+  {
+    id: "volBoost",
+    methodIds: ["audio-volume"],
+    short: "增益",
+    name: "轻度提升 +6 dB",
+    why: "录音偏小，抬一点但不动响度归一",
+    params: { normalize: false, volume: { enabled: true, gainDb: 6, mute: false }, format: "mp3", bitrateKbps: 192 },
+  },
 ];

@@ -838,7 +838,7 @@ function AudioMergePanel({
   const [starting, setStarting] = useState(false);
   useEffect(() => savePanelPrefs(`audio:${key}`, params), [key, params]);
   useEffect(() => savePanelPrefs(`naming:${key}`, naming), [key, naming]);
-  // 场景（稿的「一键成片」形态）：这两个方法目前没有内置场景，只留 ＋ 自建。
+  // 场景（稿的「一键成片」形态）：内置两条（合并：有声书合辑 / 无损母带；混音：播客对谈 / 混音母带）＋ 自建。
   const [customScenes, setCustomScenes] = useState<Scene[]>(() => loadCustomScenes(key));
   useEffect(() => setCustomScenes(loadCustomScenes(key)), [key]);
   const scenes = [...scenesFor(key), ...customScenes];
