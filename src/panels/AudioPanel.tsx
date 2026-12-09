@@ -310,7 +310,8 @@ function AudioTranscode({
           </div>
         ) : null}
         {stageSpec ? (
-          <div className="wb-stage audio">
+          // data-pv 写在预览容器上（不另包一层）：这张卡就是「原长 vs 变速后」两条轨
+          <div className="wb-stage audio" data-pv="aspd">
             <EditStage spec={stageSpec} />
           </div>
         ) : null}
@@ -1047,9 +1048,17 @@ function AudioMergePanel({
           </div>
         ) : null}
         {stageSpec ? (
-          <div className={`wb-stage${stageSpec.media?.audioOnly ? " audio" : ""}`}>
-            <EditStage spec={stageSpec} />
-          </div>
+          // 合并与混音是两条不同的判据（一条轨看顺序 / 每路一条轨看相对长度），
+          // 所以卡号按分支写死两个字面，而不是一个动态值——注册表扫的是源码里的字面。
+          mix ? (
+            <div className={`wb-stage${stageSpec.media?.audioOnly ? " audio" : ""}`} data-pv="amix">
+              <EditStage spec={stageSpec} />
+            </div>
+          ) : (
+            <div className={`wb-stage${stageSpec.media?.audioOnly ? " audio" : ""}`} data-pv="amrg">
+              <EditStage spec={stageSpec} />
+            </div>
+          )
         ) : null}
         {editing && usable.length ? (
           // 轨道上能看顺序、能拖块，但「撤掉一个加错的文件」只能在这里做；

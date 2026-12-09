@@ -1,7 +1,7 @@
 {
-  "version": 7,
+  "version": 8,
   "note": "预览卡注册表。id 是预览卡根节点上的 data-pv；lines 是这张卡必须存在的采集行；keyLines 是关键档位（这张卡最该量到的状态，必须是 lines 的子集）；must 是关键档位里必须量到的字段（点号取嵌套值，结尾加 ! 表示非空）。门禁分四层断言：渲染了没登记 / 登记了没渲染 / 关键档位缺行 / 关键档位缺字段，外加清单自身一致性。新加一张卡要交四样：根节点 data-pv、清单登记、采集行、关键档位的 must。",
-  "updatedAt": "2026-12-06T10:58:00.000Z",
+  "updatedAt": "2026-12-09T02:40:00.000Z",
   "cards": {
     "conv": {
       "name": "图片批量转换（格式去向）",
@@ -125,6 +125,34 @@
       "keyLines": ["音量 面板"],
       "must": {
         "音量 面板": ["h1", "meter", "sum", "ticks"]
+      }
+    },
+    "amrg": {
+      "name": "音频合并（拼接顺序）",
+      "prefixes": ["pv"],
+      "lines": ["合并 初始"],
+      "keyLines": ["合并 初始"],
+      "must": {
+        "合并 初始": ["tracks=1", "clips.length>=2", "note!"]
+      }
+    },
+    "amix": {
+      "name": "音频混音（各路相对长度）",
+      "prefixes": ["pv"],
+      "lines": ["混音 初始"],
+      "keyLines": ["混音 初始"],
+      "must": {
+        "混音 初始": ["tracks>=2", "note!"]
+      }
+    },
+    "aspd": {
+      "name": "变速与变调（原长 vs 变速后）",
+      "prefixes": ["pv"],
+      "lines": ["变速 面板", "变速 加入后", "变速 初始"],
+      "keyLines": ["变速 加入后", "变速 初始"],
+      "must": {
+        "变速 加入后": ["clips>=2", "files>=1"],
+        "变速 初始": ["tracks=2", "clips.length=2", "note!"]
       }
     },
     "pc": {
