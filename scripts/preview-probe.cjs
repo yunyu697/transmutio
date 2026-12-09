@@ -371,7 +371,15 @@ function finishStructure(captures, lineCount, errs, env) {
     // 8 = 行名集合不等（结构变了）；1 = 结构没变但有页面报错 / 注册表 / 颜色角色问题
     process.exit(structural ? STRUCTURE_EXIT.structural : STRUCTURE_EXIT.other);
   }
-  console.log(`[structure] 通过：${expected.length} 行在、13 张卡齐全、无页面报错。换机器只证结构，不证几何。`);
+  // 卡数从注册表现读：写死「13 张卡」会随着补卡变成一句假话（补到 16 卡时它还在报 13）。
+  let cardCount = null;
+  try {
+    const cards = loadRegistry(REGISTRY)?.cards;
+    cardCount = Array.isArray(cards) ? cards.length : cards && typeof cards === "object" ? Object.keys(cards).length : null;
+  } catch {
+    // 注册表读不出时 registryIssues 已经报过问题，这里只影响这句文案。
+  }
+  console.log(`[structure] 通过：${expected.length} 行在、${cardCount ? `${cardCount} 张卡` : "卡"}齐全、无页面报错。换机器只证结构，不证几何。`);
   stampStructure(lineCount, names.length, env);
   process.exit(STRUCTURE_EXIT.pass);
 }
