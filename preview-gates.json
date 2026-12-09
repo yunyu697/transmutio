@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-09T05:11:56.692Z",
+  "updatedAt": "2026-12-09T05:22:06.997Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -155,6 +155,12 @@
       "at": "2026-12-09T05:11:56.478Z",
       "head": "c2b983d",
       "note": "批次C：skins 基线同步（新增 4 条视频采集行）",
+      "gates": 14
+    },
+    {
+      "at": "2026-12-09T05:22:06.823Z",
+      "head": "d13db80",
+      "note": "1.5.2 版本号与发行说明",
       "gates": 14
     }
   ]
