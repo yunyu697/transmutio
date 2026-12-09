@@ -150,10 +150,24 @@ skins 段只查「渲染过却没登记」，卡覆盖与关键档位由 default
 这是 Apple 官方 kit 的取值，低于 AA 4.5 属已知事实，**不为达标偏离官方值**；已写进稿尾差异表第 8 条与 `design/settings-modal.html`。
 偏离方案（改 0.6 → 约 5.2:1）作为后续可选项留在差异表里，不默认启用。
 
-### 批次 E：发版
+### 批次 E：发版　**已完成**
 
 版本提到 `1.5.2`，`release-notes/v1.5.2.md` 写清"8 个方法补预览 + 设置弹窗定稿 + 发版链路收口"，
-走 1.5.1 验证过的顺序：改版本 → 本地门禁 → 拆两段提交（代码 / 封印）→ push → 等 CI 三绿 → 打 tag → 观察 macOS 排队（超 12 分钟即准备 rerun）。
+走 1.5.1 验证过的顺序：改版本 → 本地门禁 → 拆两段提交（代码 / 封印）→ push → 等 CI 绿 → 打 tag。
+
+实测（Release `48240035672`，tag `v1.5.2` → `11b62d0`）：guard 19s / ui-gate 55s（新增作业第一次真正跑通）/
+macOS 17m20s（A2 把 macOS 提到 matrix 第一位，没有再排队被 cancel）/ Linux 11m10s / Windows 16m40s /
+release 31s，一次全绿。产出 27 个资产：三平台 × LGPL/GPL 双变体（dmg / AppImage / deb / portable.exe /
+setup.exe / msi 各带 `.sig`）+ `latest.json`、`latest-gpl.json`、`SHA256SUMS`；清单 24 行对应 24 个包，
+抽查 `Transmutio_1.5.2_x64-setup.exe` 下载后 sha256 与清单逐字节一致、内嵌 `ProductVersion=1.5.2`。
+另在 tag 上手跑一次干净克隆冒烟（带结构比对）`48242718545` success。
+
+拦住发版的不是产品代码，是 `ui-gate` 里装浏览器那一步：`npx playwright install` 会现拉最新包，装出的
+`chromium-<build>` 与仓库锁定的 `playwright-core@1.64.1` 认的不是同一个目录，`launch()` 直接抛
+「Please run npx playwright install」。改用 `node node_modules/playwright-core/cli.js install --with-deps chromium`
+（`11b62d0`），并把这条失败在 `setup-ui-check.mjs` 里补成可操作的提示（带 playwright-core 版本号与正确命令，
+不留 playwright 那句会把人带偏的原话）。另一条链路事实：`gh run rerun` 用的是 tag 所属 commit 里的 workflow
+定义，改完 workflow 只重跑不生效，必须删 tag、重打到新 commit、再 push。
 
 ## 3. 合计量与前置
 
@@ -167,5 +181,5 @@ skins 段只查「渲染过却没登记」，卡覆盖与关键档位由 default
 | 风险 | 影响 | 处置 |
 | --- | --- | --- |
 | 每补一个预览都要动注册表计数（13 卡 / 31 档 / 106 must） | 计数漂移导致门禁假绿 | 每批结束跑 `check-preview-registry` 并把三个数字抄进提交信息 |
-| 多皮肤截图工作量被低估 | 批次 B/C 超期 | 每方法只截 2 皮肤（默认 + 差异最大的一套），全量 5 套留到批次 D 统一 |
-| macOS 排队再次被取消 | 发版拖到次日 | A2 之后观察两次；仍复发则给 build job 加超时并脚本化 rerun |
+| 多皮肤截图工作量被低估 | 批次 B/C 超期 | 批次 B/C 实机图为每方法 1 套（默认皮肤）；补第二皮肤的口径待定，建议只补差异最大的一套而不是全量 5 配色 × 明暗 |
+| macOS 排队再次被取消 | 发版拖到次日 | A2 之后观察两次：1.5.2 两次发版均未复现（macOS 10m11s / 17m20s，起跑即拿到机器）；仍复发则给 build job 加超时并脚本化 rerun |

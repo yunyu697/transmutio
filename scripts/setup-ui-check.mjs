@@ -992,7 +992,22 @@ async function assertSettingsModal(page, add) {
 // 浏览器通道：本机（Windows）用系统自带的 Edge，Linux CI 用 playwright 下载的 chromium
 // （SETUP_UI_CHANNEL=chromium 时走无 channel 的裸 chromium）。不写死，避免 CI 上找不到 msedge。
 const CHANNEL = process.env.SETUP_UI_CHANNEL || (process.platform === "win32" ? "msedge" : "");
-const browser = await chromium.launch({ ...(CHANNEL ? { channel: CHANNEL } : {}), headless: true });
+let browser;
+try {
+  browser = await chromium.launch({ ...(CHANNEL ? { channel: CHANNEL } : {}), headless: true });
+} catch (err) {
+  // 报错不能只丢 playwright 的原话：本仓库固定用 playwright-core，npx 现拉的那版装出来的
+  // 浏览器目录它认不到，原话「Please run npx playwright install」会把人引到错的方向（DT-570）。
+  const first = String(err?.message || err).split("\n")[0];
+  let ver = "未知";
+  try {
+    ver = JSON.parse(await readFile(path.resolve("node_modules/playwright-core/package.json"), "utf8")).version;
+  } catch {}
+  console.error(`[setup-ui] 启动浏览器失败（channel=${CHANNEL || "裸 chromium"}，playwright-core=${ver}）：${first}`);
+  console.error("[setup-ui] 修法：用仓库里锁定的那份 cli 装浏览器，不要用 npx playwright install（它现拉最新包，装的目录对不上）");
+  console.error(`[setup-ui]   node node_modules/playwright-core/cli.js install chromium${process.platform === "linux" ? " --with-deps" : ""}`);
+  process.exit(1);
+}
 const server = await startServer();
 const origin = `http://127.0.0.1:${server.address().port}/`;
 const results = [];
