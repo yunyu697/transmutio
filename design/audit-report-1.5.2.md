@@ -515,3 +515,16 @@ U-38（同屏两套预设：右栏 chips 与底栏 select）、U-39（4 套配�
 
 另：本轮起实机验收不再抢用户前台 —— 新增 `design/audit/launch-behind.ps1`（最小化创建 + `HWND_BOTTOM`/`SWP_NOACTIVATE` 压到 z 序底 + 关遮挡节流），窗口在底层时截图仍完整。
 
+
+### 13.6 1.5.4 发版与三平台产物（2026-12-19）
+
+13.5 的三条修复（U-23 / U-31 / U-34）作为 `1.5.4` 正式发版，不再挂在 `1.5.3` 名下：
+
+- 版本号六处同步（`package.json` 根与 `packages[""]`、`src-tauri/tauri.conf.json`、`src-tauri/tauri.gpl.conf.json`、`Cargo.toml`、`Cargo.lock`），`npm run version:check` 输出 `failures: []`；新增 `release-notes/v1.5.4.md`。
+- 官方 CLI 出包（本机 Windows）：portable 8,005,632 B、sha256 `93f748d00561f6262075f96f7ed1a1341f320959035a066d3647fb18177e92f6`；msi 4,521,984 B `b6ad5a2ac8ab9df76759594d6c0ca497475c3e1f5d4043e17e005407d287de7a`；setup 3,120,104 B `4fc9a26c82ca271b3d7cbe74d6789d36b3c102f71b11c04ce4f818d5d994d9ad`。
+- 实机复验（`launch-behind.ps1` 底层启动，不抢前台）：关于页 `v1.5.4`、状态栏 `v1.5.4 · windows/x86_64`、`palette=amber skin=brand theme=dark`、`probe9-surface.mjs` 35/35。
+- 发布链路：`70870ff` chore(release) → `f19c1e4` test(preview) 刷新封印 → CI run `50441412141` 四作业全 success → tag `v1.5.4` 指向 `f19c1e4` → Release 工作流 run `50442127786` 全绿（guard / ui-gate / 三平台 build / release）。
+- Release 已发布 `https://github.com/yunyu697/transmutio/releases/tag/v1.5.4`，27 个资产（三平台安装包 + GPL 变体 + `.sig` + `SHA256SUMS` + `latest.json` / `latest-gpl.json`）。
+- 分发 zip：`Transmutio_GPL_1.5.4_x64-portable.zip` 3,907,342 B、外层 sha256 `9011745facc0f02cb55c9bc4367c0a4be31d76639cb9ef2cbf6bd5dc1a497f37`。
+
+发版过程两处非代码问题：改版本文件让「最新源码 mtime」前进，`ship` 首跑仍按旧判据报「报告早于源码」→ 需走「ship → 两段 `--judge` → `--gate` → `seal --write` → `--structure`」；tag 与本轮修复同批 push 会在 CI 未跑完时被 provenance guard 拒 → 必须先等 CI 绿再单独推 tag。
