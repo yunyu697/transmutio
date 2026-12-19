@@ -45,7 +45,12 @@ export default function App() {
    */
   const [phase, setPhase] = useState<"edit" | "queue">("edit");
   const [search, setSearch] = useState("");
-  const [tasksOpen, setTasksOpen] = useState(() => settingsStore.get().taskDrawerOpen);
+  /** 队列态手动收起任务列表。默认展开——入队后正是要盯进度的时刻，收起得是用户主动按的。 */
+  const [tasksCollapsed, setTasksCollapsed] = useState(() => settingsStore.get().taskListCollapsed);
+  /** 窄窗时任务列表改成覆盖抽屉（宽度不够并排两列，硬排只会把配置栏压成 150px）。 */
+  const [tasksOverlay, setTasksOverlay] = useState(false);
+  /** 窗口是否窄到放不下「配置栏 ≥ 560 + 列表列 ≥ 320」：240 + 560 + 320 = 1120，留一点余量取 1240。 */
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1240px)").matches);
   /** 右侧任务列表的当前行（单选用）。批量动作走独立弹层，不在行内堆按钮。 */
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -117,6 +122,21 @@ export default function App() {
   const toggleBrightness = useCallback(() => {
     patchSettings({ brightness: resolvedDark ? "light" : "dark" });
   }, [patchSettings, resolvedDark]);
+
+  // 窄窗判定：队列态要「配置栏 ≥ 560 + 列表列 ≥ 320 + 侧栏 240」= 1120 才排得下，
+  // 1120 以下列表列就没有正经宽度了（量到过 14px 的残条），所以阈值取 1240 留余量。
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(max-width: 1240px)");
+    const onChange = () => setNarrow(media.matches);
+    setNarrow(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  // 变宽之后抽屉里的列表没意义了，顺手收起，避免「桌面宽窗里还浮着一层列表」。
+  useEffect(() => {
+    if (!narrow) setTasksOverlay(false);
+  }, [narrow]);
 
   /** 顶栏「全部功能」：把焦点送进侧栏搜索框。侧栏收不收起只由用户按开关决定，这里不再自动展开。 */
   const openAllMethods = useCallback(() => {
@@ -399,7 +419,9 @@ export default function App() {
 
   // 任务列表已常驻右栏，这里只切换侧栏入口的高亮态，不再控制抽屉开合。
   const toggleTasks = () => {
-    setTasksOpen(!tasksOpen);
+    const next = !tasksCollapsed;
+    setTasksCollapsed(next);
+    patchSettings({ taskListCollapsed: next });
   };
 
   const ffmpegReady = Boolean(tools?.ffmpeg?.exists);
@@ -518,6 +540,121 @@ export default function App() {
     ? caps.videoEncoders.filter((encoder) => encoder.available && encoder.allowed && encoder.hardware).length
     : 0;
 
+  /**
+   * 队列相位的列怎么分（U-19）：配置栏是主工作面，任务列表是有界副列。
+   * 以前队列态把配置栏压到 312px，量到面板主区只剩 150px、参数栏 311，
+   * 说明块折两行——那是「批次为中心的工作台」，配置栏反成配角。
+   * 现在：配置栏 ≥ 560（面板自身最小可用宽：参数栏 320 + 主区 240），
+   * 列表列 clamp(320, 30%, 440)；窗口放不下两列时列表收进抽屉，靠顶栏胶囊开。
+   */
+  const tasksHidden = phase === "queue" && (tasksCollapsed || narrow);
+
+  /** 抽屉开着时 Esc 收起——和点背板、点右上角关闭同一个出口。 */
+  useEffect(() => {
+    if (!tasksOverlay) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setTasksOverlay(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tasksOverlay]);
+
+  /** 列表节点：列里与抽屉里共用同一份元素描述，props 只写一处。 */
+  const taskListNode = (
+    <TaskList
+      tasks={taskState.tasks}
+      stats={taskState.stats}
+      selected={selectedTask}
+      onSelect={setSelectedTask}
+      onCancel={(id) => {
+        void taskQueue.cancel(id).catch((error) => toast(`取消失败：${error}`, "error"));
+      }}
+      onRetry={(id) => {
+        void taskQueue.retry(id).catch((error) => toast(`重试失败：${error}`, "error"));
+      }}
+      onOpenOutput={(id) => {
+        void taskQueue.openOutput(id).catch((error) => toast(`打开目录失败：${error}`, "error"));
+      }}
+      onOpenLog={(id) => {
+        void api.openJobLog(id).catch((error) => toast(`打开日志失败：${error}`, "error"));
+      }}
+      onClearFinished={() => {
+        void api
+          .removeFinished()
+          .then(() => taskQueue.refresh())
+          .catch((error) => toast(`清理失败：${error}`, "error"));
+      }}
+      onRemoveOne={(id) => {
+        void api
+          .removeJobs([id])
+          .then(async (removed) => {
+            await taskQueue.refresh();
+            if (!removed.length) toast("这个任务正在跑，先取消再移除", "info");
+          })
+          .catch((error) => toast(`移除失败：${error}`, "error"));
+      }}
+      onClearAll={() => {
+        const ids = taskState.tasks.map((job) => job.id);
+        if (!ids.length) return;
+        void api
+          .removeJobs(ids)
+          .then(async (removed) => {
+            await taskQueue.refresh();
+            const skipped = ids.length - removed.length;
+            toast(
+              skipped ? `已清掉 ${removed.length} 行，${skipped} 行正在跑未清` : `已清掉 ${removed.length} 行`,
+              skipped ? "info" : "ok",
+            );
+          })
+          .catch((error) => toast(`清空失败：${error}`, "error"));
+      }}
+      concurrency={settings.concurrency}
+      onConcurrency={(value) => patchSettings({ concurrency: value })}
+      paused={settings.queuePaused}
+      onPause={(value) => patchSettings({ queuePaused: value })}
+      onRecfg={async (target) => {
+        try {
+          const report = await api.recfgJobs({
+            ids: target.ids,
+            kind: target.kind,
+            letter: target.letter,
+            name: target.name,
+            params: target.params,
+          });
+          await taskQueue.refresh();
+          const skipped = report.skippedKind + report.skippedRunning + report.skippedMissing;
+          toast(
+            skipped
+              ? `已把 ${report.changed} 行换成 ${target.label}，${skipped} 行跳过`
+              : `已把 ${report.changed} 行换成 ${target.label}`,
+            skipped ? "info" : "ok",
+          );
+        } catch (error) {
+          toast(`换配置失败：${error}`, "error");
+        }
+      }}
+      onRemove={async (ids) => {
+        try {
+          // remove_jobs 返回的是「真删掉的 id」，不是「留下的 id」——以前这行把它当 kept 用，
+          // 于是提示永远是反的（删光了还说「N 行正在跑未移除」）。
+          const removed = await api.removeJobs(ids);
+          await taskQueue.refresh();
+          const skipped = ids.length - removed.length;
+          if (removed.length || skipped) {
+            toast(
+              skipped ? `已移除 ${removed.length} 行，${skipped} 行正在跑未移除` : `已移除 ${removed.length} 行`,
+              skipped ? "info" : "ok",
+            );
+          }
+        } catch (error) {
+          toast(`移除失败：${error}`, "error");
+        }
+      }}
+    />
+  );
+
   return (
     <div
       className="app"
@@ -553,11 +690,16 @@ export default function App() {
             </span>
             <span>{ffmpegReady ? "就绪" : "未就绪"}</span>
           </button>
-          {phase === "edit" ? (
+          {phase === "edit" || tasksHidden ? (
             <button
               type="button"
               className="pill qpill"
-              onClick={() => setPhase("queue")}
+              onClick={() => {
+                // 编辑态：入队视图（列表就位）。队列态但列表收起了：窄窗开抽屉、宽窗把列展开。
+                if (phase !== "queue") setPhase("queue");
+                else if (narrow) setTasksOverlay(true);
+                else setTasksCollapsed(false);
+              }}
               title={`正在跑 ${taskState.stats.running} · 排队 ${taskState.stats.queued} · 列表共 ${taskState.stats.total} 条（点开任务列表）`}
               aria-label={`任务队列：${taskState.stats.running} 在跑，${taskState.stats.queued} 排队`}
             >
@@ -597,7 +739,9 @@ export default function App() {
         </header>
       ) : null}
       <div
-        className={`body ${settings.navCollapsed ? "rail" : ""} ${!bootDone || needsSetup ? "plain" : ""}`}
+        className={`body ${settings.navCollapsed ? "rail" : ""} ${!bootDone || needsSetup ? "plain" : ""} ${
+          tasksHidden ? "tasks-hidden" : ""
+        }`}
         // 相位要如实写：引导页也是 "edit" 的话，三栏相位规则（含 .rail 的 64px 第一列）会把
         // SetupWizard 整个塞进侧栏那一列，文字被压成一列竖排。
         data-phase={!bootDone ? "boot" : needsSetup ? "setup" : phase}
@@ -632,7 +776,7 @@ export default function App() {
               collapsed={settings.navCollapsed}
               search={search}
               taskCount={running}
-              tasksOpen={tasksOpen}
+              tasksOpen={!tasksCollapsed}
               dark={resolvedDark}
               onSelectSection={selectSection}
               onPickMethod={pickMethod}
@@ -655,102 +799,34 @@ export default function App() {
                 />
               ) : null}
             </section>
-            <TaskList
-              tasks={taskState.tasks}
-              stats={taskState.stats}
-              selected={selectedTask}
-              onSelect={setSelectedTask}
-              onCancel={(id) => {
-                void taskQueue.cancel(id).catch((error) => toast(`取消失败：${error}`, "error"));
-              }}
-              onRetry={(id) => {
-                void taskQueue.retry(id).catch((error) => toast(`重试失败：${error}`, "error"));
-              }}
-              onOpenOutput={(id) => {
-                void taskQueue.openOutput(id).catch((error) => toast(`打开目录失败：${error}`, "error"));
-              }}
-              onOpenLog={(id) => {
-                void api.openJobLog(id).catch((error) => toast(`打开日志失败：${error}`, "error"));
-              }}
-              onClearFinished={() => {
-                void api
-                  .removeFinished()
-                  .then(() => taskQueue.refresh())
-                  .catch((error) => toast(`清理失败：${error}`, "error"));
-              }}
-              onRemoveOne={(id) => {
-                void api
-                  .removeJobs([id])
-                  .then(async (removed) => {
-                    await taskQueue.refresh();
-                    if (!removed.length) toast("这个任务正在跑，先取消再移除", "info");
-                  })
-                  .catch((error) => toast(`移除失败：${error}`, "error"));
-              }}
-              onClearAll={() => {
-                const ids = taskState.tasks.map((job) => job.id);
-                if (!ids.length) return;
-                void api
-                  .removeJobs(ids)
-                  .then(async (removed) => {
-                    await taskQueue.refresh();
-                    const skipped = ids.length - removed.length;
-                    toast(
-                      skipped ? `已清掉 ${removed.length} 行，${skipped} 行正在跑未清` : `已清掉 ${removed.length} 行`,
-                      skipped ? "info" : "ok",
-                    );
-                  })
-                  .catch((error) => toast(`清空失败：${error}`, "error"));
-              }}
-              concurrency={settings.concurrency}
-              onConcurrency={(value) => patchSettings({ concurrency: value })}
-              paused={settings.queuePaused}
-              onPause={(value) => patchSettings({ queuePaused: value })}
-              onRecfg={async (target) => {
-                try {
-                  const report = await api.recfgJobs({
-                    ids: target.ids,
-                    kind: target.kind,
-                    letter: target.letter,
-                    name: target.name,
-                    params: target.params,
-                  });
-                  await taskQueue.refresh();
-                  const skipped =
-                    report.skippedKind + report.skippedRunning + report.skippedMissing;
-                  toast(
-                    skipped
-                      ? `已把 ${report.changed} 行换成 ${target.label}，${skipped} 行跳过`
-                      : `已把 ${report.changed} 行换成 ${target.label}`,
-                    skipped ? "info" : "ok",
-                  );
-                } catch (error) {
-                  toast(`换配置失败：${error}`, "error");
-                }
-              }}
-              onRemove={async (ids) => {
-                try {
-                  // remove_jobs 返回的是「真删掉的 id」，不是「留下的 id」——以前这行把它当 kept 用，
-                  // 于是提示永远是反的（删光了还说「N 行正在跑未移除」）。
-                  const removed = await api.removeJobs(ids);
-                  await taskQueue.refresh();
-                  const skipped = ids.length - removed.length;
-                  if (removed.length || skipped) {
-                    toast(
-                      skipped
-                        ? `已移除 ${removed.length} 行，${skipped} 行正在跑未移除`
-                        : `已移除 ${removed.length} 行`,
-                      skipped ? "info" : "ok",
-                    );
-                  }
-                } catch (error) {
-                  toast(`移除失败：${error}`, "error");
-                }
-              }}
-            />
+            {tasksOverlay ? null : taskListNode}
           </>
         )}
       </div>
+
+      {/* 窄窗 / 手动收起时的任务列表：同一份节点放进右侧抽屉，配置栏不再被压窄（U-19）。 */}
+      {tasksOverlay && bootDone && !needsSetup ? (
+        <div className="drawer-backdrop" onPointerDown={() => setTasksOverlay(false)}>
+          <div
+            className="drawer tasks-drawer"
+            role="dialog"
+            aria-label="任务列表"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            {/* 抽屉要有可见出口：只靠点背板，用户得先猜这里能点外面。Esc 同样可关。 */}
+            <button
+              type="button"
+              className="iconbtn tasks-drawer-close"
+              title="收起任务列表"
+              aria-label="收起任务列表"
+              onClick={() => setTasksOverlay(false)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+            {taskListNode}
+          </div>
+        </div>
+      ) : null}
 
       <div className="statusbar">
         <span>

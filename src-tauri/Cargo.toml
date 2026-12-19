@@ -1,7 +1,7 @@
 [package]
 name = "transmutio"
 default-run = "transmutio"
-version = "1.5.4"
+version = "1.5.5"
 description = "Transmutio · 跨平台多媒体转换"
 authors = ["Transmutio"]
 edition = "2021"
@@ -75,6 +75,8 @@ ravif = { version = "0.13.0", default-features = false, features = ["threading"]
 minisign-verify = "0.3"
 # 解析 Tauri signer 产出的 base64 包裹签名。
 base64 = "0.22"
+# 系统剪贴板（读写纯文本）：绕开 WebView2 的 clipboard-read 权限与重载
+arboard = "3"
 
 [profile.release]
 panic = "abort"

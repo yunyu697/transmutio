@@ -183,6 +183,34 @@ function sha256Text(buf) {
   return crypto.createHash("sha256").update(normalizeEol(buf), "binary").digest("hex");
 }
 
+/**
+ * dist 的内容指纹：index.html 与 assets 下每个文件的相对路径 + 内容一起算（16 位）。
+ * 为什么不只比 mtime：`tauri build` 的 beforeBuildCommand 会重跑一次 vite build，
+ * 把 dist 整个重写一遍——内容一模一样、mtime 全新。按 mtime 比就把「同一份前端」
+ * 判成「戳作废」，逼人白跑四分钟结构比对（第十三轮 push 就是被这条假红拦下的）。
+ * 内容真变（改源码、换依赖）时指纹必然变，照样作废。
+ */
+function distFingerprint(dir) {
+  const crypto = require("crypto");
+  const files = [];
+  (function walk(d) {
+    if (!fs.existsSync(d)) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else files.push(full);
+    }
+  })(dir);
+  if (!files.length) return null;
+  const h = crypto.createHash("sha256");
+  for (const f of files.sort()) {
+    h.update(path.relative(dir, f).replace(/\\/g, "/"));
+    h.update("\0");
+    h.update(normalizeEol(fs.readFileSync(f)), "binary");
+  }
+  return h.digest("hex").slice(0, 16);
+}
+
 function yardstickHash(files) {
   const crypto = require("crypto");
   const h = crypto.createHash("sha256");
@@ -193,4 +221,4 @@ function yardstickHash(files) {
   return h.digest("hex").slice(0, 16);
 }
 
-module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp, yardstickHash, normalizeEol, sha256Text };
+module.exports = { loadRegistry, registryIssues, registrySelfIssues, judgeStamp, yardstickHash, distFingerprint, normalizeEol, sha256Text };

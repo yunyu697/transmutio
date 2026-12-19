@@ -3722,6 +3722,8 @@ input[aria-invalid="true"],
   background: var(--ds-color-surface);
   border: 1px solid var(--ds-color-line);
   border-radius: var(--ds-radius-role-card);
+  /* 列宽按卡片自身宽度适配：队列态任务列表能窄到 320，量化门禁只看窗口宽度看不出这一层。 */
+  container-type: inline-size;
 }
 
 .tasks-thead,
@@ -3741,9 +3743,24 @@ input[aria-invalid="true"],
   font-size: var(--ds-type-role-caption);
   font-weight: var(--ds-font-weight-500);
   color: var(--ds-color-text-2);
+  white-space: nowrap; /* 「文件」两字被挤成上下两行——表头不许折行 */
 }
 .tasks-thead .r {
   text-align: right;
+}
+
+/* 卡片窄于 560 时五列放不下（固定列 350 + 间距 + 内边距 ≈ 406，文件名只剩十几像素）。
+   此时收起「输出」一列：文件名与状态优先，产物大小仍在行 title 与双击打开里。
+   这是按卡片自身宽度判的，不是按窗口——同一列表在队列列与抽屉里的宽度并不一样。 */
+@container (max-width: 560px) {
+  .tasks-thead,
+  .trow {
+    grid-template-columns: 64px minmax(0, 1fr) 96px 76px;
+  }
+  .tasks-thead > span:nth-child(5),
+  .trow > .trs {
+    display: none;
+  }
 }
 
 .tasks-rows {
@@ -5944,6 +5961,59 @@ input[aria-invalid="true"],
   min-width: 0;
   flex: 1 1 auto;
   border-right: 0;
+}
+
+/* ===== 队列相位的列宽（U-19）：配置栏是主工作面，任务列表是有界副列 =====
+   以前队列态是「312 固定 + 列表吃满」，实测配置栏 312 时面板主区只剩 150px、
+   参数栏 311、说明块折两行——那是以批次为中心的工作台，配置栏反成了配角。
+   现在的取法（都是面板自身的最小可用宽，不是拍的数）：
+     配置栏 ≥ 560 = 参数栏最小 320（container 断点 (max-width:820px) 那一档）+ 主区最小 240；
+     列表列 clamp(320, 30%, 440)：320 是表头五列（72/1fr/112/78/88）不挤的下限，440 是超过就空得发慌的上限。
+   三列一起要 240 + 560 + 320 = 1120；窗口不够时列表整列收起（App 里 tasks-hidden），
+   由顶栏队列胶囊改开右侧抽屉，绝不出现几十像素的残条。 */
+.body[data-phase="queue"] {
+  grid-template-columns: var(--ds-layout-sidebar-lg) minmax(560px, 1fr) clamp(320px, 30%, 440px);
+}
+/* .mid 自带 width: var(--ds-mid)=312，队列态必须放开，否则列宽被写死成 312 */
+.body[data-phase="queue"] > .mid {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.body[data-phase="queue"].rail {
+  grid-template-columns: 64px minmax(560px, 1fr) clamp(320px, 30%, 440px);
+}
+/* 收起态：列宽归零、节点不占位，配置栏吃满整行剩余宽度 */
+.body[data-phase="queue"].tasks-hidden {
+  grid-template-columns: var(--ds-layout-sidebar-lg) minmax(0, 1fr) 0;
+}
+.body[data-phase="queue"].tasks-hidden.rail {
+  grid-template-columns: 64px minmax(0, 1fr) 0;
+}
+.body[data-phase="queue"].tasks-hidden > .tasks {
+  display: none;
+}
+
+/* 抽屉里的任务列表：复用设置抽屉的壳，宽度按表头五列定，内容区去掉右栏自己的外边距 */
+.tasks-drawer {
+  position: relative;
+  width: min(680px, 92vw);
+}
+.tasks-drawer > .tasks {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+}
+/* 抽屉的可见出口：压在列表页签行右端，尺寸走控件高度令牌，命中区不小于可点区底线 */
+.tasks-drawer-close {
+  position: absolute;
+  top: var(--ds-space-3);
+  right: var(--ds-space-3);
+  z-index: 2;
+  width: var(--ds-control-h-sm);
+  height: var(--ds-control-h-sm);
+  min-width: 24px;
+  min-height: 24px;
 }
 
 /* ---------- 拼图版式（图片拼图）：按真实画布比例画格子，回答「每张落在哪、会不会被裁」 ---------- */

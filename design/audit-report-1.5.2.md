@@ -607,3 +607,37 @@ U-27 的层级也在这条线上：带标题组另起一段（24 + 线）、`det
 门禁：`npm run ship` 重采（布局变了，结构基线自动作废重记）、`verify:preview:judge` 与 `:judge:skins` 两段重判、`preview-seal --write`（输入 74 个）、`run-parallel --structure`（147 行结构一致）；`setup-ui-check` 106/106、`theme-contrast-check` 143/143、`tsc --noEmit` 0、`probe13-color` 25/25、`probe12-fix` 21/21、`probe11-guard` 29/29。
 
 窄窗档的做法也记一笔：应用启动时会按记住的窗口尺寸还原，`resize-behind.ps1` 之后只要页面 reload，窗口又回到 1400×880——第一轮「窄窗」其实还是大窗（`geo14l.json` 里 `viewport` 写着 1400×880 才发现的）。现在探针支持 `--w 1014 --h 650`，用 CDP `Emulation.setDeviceMetricsOverride` 只改布局视口，不动窗口、不抢前台，量到的 `viewport` 与判据用的视口是同一个字段，作假不了。
+
+## 14. 第十四轮：三条建议落地与队列态收口（2026-12-20）
+
+上一轮末尾给的推动方向是三条：版本进位发 1.5.5、清掉 deferred 里真正挡实操的 U-11 与 U-19、把结构戳新鲜度自检提前到出包阶段。用户「按建议做」后本轮就按这三条走，过程中又自查出四条，一并修掉（U-45~U-48）。
+
+**一、结构戳改成内容指纹，自检进 ship 末尾（U-47 的真正根因也在这条线上）**
+
+上一轮踩的假红是：`tauri build` 的 `beforeBuildCommand` 又跑了一遍 `vite build`，dist 被整体重写，而结构戳只记 `dist/index.html` 的 mtime，于是「同一份前端」被判「戳作废」。当时靠补跑 `--structure` 绕过去了，本轮把根因改掉：`preview-registry.cjs` 新增 `distFingerprint()`（遍历 dist 全文件，按相对路径 + 归一化内容算 sha256 取前 16 位），结构戳升到 version 3 记 `dh`，`check-preview-structure` 有 `dh` 就比指纹、没有才退回比 mtime；`package.json` 的 `ship` 末尾直接接这道自检。
+
+**二、`npm run ship` 一直跑不绿（U-47）**
+
+改完 src 后 ship 跑完采集，gate 必报「报告是按旧判据判的」——collect 写的 `judgeStamp` 只取 `scripts/preview-*` 的 mtime，gate 却拿 `max(UI 输入, 判据)` 比；两边口径不同，每次都得人工补一次 `--judge`。这不是「真过期」，是判据自己撒谎。改成 collect 把 `judgeStamp` 落成此刻（采集本来就跑在当下这份 UI + 判据上），旧报告仍会因时间早于新源码被判过期，判据没松。改完 `npm run ship` 一条命令端到端 exit 0。
+
+**三、U-11 剪贴板：根因在页面侧**
+
+`fileClipboard.ts` 用 `navigator.clipboard.readText()`，WebView2 对 `clipboard-read` 要权限；授权那一下还会重载页面、剪贴板被清空，于是粘贴永远只提示「剪贴板里没有可用的文件路径」。改走 Rust 主进程：新增 `src-tauri/src/clipboard.rs`（`clipboard_read_text` / `clipboard_write_text`，非文本返回空串不算错），`Cargo.toml` 加 `arboard`，前端读写先 `invoke`、页面侧 API 降为兜底。断言是反证式的：把页面侧 `navigator.clipboard` 读/写都打成抛错，仍要能写、能读回一致，且 `readHits`/`writeHits` 为 0——证明走的不是页面侧、也没触发重载。
+
+**四、U-19 队列态列宽：配置栏是主工作面**
+
+基线实测（1.5.4 包）：队列态 `.mid`=312、`.main`=150、`.inspector`=311、`.tasks`=848，说明块折行——配置栏反成配角。改成 `sidebar | minmax(560px,1fr) | clamp(320px,30%,440px)`，窗口 < 1240 或用户手动收起时列表进 `.tasks-drawer`（`min(680px,92vw)`）。这里踩了一个接线错误：原本拿 `settings.taskDrawerOpen`（默认 false）当「列表可见」，结果队列态列表默认被收起（基线漂移出现 `240 1200 0`）。换成新字段 `taskListCollapsed`（默认 false = 展开）。
+
+**五、本轮自查新增的四条**
+
+- **U-45**：列表列收到 420 时，五列固定宽把文件名挤到十几像素、表头「文件」竖排成两行。按窗口写的判据看不出这一层，改用 `.tasks-card` 容器查询：窄于 560 收起「输出」列、表头 `nowrap`。
+- **U-46**：收起的列表只有「点背板」一条暗路。补常驻关闭按钮（24×24）与 Esc，三个出口同语义。
+- **U-47 / U-48**：上面已述；U-48 是 `flavor-check` 在 Windows 上 `remove_dir_all` 被短暂占用就断言不存在，偶发一条假红，改成重试三次并把最后一次错误写进 detail。
+
+**验收（官方 CLI 包 `Transmutio GPL_1.5.5_x64-portable.exe`，`launch-behind.ps1` 压底层启动，全程不抢前台）**
+
+- `probe15-queue.mjs`（新写，Q1–Q5 + C1/C2）：1400×880 队列态 `grid 240 740 420`、mid 740 / tasks 420 / main 578 / inspector 320、表头单行；1014×650 列表整列收起、`.qpill` 可见、抽屉 680×800 有行、按钮 / Esc / 背板三个出口都能关；剪贴板反证通过。两档 **0 违例**。
+- 回归：`probe14-geometry` 两档 0 条、`probe13-color` 25/25、`probe12-fix` 21/21、`probe11-guard` 29/29、`probe9-surface` 35/35（干净启动）、`verify:setup` 12/12、`verify:theme` 143/143、`verify:flavor:gpl` 7/7、`version:check` 通过、`tsc --noEmit` 0、`npm run ship` 端到端 exit 0（166.7s + 0.3s + 结构戳自检）。
+- 证据：`r15-queue-wide.png`（品牌 / 暖砂 / 深色，2800×1760）、`r15-queue-narrow.png`（2028×1300，抽屉右上角可见关闭 ×）。
+
+**仍 open（下一轮方向）**：键盘全链路 Tab 顺序（26 屏 × 弹层）、设置弹窗的滚动与焦点陷阱、长名单行内截断（超大文件名 / 超长预设名）。

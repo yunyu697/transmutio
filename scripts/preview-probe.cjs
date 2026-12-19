@@ -219,7 +219,11 @@ function finish(captureLines, errs, env = RUN_ENV) {
   const captures = capturesOf(captureLines);
   if (STRUCTURE) return finishStructure(captures, captureLines.length, errs, env);
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });
-  const judge = new Date(judgeStamp(path.join(ROOT, "scripts"))).toISOString();
+  // 判据时间有两层意思：这把尺子的出厂时间，以及这份报告被这把尺子判过。
+  // 只记 scripts 的 mtime 会和门禁的口径对不上：gate 用 sourceStamps().all = max(UI 输入, 判据)，
+  // 于是「改了 src、随即重新采集」会被判成「按旧报告判的」，非要人再跑一次 --judge 才放行——
+  // 明明刚量过。这里取此刻（采集本来就跑在当下这份 UI + 判据上），两边口径合一。
+  const judge = new Date(Math.max(Date.now(), judgeStamp(path.join(ROOT, "scripts")))).toISOString();
 
   const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { version: 1, modes: {} };
   baseline.version ??= 1;
@@ -319,7 +323,8 @@ function finish(captureLines, errs, env = RUN_ENV) {
  */
 /**
  * 落「这一版 dist 的结构比对过了」的戳，钩子靠它 0 ms 判断。
- * 记 dist 的 mtime 而不是自己的时间——重建 dist 就等于旧戳作废，不用人记。
+ * 记 dist 的内容指纹（dh）而不只记 mtime：出包会重跑 vite build，内容没变 mtime 却全新，
+ * 只看 mtime 会把同一份前端判成作废。mtime 仍然记着（dist），只用于给人看时间。
  * 两段各写一个文件（samples/preview-structure.<mode>.json）：两段并行跑时不会互相覆盖。
  * 两条路都会调它：--structure（只比结构）与一次干净的全量采集（逐字段一致，结构自然成立）。
  */
@@ -328,11 +333,12 @@ function stampStructure(lineCount, objectCount, env) {
   const distMs = fs.existsSync(path.join(DIST, "index.html"))
     ? Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs)
     : 0;
+  const dh = require("./preview-registry.cjs").distFingerprint(DIST);
   const prev = (() => {
     try { return JSON.parse(fs.readFileSync(stampPath, "utf8")); } catch { return null; }
   })();
-  if (prev && prev.dist !== distMs) say("[structure] 这是一版新的 dist，旧的结构记录作废。");
-  const rec = { version: 2, mode: MODE, dist: distMs, at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null, than: YARDSTICK() };
+  if (prev && prev.dh && dh && prev.dh !== dh) say("[structure] 前端内容变了（dist 指纹不同），旧的结构记录作废。");
+  const rec = { version: 3, mode: MODE, dist: distMs, dh, at: new Date().toISOString(), lines: lineCount, objects: objectCount, chrome: env?.chrome ?? null, than: YARDSTICK() };
   fs.mkdirSync(path.dirname(stampPath), { recursive: true });
   fs.writeFileSync(stampPath, JSON.stringify(rec, null, 2) + "\n", "utf8");
   say(`[structure] 已记录：${stampPath}`);

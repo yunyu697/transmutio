@@ -20,8 +20,8 @@ export interface Settings {
   /** 内置下载器使用的来源 id；空 = 官方优先、失败按清单顺序回退 */
   ffmpegDownloadSource: string;
   allowGplEncoders: boolean;
-  /** 底部任务抽屉是否展开；队列条本身常驻，抽屉默认收起。 */
-  taskDrawerOpen: boolean;
+  /** 队列态是否手动收起任务列表（窄窗会自动收起，与这条无关）。默认展开。 */
+  taskListCollapsed: boolean;
   lastSection: string;
   /** 左栏折叠态（64px rail）；持久化，重启后保持。 */
   navCollapsed: boolean;
@@ -110,7 +110,7 @@ export const settingsStore = createSettingsStore<Settings>({
     ffmpegSourceUrl: "",
     ffmpegDownloadSource: "",
     allowGplEncoders: false,
-    taskDrawerOpen: false,
+    taskListCollapsed: false,
     lastSection: "video",
     navCollapsed: false,
     lastPresetId: {},

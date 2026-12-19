@@ -411,8 +411,25 @@ pub async fn run_checks(report_path: &str) -> i32 {
                     "gplInstalled": installed_gpl.as_ref().map(|i| i.ffmpeg.as_ref().map(|t| t.path.clone())),
                 }),
             );
-            // 删除 GPL 版目录，LGPL 版仍完整
-            let _ = std::fs::remove_dir_all(&gpl_appdata);
+            // 删除 GPL 版目录，LGPL 版仍完整。
+            // Windows 上刚写完的目录树常被杀软/索引器短暂占用，remove_dir_all 会失败一次就返回；
+            // 原来只删一次、再断言「不存在」，于是偶发一条假红（真跑第二遍就绿）。
+            // 这里重试三次，并把最后一次的错误带进 detail，红了能看出是锁还是别的。
+            let mut remove_err: Option<String> = None;
+            for attempt in 0..3 {
+                match std::fs::remove_dir_all(&gpl_appdata) {
+                    Ok(()) => {
+                        remove_err = None;
+                        break;
+                    }
+                    Err(e) => {
+                        remove_err = Some(e.to_string());
+                        if attempt < 2 {
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                        }
+                    }
+                }
+            }
             let lgpl_survives = lgpl_path
                 .as_deref()
                 .map(|p| Path::new(p).exists())
@@ -422,10 +439,14 @@ pub async fn run_checks(report_path: &str) -> i32 {
                 LOGIC,
                 lgpl_survives && !gpl_appdata.exists(),
                 format!(
-                    "删除 {} 后，LGPL 落位文件仍存在={lgpl_survives}",
-                    gpl_appdata.display()
+                    "删除 {} 后，LGPL 落位文件仍存在={lgpl_survives}{}",
+                    gpl_appdata.display(),
+                    match &remove_err {
+                        Some(e) => format!(" · 删除报错：{e}"),
+                        None => String::new(),
+                    }
                 ),
-                json!({ "lgplStillExists": lgpl_survives, "gplRemoved": !gpl_appdata.exists() }),
+                json!({ "lgplStillExists": lgpl_survives, "gplRemoved": !gpl_appdata.exists(), "removeError": remove_err }),
             );
         }
         _ => {

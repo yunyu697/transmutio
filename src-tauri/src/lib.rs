@@ -1,6 +1,7 @@
 pub mod after;
 pub mod args;
 pub mod avif;
+pub mod clipboard;
 pub mod compress;
 pub mod containers;
 pub mod device_presets;
@@ -484,6 +485,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            clipboard::clipboard_read_text,
+            clipboard::clipboard_write_text,
             resolve_tools,
             probe_capabilities,
             probe_files,

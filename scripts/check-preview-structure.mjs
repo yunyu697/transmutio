@@ -9,11 +9,12 @@
  * 戳按模式分文件，两段并行时不会互相覆盖：
  *   samples/preview-structure.default.json
  *   samples/preview-structure.skins.json
- *   { version, mode, dist: <dist/index.html 的 mtime ms>, at, lines, objects, chrome }
+ *   { version, mode, dist: <dist/index.html 的 mtime ms>, dh: <dist 内容指纹>, at, lines, objects, chrome }
  *
- * 判据：两段的戳都在，戳里的 dist 与当前 dist 一致（重建过就作废），
+ * 判据：两段的戳都在，戳记的 dist 内容指纹与现在一致（内容真变才作废；出包重跑一次
+ * vite build 内容没变不算——只看 mtime 会假红，第十三轮 push 就被它拦过），
  * 且戳里记的「尺子指纹」（探针 / 注册表模块 / 清单 / 基线）与现在一致——
- * 改了尺子却不重跑，旧戳不能替新尺子背书。
+ * 改了尺子却不重跑，旧戳不能替新尺子背书。version 2 的旧戳没有 dh，退回按 mtime 比。
  * 退出码：0 通过 / 8 没有有效戳。
  *
  * 用法：node scripts/check-preview-structure.mjs [--json]
@@ -45,7 +46,9 @@ if (process.argv.includes("--exit-codes")) {
 const problems = [];
 const notes = [];
 const distMs = fs.existsSync(DIST) ? Math.floor(fs.statSync(DIST).mtimeMs) : 0;
+const distDir = path.join(ROOT, "dist");
 const nowThan = require("./preview-registry.cjs").yardstickHash(YARDSTICK_FILES);
+const nowDh = require("./preview-registry.cjs").distFingerprint(distDir);
 
 if (!distMs) problems.push("dist/index.html 不存在：先 npm run build");
 
@@ -62,9 +65,17 @@ for (const mode of WANT) {
     problems.push(`${mode} 段的结构戳读不出来（${path.basename(file)}）：${e.message}`);
     continue;
   }
-  if (distMs && rec.dist !== distMs) {
+  // 新版戳记内容指纹：指纹相同就是同一份前端，mtime 变新（出包重跑过 vite build）不作废。
+  if (rec.dh) {
+    if (nowDh && rec.dh !== nowDh) {
+      problems.push(
+        `${mode} 段的结构戳是另一份前端跑的（戳指纹 ${rec.dh}，现在 ${nowDh}）：dist 内容变了，戳作废`,
+      );
+      continue;
+    }
+  } else if (distMs && rec.dist !== distMs) {
     problems.push(
-      `${mode} 段的结构戳不是这一版 dist 跑的（戳 ${new Date(rec.dist).toISOString()}，dist ${new Date(distMs).toISOString()}）：dist 重建过，戳作废`,
+      `${mode} 段的结构戳不是这一版 dist 跑的（戳 ${new Date(rec.dist).toISOString()}，dist ${new Date(distMs).toISOString()}）：旧版戳只记 mtime，dist 重建过即作废`,
     );
     continue;
   }
