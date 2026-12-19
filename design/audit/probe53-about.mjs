@@ -1,5 +1,5 @@
 /**
- * 1.5.3 出包后收尾：读「关于」里的版本号，再把用户配色恢复成暖砂 + brand。
+ * 1.5.4 出包后收尾：读「关于」里的版本号，再把用户配色恢复成暖砂 + brand。
  */
 import { chromium } from "playwright-core";
 
@@ -24,7 +24,7 @@ const about = await page.evaluate(() => {
   const txt = document.querySelector(".settings-backdrop")?.innerText || "";
   return {
     verLine: (txt.match(/v?\d+\.\d+\.\d+/g) || []).slice(0, 3),
-    hasVersion: /1\.5\.3/.test(txt),
+    hasVersion: /1\.5\.4/.test(txt),
   };
 });
 console.log("ABOUT", JSON.stringify(about));
@@ -57,3 +57,4 @@ const state = await page.evaluate(() => ({
 }));
 console.log("STATE", JSON.stringify(state));
 await b.close();
+
