@@ -28,6 +28,12 @@ export interface ColorTokens {
   accent: string;
   accentSoft: string;
   accent2: string;
+  /**
+   * 强调底上的文字色。深色基调的强调色是亮色（#F0AE55 之类），白字只有 1.9:1，
+   * 必须压深墨；浅色基调的强调色够深，白字才达标。所以这一项必须随配色 × 明暗各自给，
+   * 不能像以前那样在 CSS 里写死 #fff / #04110f。
+   */
+  onAccent: string;
   ok: string;
   warn: string;
   danger: string;
@@ -44,10 +50,11 @@ export const darkColors: ColorTokens = {
   lineStrong: "#2E3D50",
   fg: "#E9EFF8",
   fg2: "#A7B4C6",
-  fg3: "#7C8DA8",
+  fg3: "#8393AC",
   accent: "#2ED3B7",
   accentSoft: "rgba(46,211,183,0.14)",
   accent2: "#4F8CFF",
+  onAccent: "#04110F",
   ok: "#3DDC97",
   warn: "#F5A524",
   danger: "#F0546A",
@@ -64,10 +71,11 @@ export const lightColors: ColorTokens = {
   lineStrong: "#C4D2E3",
   fg: "#15202B",
   fg2: "#4A5A6E",
-  fg3: "#5F7086",
+  fg3: "#58687C",
   accent: "#0A8571",
   accentSoft: "rgba(10,133,113,0.12)",
   accent2: "#2E6FE0",
+  onAccent: "#FFFFFF",
   ok: "#0F7F59",
   warn: "#96600A",
   danger: "#D22F4A",
@@ -141,10 +149,11 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
       lineStrong: "#2D4671",
       fg: "#E6EEFB",
       fg2: "#A9BCDA",
-      fg3: "#7B90B4",
+      fg3: "#8699BA",
       accent: "#5AA6FF",
       accentSoft: "rgba(90,166,255,0.16)",
       accent2: "#59E0C6",
+      onAccent: "#04101F",
       ok: "#4BD6A0",
       warn: "#F2AE45",
       danger: "#F2687E",
@@ -160,10 +169,11 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
       lineStrong: "#B4C8E4",
       fg: "#0F1E33",
       fg2: "#3E5677",
-      fg3: "#5B7395",
+      fg3: "#506583",
       accent: "#1A64CC",
       accentSoft: "rgba(26,100,204,0.12)",
       accent2: "#0B8D7B",
+      onAccent: "#FFFFFF",
       ok: "#12865C",
       warn: "#8F5600",
       danger: "#BE2A46",
@@ -184,10 +194,11 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
       lineStrong: "#54422F",
       fg: "#F7EEE2",
       fg2: "#CDBBA6",
-      fg3: "#A08B74",
+      fg3: "#A5917B",
       accent: "#F0AE55",
       accentSoft: "rgba(240,174,85,0.16)",
       accent2: "#8FB4D8",
+      onAccent: "#1A1206",
       ok: "#6CC48F",
       warn: "#F0B44F",
       danger: "#EE7568",
@@ -203,10 +214,11 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
       lineStrong: "#CBB89E",
       fg: "#2A2118",
       fg2: "#584634",
-      fg3: "#77604A",
+      fg3: "#755E49",
       accent: "#9C5B06",
       accentSoft: "rgba(156,91,6,0.12)",
       accent2: "#2A6AA3",
+      onAccent: "#FFFFFF",
       ok: "#186E45",
       warn: "#815100",
       danger: "#B0332C",
@@ -227,10 +239,11 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
       lineStrong: "#345548",
       fg: "#E7F2ED",
       fg2: "#ABC5BA",
-      fg3: "#81998B",
+      fg3: "#889F91",
       accent: "#4BD79C",
       accentSoft: "rgba(75,215,156,0.15)",
       accent2: "#83C2FF",
+      onAccent: "#04120C",
       ok: "#4BD79C",
       warn: "#EFB055",
       danger: "#F0707A",
@@ -246,10 +259,11 @@ export const palettes: Record<PaletteId, PaletteDefinition> = {
       lineStrong: "#B6CCBE",
       fg: "#14261D",
       fg2: "#3C5949",
-      fg3: "#5A7566",
+      fg3: "#526B5D",
       accent: "#0C8159",
       accentSoft: "rgba(12,129,89,0.12)",
       accent2: "#2A69A8",
+      onAccent: "#FFFFFF",
       ok: "#0F724C",
       warn: "#8C5A00",
       danger: "#B42B44",
@@ -278,6 +292,7 @@ export const higColors: Record<ThemeMode, ColorTokens> = {
     accent: "#007AFF", // custom：kit 无 accent swatch，取系统蓝
     accentSoft: "rgba(0,122,255,0.12)", // custom：选中弱底，取 HIG 蓝 12%（kit 无对应 swatch）
     accent2: "#0064E1", // custom：选中实底
+    onAccent: "#FFFFFF", // kit 填充按钮上的白字；底用 accent2（白/系统蓝只有 4.02:1，达不到 AA）
     ok: "#34C759", // kit System Colors/Light/4 Green
     warn: "#FF8D28", // kit System Colors/Light/2 Orange
     danger: "#FF383C", // kit System Colors/Light/1 Red
@@ -297,6 +312,7 @@ export const higColors: Record<ThemeMode, ColorTokens> = {
     accent: "#007AFF", // custom
     accentSoft: "rgba(0,122,255,0.22)", // custom：暗色下蓝 22%，保证选中行可辨
     accent2: "#0059D1", // custom
+    onAccent: "#FFFFFF", // kit 填充按钮白字；底用 accent2（白/系统蓝 3.6:1，不达 AA）
     ok: "#30D158", // kit System Colors/Dark/4 Green
     warn: "#FF9230", // kit System Colors/Dark/2 Orange
     danger: "#FF4245", // kit System Colors/Dark/1 Red
@@ -339,6 +355,7 @@ const CSS_VAR_MAP: Array<[keyof ColorTokens, string]> = [
   ["accent", "--ff-accent"],
   ["accentSoft", "--ff-accent-soft"],
   ["accent2", "--ff-accent2"],
+  ["onAccent", "--ff-on-accent"],
   ["ok", "--ff-ok"],
   ["warn", "--ff-warn"],
   ["danger", "--ff-danger"],

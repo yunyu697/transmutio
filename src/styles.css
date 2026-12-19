@@ -61,12 +61,46 @@
   --ds-color-dim: color-mix(in srgb, #000 45%, transparent);
   --ds-color-focus-ring: var(--ff-accent);
   /* 强调底上的文字：深色基调的强调色是亮色 → 深字；浅色基调是深色 → 白字。
-     两套配色各自最优，不用一处硬编码去凑（深色下 #04110f/亮绿 = 10.1:1，浅色下白/深绿 = 4.56:1）。 */
-  --ds-color-on-accent: #04110f;
+     这一对由令牌按配色 × 明暗各自给出（ColorTokens.onAccent），这里只翻译，不再写死。 */
+  --ds-color-on-accent: var(--ff-on-accent);
+  /* 状态底（成功/警告/危险）上的文字。品牌皮肤浅色基调的状态色都压得够深，用白字；
+     深色基调与 HIG 皮肤的状态色是亮色（#F2AE45 / #FF8D28 之类），必须压深墨，否则白字只有 2:1。 */
+  --ds-color-on-status: #0D0D0D;
+  /* 需要承载文字的主操作底色。品牌皮肤就是强调色；HIG 皮肤换成 accent2——
+     白字压在系统蓝 #007AFF 上只有 4.02:1，压不过 AA，kit 又没有更深的蓝，只能退到 accent2。 */
+  --ds-color-accent-fill: var(--ds-color-accent);
+  /* 芯片底（键位提示 .kbd、参数标签 .tag）上的字。品牌皮肤沿用二级文字；
+     HIG 皮肤的芯片底是 kit 的填充灰 #464646，0.55 白压上去只有 4.15:1，小字不够读，见下面的覆盖。 */
+  --ds-color-chip-ink: var(--ds-color-text-2);
+  /* 需要当「文字」用的警告色。品牌皮肤的 warn 本身就是深琥珀，直接可用；
+     HIG 浅色的 warn 是 #FF8D28（亮橙），只够做色块，压成文字只有 2.14:1，见下面的覆盖。 */
+  --ds-color-warn-ink: var(--ds-color-warn);
 }
 
 :root[data-theme="light"] {
-  --ds-color-on-accent: #ffffff;
+  --ds-color-on-status: #ffffff;
+}
+
+:root[data-skin="hig"] {
+  --ds-color-accent-fill: var(--ff-accent2);
+  --ds-color-on-status: #0d0d0d;
+  /* HIG 的三级文字（Labels/Dark/3 = 25% 白、Light/3 = 25% 黑）是 kit 原值，压在窗口底上
+     只有 2.2:1，只够做分隔性装饰，不够读。这个槽在本项目里承载的是「参数说明、标签、小字」，
+     所以 HIG 皮肤下把它指到二级文字：色值仍是 kit 的，只是换成可读的那一档。 */
+  --ds-color-text-muted: var(--ff-fg2);
+  --ds-color-chip-ink: var(--ff-fg);
+}
+
+:root[data-skin="hig"][data-theme="light"] {
+  --ds-color-on-status: #0d0d0d;
+  /* HIG 浅色的二级文字（Labels/Light/2 = 50% 黑）压在白底上只有 3.98:1，13px 读不清；
+     kit 没有更深的一档「二级」，所以浅色基调的二级 / 弱化文字都提到一级文字，
+     层级改由字号与字重承担——宁可更实，也不让说明文字糊掉。 */
+  --ds-color-text-2: var(--ff-fg);
+  --ds-color-text-muted: var(--ff-fg);
+  --ds-color-chip-ink: var(--ff-fg);
+  /* 亮橙 #FF8D28 压在白底上 2.14:1，只够做色块；文字用一级文字，橙色留在边框上。 */
+  --ds-color-warn-ink: var(--ff-fg);
 }
 
 /* ---------------------------------------------------------------
@@ -94,9 +128,6 @@
   --ds-control-h-md: 24px;
   --ds-row-h-lg: 40px;
   --ds-row-h-header: 24px;
-
-  /* 强调底上的文字：HIG 蓝底一律白字，浅色深色都如此 */
-  --ds-color-on-accent: #ffffff;
 }
 
 * {
@@ -194,7 +225,7 @@ button {
   width: 24px;
   height: 24px;
   border-radius: var(--ds-radius-role-control);
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   color: var(--ds-color-on-accent);
   display: grid;
   place-items: center;
@@ -242,7 +273,8 @@ button {
   padding: 2.5px 5px;
   border-radius: 4px;
   background: var(--ds-color-surface-3);
-  color: var(--ds-color-text-muted);
+  /* 键帽压在 surface-3 上：HIG 深色的三级文字（0.55 白）只有 4.15:1，统一走芯片字色 */
+  color: var(--ds-color-chip-ink);
 }
 .top .eng {
   width: 18px;
@@ -364,7 +396,7 @@ button {
 }
 /* 主按钮：纯强调槽，不加渐变（渐变是装饰，不是层级；两色过渡还会把按钮底色的对比度拉到不可控） */
 .btn.primary {
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   border-color: transparent;
   color: var(--ds-color-on-accent);
   font-weight: var(--ds-font-weight-600);
@@ -702,7 +734,7 @@ button {
   position: absolute;
   top: -4px;
   right: -4px;
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   color: var(--ds-color-on-accent);
   border-radius: var(--ds-radius-role-pill);
   font-size: var(--ds-type-role-caption);
@@ -1219,7 +1251,7 @@ button {
   border: var(--ds-border-hairline) solid var(--ds-color-line-strong);
   border-radius: var(--ds-radius-role-tag);
   background: var(--ds-color-surface-3);
-  color: var(--ds-color-text-2);
+  color: var(--ds-color-chip-ink);
   font-family: var(--ds-font-mono);
   font-size: var(--ds-type-role-caption);
   line-height: 1.2;
@@ -1364,7 +1396,7 @@ button {
   right: 0;
   height: var(--ds-border-focus);
   z-index: 5;
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   pointer-events: none;
 }
 .fl-ghost {
@@ -1842,7 +1874,7 @@ body.fl-marquee {
   padding: 1px var(--ds-space-3);
   border-radius: var(--ds-radius-role-pill);
   background: var(--ds-color-surface-3);
-  color: var(--ds-color-text-muted);
+  color: var(--ds-color-chip-ink);
 }
 .field > label .tag.hw {
   background: color-mix(in srgb, var(--ds-color-accent-2) 16%, transparent);
@@ -2141,7 +2173,7 @@ input[aria-invalid="true"],
 }
 .switch.on::after {
   transform: translateX(16px);
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
 }
 
 .enc-option {
@@ -2321,8 +2353,8 @@ input[aria-invalid="true"],
   height: 32px;
   border-radius: var(--ds-radius-role-control);
   overflow: hidden;
-  background: var(--ds-color-accent);
-  color: #fff;
+  background: var(--ds-color-accent-fill);
+  color: var(--ds-color-on-accent);
 }
 .add .main {
   flex: 1;
@@ -2374,8 +2406,11 @@ input[aria-invalid="true"],
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--ds-color-accent);
+  /* 色标圆点压在强调底按钮上：圆点用「强调底文字色」、字母用「强调填充色」，
+     两者互为反色，四个配色 × 明暗都是 5.4:1 以上；以前是白圆 + 强调色字母，
+     亮强调色（琥珀 #F0AE55、GPL 蓝 #007AFF）上只有 1.8:1，字母基本看不见。 */
+  background: var(--ds-color-on-accent);
+  color: var(--ds-color-accent-fill);
   font-size: 10px;
   font-weight: 700;
   font-style: normal;
@@ -2723,7 +2758,7 @@ input[aria-invalid="true"],
 }
 .flavor-tag.gpl {
   border-color: var(--ds-color-warn);
-  color: var(--ds-color-warn);
+  color: var(--ds-color-warn-ink);
 }
 .flavor-build {
   margin-left: var(--ds-space-1);
@@ -3743,13 +3778,13 @@ input[aria-invalid="true"],
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--ds-color-on-status);
   font-size: 10px;
   font-weight: 700;
   font-style: normal;
 }
 .tcfg .cd.c0 {
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
 }
 .tcfg .cd.c1 {
   background: var(--ds-color-warn);
@@ -3811,7 +3846,7 @@ input[aria-invalid="true"],
 .tpg .bar i {
   display: block;
   height: 100%;
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   border-radius: inherit;
 }
 .tpg em {
@@ -3844,7 +3879,7 @@ input[aria-invalid="true"],
   flex: 0 0 6px;
 }
 .trow[data-st="running"] .tst i {
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
 }
 .trow[data-st="done"] .tst i {
   background: var(--ds-color-success);
@@ -4109,7 +4144,7 @@ input[aria-invalid="true"],
 }
 .copt[data-on="1"] .rd {
   border-color: var(--ds-color-accent);
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   box-shadow: inset 0 0 0 2.5px var(--ds-color-surface);
 }
 .copt .nm {
@@ -4600,8 +4635,8 @@ input[aria-invalid="true"],
   top: 4px;
   padding: 1px 6px;
   border-radius: var(--ds-radius-tag);
-  background: var(--ds-color-accent);
-  color: #fff;
+  background: var(--ds-color-accent-fill);
+  color: var(--ds-color-on-accent);
   font-size: 10px;
   line-height: 16px;
   white-space: nowrap;
@@ -4623,7 +4658,7 @@ input[aria-invalid="true"],
   height: 22px;
   margin-top: -11px;
   border-radius: 3px;
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   cursor: ew-resize;
 }
 .pv-g.l {
@@ -4638,7 +4673,7 @@ input[aria-invalid="true"],
   bottom: 20px;
   width: 2px;
   z-index: 4;
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   pointer-events: none;
 }
 .pv-play2::before {
@@ -4649,7 +4684,7 @@ input[aria-invalid="true"],
   width: 10px;
   height: 8px;
   border-radius: 2px;
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
 }
 .pv-play2.live {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 35%, transparent);
@@ -5831,7 +5866,7 @@ input[aria-invalid="true"],
   flex: 0 0 auto;
 }
 .qdot[data-busy="1"] {
-  background: var(--ds-color-accent);
+  background: var(--ds-color-accent-fill);
   box-shadow: 0 0 0 3px var(--ds-color-accent-weak);
 }
 .qfaint {
