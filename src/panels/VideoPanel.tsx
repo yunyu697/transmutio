@@ -42,7 +42,7 @@ import { precheckVideos } from "../lib/videoPrecheck";
 import { PresetBar } from "../components/PresetBar";
 import { findMethod } from "../catalog";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
-import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
+import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 /** 体积粗估：给任意一套参数算 bytes，场景 chip 的「≈N%」和底栏估算共用。 */
 function estimateBytesFor(p: VideoParams, duration: number, sourceVideoKbps: number, sourceAudioKbps: number) {
@@ -680,6 +680,15 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     if (sceneId === scene.id) setSceneId("custom");
     toast(`已删除预设「${scene.name}」`, "info");
   };
+
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(methodId, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
+  };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
   useEffect(() => {
@@ -1306,6 +1315,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>

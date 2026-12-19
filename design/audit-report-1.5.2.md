@@ -528,3 +528,13 @@ U-38（同屏两套预设：右栏 chips 与底栏 select）、U-39（4 套配�
 - 分发 zip：`Transmutio_GPL_1.5.4_x64-portable.zip` 3,907,342 B、外层 sha256 `9011745facc0f02cb55c9bc4367c0a4be31d76639cb9ef2cbf6bd5dc1a497f37`。
 
 发版过程两处非代码问题：改版本文件让「最新源码 mtime」前进，`ship` 首跑仍按旧判据报「报告早于源码」→ 需走「ship → 两段 `--judge` → `--gate` → `seal --write` → `--structure`」；tag 与本轮修复同批 push 会在 CI 未跑完时被 provenance guard 拒 → 必须先等 CI 绿再单独推 tag。
+
+### 13.7 第十轮：数字输入守卫与预设定名（2026-12-20）
+
+13.6 之后剩下的 P2 里，两件「用户会真的踩到」的事本轮收口（台账 U-24 fixed，U-33 补上当初一并缺的改名）：
+
+- **数字输入守卫（U-24）**：46 个 `type="number"` 各自带着 `min`/`max`，但浏览器只拦箭头，手输照样放行——CRF 999、宽 0 都会原样拼进 FFmpeg 命令。没有逐个控件重写 46 遍，而是新增 `src/lib/numberGuard.ts` 在 `App` 根节点接 `onInputCapture` / `onBlurCapture`：编辑中越界立刻 `aria-invalid="true"` + `data-num-invalid`（边框转 danger、`title` 换成「只能填 1–60」）；失焦用原生 value setter + `input` 事件把夹回值真正写回 React 状态，并 toast 说清「帧率（fps）只能填 1–60，已按 60 采用」。空值不判越界（清空重填的中间态不该飘红）；以后新增控件自带 `min`/`max` 即自动生效。
+- **自建预设定名（U-33 收尾）**：`scenes.ts` 加 `sceneNameError` / `renameSceneInList` / `renameCustomScene`，空名、超 12 字、与本方法任一预设重名一律拒；9 处自建预设状态各加 `renameScene`。入口三个：chip 右键「重命名…」、选中后 F2、参数栏右键「重命名当前预设…」。改名就在 chip 的位置就地输入，回车保存、Esc 取消，错误文案出在同一行说明位并转 danger 色，不额外加一行、不弹窗。
+- 重名必须拒的原因：内置名「通用分发」与自建同名时，界面上会出现两个一模一样的 chip，套哪个全凭运气——第一版只跟自建列表比，探针立刻抓到（`与内置同名被拒` 失败），改成传入「本方法全部预设」才对。
+
+实机断言 `design/audit/probe11-guard.mjs` 29/29（帧率 999 → 标红 → 失焦夹回 60 + toast；宽 0 → 夹回 1；30 不标红；改名进入即焦点在原值、`maxLength` 12、空名与同名均被拒且不退出编辑、改名落地 chip 换名、Esc 取消不改名、F2 入口、内置预设不给改名、收尾删掉测试预设），第九轮 `probe9-surface.mjs` 回归 35/35。

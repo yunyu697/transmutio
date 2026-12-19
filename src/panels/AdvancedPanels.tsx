@@ -12,7 +12,7 @@ import { SeqPlanCard } from "../components/SeqPlan";
 import { planFramesBatch } from "../lib/framesPlan";
 import { seqPlan } from "../lib/seqPlan";
 import { ExifPlan, exifWritable, EXIF_EXTENSIONS } from "../components/ExifPlan";
-import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
+import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 type CommonProps = {
   methodId: string;
@@ -72,9 +72,18 @@ function useScenes<T extends object>(methodId: string, params: T, setParams: (ne
     setSceneId((prev) => (prev === scene.id ? "custom" : prev));
     toast(`已删除预设「${scene.name}」`, "info");
   };
+
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(methodId, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
+  };
   const builtinCount = scenesFor(methodId).length;
   const cfg = { letter: activeScene ? letterOf(activeScene.id) : "A", name: activeScene?.short ?? "手动" };
-  return { scenes, sceneId, setSceneId, activeScene, applyScene, addScene, removeScene, builtinCount, letterOf, cfg };
+  return { scenes, sceneId, setSceneId, activeScene, applyScene, addScene, removeScene, renameScene, builtinCount, letterOf, cfg };
 }
 
 /* 预设块已抽到 components/PresetBlock.tsx，与其它面板共用一份。 */
@@ -265,6 +274,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
               onApply={sc.applyScene}
               onAdd={sc.addScene}
               onRemove={sc.removeScene}
+                 onRename={sc.renameScene}
             />
             <div className="sl">参数</div>
             <Field label="帧率（fps）">
@@ -487,6 +497,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
               onApply={sc.applyScene}
               onAdd={sc.addScene}
               onRemove={sc.removeScene}
+                 onRename={sc.renameScene}
             />
             <div className="sl">参数</div>
             <div className="row2">
@@ -654,6 +665,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
               onApply={sc.applyScene}
               onAdd={sc.addScene}
               onRemove={sc.removeScene}
+                 onRename={sc.renameScene}
             />
             <div className="sl">参数</div>
             <div className="row2">
@@ -933,6 +945,7 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               onApply={sc.applyScene}
               onAdd={sc.addScene}
               onRemove={sc.removeScene}
+                 onRename={sc.renameScene}
             />
             <div className="sl">参数</div>
             <Field label="描述">
@@ -1113,6 +1126,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               onApply={sc.applyScene}
               onAdd={sc.addScene}
               onRemove={sc.removeScene}
+                 onRename={sc.renameScene}
             />
             <div className="sl">参数</div>
             <Field label={`质量 ${prefs.quality}`}>

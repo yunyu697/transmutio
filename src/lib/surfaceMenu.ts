@@ -24,6 +24,8 @@ export interface ScenesSurface {
   total: number;
   custom: number;
   save: () => void;
+  /** 仅当当前生效的是自建预设时给，用于「重命名当前预设」。 */
+  renameActive?: () => void;
   /** 仅当当前生效的是自建预设时给，用于「删除当前预设」。 */
   removeActive?: () => void;
 }

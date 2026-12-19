@@ -19,7 +19,7 @@ import { Icon } from "../components/Icon";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
 import { findMethod } from "../catalog";
-import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
+import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 export interface CompositePanelProps {
   methodId: string;
@@ -110,6 +110,15 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
     saveCustomScenes(methodId, next);
     if (sceneId === scene.id) setSceneId("custom");
     toast(`已删除预设「${scene.name}」`, "info");
+  };
+
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(methodId, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
   };
 
   const set = <K extends keyof MergeParams>(key: K, value: MergeParams[K]) => {
@@ -225,6 +234,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>
@@ -394,6 +404,15 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     toast(`已删除预设「${scene.name}」`, "info");
   };
 
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(methodId, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
+  };
+
   const set = <K extends keyof MuxParams>(key: K, value: MuxParams[K]) => {
     setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
@@ -523,6 +542,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>
@@ -669,6 +689,15 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     toast(`已删除预设「${scene.name}」`, "info");
   };
 
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(methodId, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
+  };
+
   const set = <K extends keyof GifParams>(key: K, value: GifParams[K]) => {
     setSceneId("custom");
     setParams((prev) => ({ ...prev, [key]: value }));
@@ -780,6 +809,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>

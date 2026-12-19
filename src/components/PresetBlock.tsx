@@ -1,13 +1,13 @@
 /**
  * 预设块：「预设 + 数量 + ＋」→ chips → 说明。
- * 点一下换整套参数；自建预设常驻一个删除 ×，右键还给一层「删除这个预设」菜单。
- * 内置预设不可删（删了等于改内置定义），只保留套用。
+ * 点一下换整套参数；自建预设常驻一个删除 ×，右键还给一层「删除这个预设 / 重命名…」菜单，
+ * 选中 chip 按 F2 也能改名。内置预设不可删、也不可改名（改了等于改内置定义），只保留套用。
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ContextMenu, type MenuEntry } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { registerSurface } from "../lib/surfaceMenu";
-import type { Scene } from "../lib/scenes";
+import { SCENE_NAME_MAX, type Scene } from "../lib/scenes";
 
 export interface PresetBlockProps {
   scenes: Scene[];
@@ -19,19 +19,69 @@ export interface PresetBlockProps {
   onApply: (scene: Scene) => void;
   onAdd: () => void;
   onRemove?: (scene: Scene) => void;
+  /** 改名：返回错误文案表示不改（空名 / 超长 / 重名），返回 null 表示已改。 */
+  onRename?: (scene: Scene, name: string) => string | null;
 }
 
-export function PresetBlock({ scenes, activeScene, builtinCount, pct, onApply, onAdd, onRemove }: PresetBlockProps) {
+export function PresetBlock({
+  scenes,
+  activeScene,
+  builtinCount,
+  pct,
+  onApply,
+  onAdd,
+  onRemove,
+  onRename,
+}: PresetBlockProps) {
   const [menu, setMenu] = useState<{ x: number; y: number; scene: Scene } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; draft: string; error: string | null } | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const hintId = useId();
 
   const isCustom = (scene: Scene) => {
     const index = scenes.findIndex((item) => item.id === scene.id);
     return index >= 0 && index >= builtinCount;
   };
 
+  const startRename = (scene: Scene) => {
+    if (!onRename || !isCustom(scene)) return;
+    setMenu(null);
+    setEdit({ id: scene.id, draft: scene.name, error: null });
+  };
+
+  /** 提交改名：错误就地显示在说明行，不关输入框，用户可以直接改。 */
+  const commitRename = () => {
+    if (!edit || !onRename) return;
+    const scene = scenes.find((item) => item.id === edit.id);
+    if (!scene) {
+      setEdit(null);
+      return;
+    }
+    const error = onRename(scene, edit.draft);
+    setEdit(error ? { ...edit, error } : null);
+  };
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [edit?.id]);
+
   const menuEntries = (scene: Scene): MenuEntry[] => {
     const entries: MenuEntry[] = [];
+    if (onRename && isCustom(scene)) {
+      entries.push({
+        type: "item",
+        id: "rename-preset",
+        label: "重命名…",
+        icon: "pencil",
+        shortcut: "F2",
+        onSelect: () => startRename(scene),
+      });
+    }
     if (onRemove && isCustom(scene)) {
+      if (entries.length) entries.push({ type: "separator", id: "sep-preset" });
       entries.push({
         type: "item",
         id: "remove-preset",
@@ -48,13 +98,14 @@ export function PresetBlock({ scenes, activeScene, builtinCount, pct, onApply, o
   };
 
   // 参数栏右键（U-34）：登记预设动作。App 在 .inspector 上接住右键后再来取这一份，
-  // 所以「存为预设 / 删当前预设」跟 ＋ 与 × 是同一套实现，不是另做一份。
+  // 所以「存为预设 / 改名 / 删当前预设」跟 ＋ 与 × 是同一套实现，不是另做一份。
   const surfaceRef = useRef({
     activeName: null as string | null,
     total: 0,
     custom: 0,
     save: () => {},
     removeActive: undefined as (() => void) | undefined,
+    renameActive: undefined as (() => void) | undefined,
   });
   surfaceRef.current = {
     activeName: activeScene?.name ?? null,
@@ -63,8 +114,11 @@ export function PresetBlock({ scenes, activeScene, builtinCount, pct, onApply, o
     save: onAdd,
     removeActive:
       onRemove && activeScene && isCustom(activeScene) ? () => onRemove(activeScene) : undefined,
+    renameActive:
+      onRename && activeScene && isCustom(activeScene) ? () => startRename(activeScene) : undefined,
   };
   useEffect(() => registerSurface("scenes", () => surfaceRef.current), []);
+
 
   return (
     <div className="sec">
@@ -79,13 +133,45 @@ export function PresetBlock({ scenes, activeScene, builtinCount, pct, onApply, o
           {scenes.map((scene) => {
             const custom = isCustom(scene);
             const ratio = pct ? pct(scene) : null;
+            if (edit && edit.id === scene.id) {
+              return (
+                <div className="ps-cell custom editing" key={scene.id}>
+                  <input
+                    ref={inputRef}
+                    className="ps ps-edit"
+                    value={edit.draft}
+                    maxLength={SCENE_NAME_MAX}
+                    aria-label={`预设名 ${scene.name}`}
+                    aria-invalid={edit.error ? "true" : undefined}
+                    aria-describedby={hintId}
+                    onChange={(event) => setEdit({ ...edit, draft: event.target.value, error: null })}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        commitRename();
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        setEdit(null);
+                      }
+                    }}
+                    onBlur={commitRename}
+                  />
+                </div>
+              );
+            }
             return (
               <div className={`ps-cell${custom ? " custom" : ""}`} key={scene.id}>
                 <button
                   type="button"
                   className={`ps${activeScene?.id === scene.id ? " on" : ""}`}
-                  title={scene.why}
+                  title={custom && onRename ? `${scene.why} · 右键或 F2 可重命名` : scene.why}
                   onClick={() => onApply(scene)}
+                  onKeyDown={(event) => {
+                    if (event.key === "F2") {
+                      event.preventDefault();
+                      startRename(scene);
+                    }
+                  }}
                   onContextMenu={(event) => {
                     event.preventDefault();
                     setMenu({ x: event.clientX, y: event.clientY, scene });
@@ -110,8 +196,10 @@ export function PresetBlock({ scenes, activeScene, builtinCount, pct, onApply, o
           })}
         </div>
       ) : null}
-      <div className="ph">
-        {activeScene?.why ?? (scenes.length ? "选一个预设，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
+      <div className={edit?.error ? "ph bad" : "ph"} id={hintId} aria-live={edit?.error ? "polite" : undefined}>
+        {edit
+          ? edit.error ?? `改名 ${edit.draft.trim().length}/${SCENE_NAME_MAX} · 回车保存，Esc 取消`
+          : activeScene?.why ?? (scenes.length ? "选一个预设，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
       </div>
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} entries={menuEntries(menu.scene)} onClose={() => setMenu(null)} label="预设菜单" />

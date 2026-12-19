@@ -1998,6 +1998,26 @@ body.fl-marquee {
   font-size: var(--ds-type-role-caption);
   color: var(--ds-color-text-muted);
 }
+/* 自建预设行内改名：输入框直接占 chip 的位置，尺寸与 chip 一致，眼睛不用跳 */
+.ps-edit {
+  padding: 0 9px;
+  cursor: text;
+  font-weight: var(--ds-font-weight-600);
+}
+.ps-edit:focus-visible {
+  outline: 2px solid var(--ds-color-focus-ring);
+  outline-offset: 2px;
+}
+/* 改名的错误提示复用说明行：位置不变，只换颜色与文案，不额外加一行 */
+.ph.bad {
+  color: var(--ds-color-danger);
+}
+/* 数字越界（U-24）：边框转告警色；aria-invalid 是语义，不只靠颜色传意 */
+input[aria-invalid="true"],
+.input[aria-invalid="true"] {
+  border-color: var(--ds-color-danger);
+  box-shadow: inset 0 0 0 1px var(--ds-color-danger);
+}
 
 .inspector .group {
   border: 0;

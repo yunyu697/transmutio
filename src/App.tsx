@@ -13,6 +13,7 @@ import { TaskList } from "./components/TaskList";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { ContextMenu, type MenuEntry } from "./components/ContextMenu";
 import { filesSurface, scenesSurface } from "./lib/surfaceMenu";
+import { guardNumberBlur, guardNumberInput } from "./lib/numberGuard";
 import { SetupWizard } from "./components/SetupWizard";
 import { VideoPanel } from "./panels/VideoPanel";
 import { AudioPanel } from "./panels/AudioPanel";
@@ -268,6 +269,15 @@ export default function App() {
           onSelect: () => {},
         });
         entries.push({ type: "item", id: "scene-save", label: "把当前参数存为预设", onSelect: sc.save });
+        if (sc.renameActive) {
+          entries.push({
+            type: "item",
+            id: "scene-rename",
+            label: "重命名当前预设…",
+            icon: "pencil",
+            onSelect: sc.renameActive,
+          });
+        }
         if (sc.removeActive) {
           entries.push({
             type: "item",
@@ -468,7 +478,12 @@ export default function App() {
     : 0;
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      // 数字输入守卫（U-24）：在根节点统一按控件自己的 min/max 执行，46 个输入一起管住。
+      onInputCapture={guardNumberInput}
+      onBlurCapture={(event) => guardNumberBlur(event, toast)}
+    >
       {bootDone && !needsSetup ? (
         <header className="top">
           <button

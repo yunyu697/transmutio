@@ -63,6 +63,50 @@ export function saveCustomScenes(methodId: string, list: Scene[]) {
   }
 }
 
+/** 自建预设名的长度上限：chip 一行放得下 12 个字（内置最长的「统一 1080p 补黑边」正好 12）。 */
+export const SCENE_NAME_MAX = 12;
+
+/**
+ * 改名前的校验：空名、超长、与同方法的其它预设重名一律拒。
+ * 重名必须拒——否则两个 chip 长得一模一样，套用哪一个全凭运气。
+ * 返回 null 表示可以改。
+ */
+export function sceneNameError(name: string, others: Scene[]): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return "名字不能为空";
+  if ([...trimmed].length > SCENE_NAME_MAX) return `最多 ${SCENE_NAME_MAX} 个字`;
+  if (others.some((scene) => scene.name === trimmed)) return `已有同名预设「${trimmed}」`;
+  return null;
+}
+
+/**
+ * 改名：只动名字（short 是任务行里的配置色标字母，由面板自己算），params 一个字都不碰，
+ * 所以改完名字仍是同一套参数，不会因为你重命名而变成「手动」。
+ *
+ * `others` 要传「本方法的全部预设」（内置 + 自建），否则内置已占用的名字拦不住，
+ * 面板里会出现两个一模一样的 chip。
+ */
+export function renameSceneInList(
+  list: Scene[],
+  id: string,
+  raw: string,
+  others: Scene[] = list,
+): { list: Scene[]; name: string; error: null } | { list: null; name: null; error: string } {
+  const name = raw.trim();
+  const taken = others.filter((scene) => scene.id !== id);
+  const error = sceneNameError(name, taken);
+  if (error) return { list: null, name: null, error };
+  return { list: list.map((scene) => (scene.id === id ? { ...scene, name } : scene)), name, error: null };
+}
+
+/** 改名并落盘：校验不过就什么都不写，成功才覆盖该方法的自建预设。 */
+export function renameCustomScene(key: string, list: Scene[], id: string, raw: string, others: Scene[] = list) {
+  const res = renameSceneInList(list, id, raw, others);
+  if (!res.list) return res;
+  saveCustomScenes(key, res.list);
+  return res;
+}
+
 export const SCENES: Scene[] = [
   // ---- 视频压缩：只想小一点 / 发微信 / 长期归档 ----
   {

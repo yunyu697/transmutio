@@ -27,7 +27,7 @@ import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, fmtTC, wavePath, type StageSpec } from "../components/EditStage";
 import { LoudnessMeter } from "../components/LoudnessMeter";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
-import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
+import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
 const DEFAULT_PARAMS: AudioParams = {
   format: "mp3",
@@ -132,6 +132,15 @@ function AudioTranscode({
     saveCustomScenes(methodId, next);
     if (sceneId === scene.id) setSceneId("custom");
     toast(`已删除预设「${scene.name}」`, "info");
+  };
+
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(methodId, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
@@ -363,6 +372,7 @@ function AudioTranscode({
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>
@@ -858,6 +868,15 @@ function AudioMergePanel({
     if (sceneId === scene.id) setSceneId("custom");
     toast(`已删除预设「${scene.name}」`, "info");
   };
+
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene(key, customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
+  };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
   const patch = (next: Partial<AudioMergeParams>) => {
@@ -1076,6 +1095,7 @@ function AudioMergePanel({
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>
@@ -1216,6 +1236,15 @@ function AudioTrimPanel({
     saveCustomScenes("audio-trim", next);
     if (sceneId === scene.id) setSceneId("custom");
     toast(`已删除预设「${scene.name}」`, "info");
+  };
+
+  /** 自建预设改名：只换名字，参数一个字不动，所以改完仍是同一套参数。 */
+  const renameScene = (scene: Scene, raw: string) => {
+    const res = renameCustomScene("audio-trim", customScenes, scene.id, raw, scenes);
+    if (!res.list) return res.error;
+    setCustomScenes(res.list);
+    toast(`预设已改名为「${res.name}」`, "ok");
+    return null;
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
@@ -1379,6 +1408,7 @@ function AudioTrimPanel({
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
+                 onRename={renameScene}
             />
 
             <div className="sl">参数</div>
