@@ -18,6 +18,22 @@ const page = b.contexts()[0].pages()[0];
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2600);
 
+// 窄窗档：应用启动会按记住的窗口尺寸还原，reload 之后真实窗口又回到大窗，
+// 所以窄窗用 CDP 视口模拟（只改布局视口，不动窗口、不抢前台）。
+// 用法：node design/audit/probe14-geometry.mjs --w 1014 --h 650
+const argv = process.argv.slice(2);
+const argOf = (k) => {
+  const i = argv.indexOf(k);
+  return i >= 0 ? Number(argv[i + 1]) : null;
+};
+const emuW = argOf("--w");
+const emuH = argOf("--h");
+if (emuW && emuH) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setDeviceMetricsOverride", { width: emuW, height: emuH, deviceScaleFactor: 2, mobile: false });
+  await page.waitForTimeout(700);
+}
+
 const fails = [];
 const notes = [];
 const fail = (scope, id, msg) => fails.push(`[${scope}] ${id}: ${msg}`);

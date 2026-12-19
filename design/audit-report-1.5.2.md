@@ -605,3 +605,5 @@ U-27 的层级也在这条线上：带标题组另起一段（24 + 线）、`det
 另外 `probe9-surface` 出现 8 条红（主区右键 / 清空清单 / 排序禁用），查下来是**上一支探针留下的 1 个文件**：这个探针假定从 0 条开始，带文件态时前 8 条必然红。干净启动后 35/35。这条写进坑台账，避免下次误判成回归。
 
 门禁：`npm run ship` 重采（布局变了，结构基线自动作废重记）、`verify:preview:judge` 与 `:judge:skins` 两段重判、`preview-seal --write`（输入 74 个）、`run-parallel --structure`（147 行结构一致）；`setup-ui-check` 106/106、`theme-contrast-check` 143/143、`tsc --noEmit` 0、`probe13-color` 25/25、`probe12-fix` 21/21、`probe11-guard` 29/29。
+
+窄窗档的做法也记一笔：应用启动时会按记住的窗口尺寸还原，`resize-behind.ps1` 之后只要页面 reload，窗口又回到 1400×880——第一轮「窄窗」其实还是大窗（`geo14l.json` 里 `viewport` 写着 1400×880 才发现的）。现在探针支持 `--w 1014 --h 650`，用 CDP `Emulation.setDeviceMetricsOverride` 只改布局视口，不动窗口、不抢前台，量到的 `viewport` 与判据用的视口是同一个字段，作假不了。
