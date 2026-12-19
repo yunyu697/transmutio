@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, type BatchRenameResult, type MediaInfo } from "../lib/api";
 import { registerDropController, routeDrop } from "../lib/fileDropTarget";
+import { registerSurface } from "../lib/surfaceMenu";
 import { moveBlock, sortEntries, type SortDir, type SortKey } from "../lib/fileQueue";
 import { Icon } from "../components/Icon";
 import {
@@ -313,6 +314,26 @@ export function useMediaFiles(
   useEffect(() => {
     startWindowDropBridge();
   }, []);
+
+  // 主区右键菜单（U-34）：登记文件动作，App 那边的右键菜单会取这一份。
+  // 用 ref 存最新值、只登记一次，避免每次 files 变化都重订阅。
+  const surfaceRef = useRef<{
+    count: number;
+    pick: () => unknown;
+    clear: () => void;
+    sortBy: (key: string, dir: string) => void;
+    restore: () => void;
+    sort: { key: string; dir: string } | null;
+  }>({ count: 0, pick, clear, sortBy: sortBy as unknown as (key: string, dir: string) => void, restore: restoreAddedOrder, sort: null });
+  surfaceRef.current = {
+    count: files.length,
+    pick,
+    clear,
+    sortBy: (key: string, dir: string) => sortBy(key as SortKey, dir as SortDir),
+    restore: restoreAddedOrder,
+    sort: sort as { key: string; dir: string } | null,
+  };
+  useEffect(() => registerSurface("files", () => surfaceRef.current), []);
 
   return {
     dropId,

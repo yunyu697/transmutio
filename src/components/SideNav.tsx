@@ -62,11 +62,18 @@ export function SideNav({
         </div>
       ) : (
         <>
-          <label className="searchbox">
+          <label className="searchbox" title="按 / 或 Ctrl+K 聚焦搜索，Esc 清空">
             <Icon name="search" size={13} />
             <input
               value={search}
               onChange={(event) => onSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                // Esc 只清空并退出搜索，不冒泡去关别的层
+                event.stopPropagation();
+                if (search) onSearch("");
+                else event.currentTarget.blur();
+              }}
               placeholder="搜索功能…"
               aria-label="搜索功能"
             />

@@ -501,3 +501,17 @@ U-38（同屏两套预设：右栏 chips 与底栏 select）、U-39（4 套配�
 - 自定义预设仍是「自定义 N」、无重命名入口；`onClone` 已留未接。
 - 1.5.2 的历史改动与本轮改动已合成一个 `fix(ui)` 提交（`b60a98c`），随后作为 `1.5.3` 发版：版本号四处同步、新增 `release-notes/v1.5.3.md`、官方 CLI 重出 GPL 包，实机复验通过（26 屏 `select` 0、设置 5 卡 `dim` 0、序列屏 329→38px、关于页 `v1.5.3`），终版产物 sha256 `91bfbadc3d6a2da241488515b5d0b86102b82faa9bb78ef80a81f002095062d1`。
 
+
+
+### 13.5 第九轮：键盘与右键收口（2026-12-19）
+
+13.4 列的三条 open 项本轮全部改 fixed（台账 U-23 / U-31 / U-34）：
+
+- **U-23 焦点环**：`styles.css` 补全局 `:where(...):focus-visible`（`2px solid var(--ds-color-focus-ring)`、`offset 2px`，`:where()` 保 0 特异性）+ `.searchbox:focus-within`。实测 Tab 后焦点元素 `outline 2px rgb(240,174,85)`，暗底可见。
+- **U-31 快捷键**：顶栏 pill 的 `⌘K` 与搜索框的 `/` 两个承诺，之前都只是文案。`App.tsx` 加全局 keydown：两者都聚焦侧栏搜索，收起态先展开再双 rAF 等输入框挂上；`/` 在输入控件内不劫持。`SideNav` 搜索框配 Esc 两级：先清空、再交焦点。
+- **U-34 右键**：不再「每个面板手写一遍」，新增 `src/lib/surfaceMenu.ts` 登记表 —— `useMediaFiles` 登记文件动作、`PresetBlock` 登记预设动作（一次登记，覆盖全部 9 处预设块与 13 个方法面板），App 在 `.mid` 上按落点分派：主区「加入文件… / 按文件名排序 / 恢复添加顺序 / 清空清单」，参数栏「当前预设信息 / 把当前参数存为预设 / 删除当前预设（仅自建）」。不可用项按真实状态禁用并写明原因（「清单不足 2 条」「已是添加顺序」），不给点了没反应的菜单项。
+
+实机断言 `design/audit/probe9-surface.mjs` 35/35：排序真换序、恢复真回原序、存预设 `.ps` 2→3、删当前预设 3→2、文件行与预设 chip 右键仍只有一层菜单、Tab 焦点环取到 accent 色、Ctrl+K 与 `/` 都进搜索框、Esc 两级、收起态先展开再聚焦。产物 `Transmutio GPL_1.5.3_x64-portable.exe` 8,005,120 B、sha256 `3a52de588379cafa621bef06b0bda9e6f21b59f6cf70009740d8c94a9fc03cd0`。
+
+另：本轮起实机验收不再抢用户前台 —— 新增 `design/audit/launch-behind.ps1`（最小化创建 + `HWND_BOTTOM`/`SWP_NOACTIVATE` 压到 z 序底 + 关遮挡节流），窗口在底层时截图仍完整。
+

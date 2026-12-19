@@ -11,6 +11,8 @@ import { Icon } from "./components/Icon";
 import { MethodGrid } from "./components/MethodGrid";
 import { TaskList } from "./components/TaskList";
 import { SettingsSheet } from "./components/SettingsSheet";
+import { ContextMenu, type MenuEntry } from "./components/ContextMenu";
+import { filesSurface, scenesSurface } from "./lib/surfaceMenu";
 import { SetupWizard } from "./components/SetupWizard";
 import { VideoPanel } from "./panels/VideoPanel";
 import { AudioPanel } from "./panels/AudioPanel";
@@ -46,6 +48,13 @@ export default function App() {
   /** 右侧任务列表的当前行（单选用）。批量动作走独立弹层，不在行内堆按钮。 */
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 主区/参数栏的右键菜单（U-34）：一处渲染，两套条目按落点决定。 */
+  const [surfaceMenu, setSurfaceMenu] = useState<{
+    x: number;
+    y: number;
+    label: string;
+    entries: MenuEntry[];
+  } | null>(null);
   /** 解析后的亮度（「跟随系统」已折算成 light/dark），只用于图标方向，配色由 data-palette 决定。 */
   const [resolvedDark, setResolvedDark] = useState(() => syncTheme(settingsStore.get().brightness, settingsStore.get().palette, settingsStore.get().skin) === "dark");
   const [tools, setTools] = useState<ToolsInfo | null>(null);
@@ -156,6 +165,41 @@ export default function App() {
     return () => window.removeEventListener("transmutio:preset-applied", onApplied);
   }, []);
 
+  /**
+   * U-31：`/` 与 Ctrl/⌘+K 聚焦左栏搜索。
+   * 左栏收起时先展开再聚焦（要等 React 把输入框挂上，所以双 rAF）；
+   * `/` 只在非输入态生效——在输入框里打斜杠是正常输入，不能抢。
+   */
+  useEffect(() => {
+    const focusSearch = () => {
+      if (settingsStore.get().navCollapsed) patchSettings({ navCollapsed: false });
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLInputElement>(".searchbox input");
+          if (!input) return;
+          input.focus();
+          input.select();
+        });
+      });
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (!event.altKey && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        focusSearch();
+        return;
+      }
+      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        focusSearch();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [patchSettings]);
+
   const bootTools = useCallback(
     async (customPath: string, force: boolean) => {
       setProbing(true);
@@ -197,6 +241,88 @@ export default function App() {
     },
     [bootTools, toast],
   );
+
+  /**
+   * 右键表面（U-34）：主区 → 文件动作；参数栏 → 预设动作。
+   * 行内、预设 chip、输入框、已经自己处理过（defaultPrevented）的地方一律让路，
+   * 否则一层右键会弹出两层菜单。
+   */
+  const openSurfaceMenu = (event: React.MouseEvent) => {
+    if (event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest("input, textarea, select, [contenteditable='true'], .ctx-panel, .settings-backdrop")) return;
+    const inInspector = !!target.closest(".inspector");
+    const inMain = !!target.closest(".wb-main");
+    if (!inInspector && !inMain) return;
+
+    const entries: MenuEntry[] = [];
+    if (inInspector) {
+      const sc = scenesSurface();
+      if (sc) {
+        entries.push({
+          type: "item",
+          id: "scene-current",
+          label: sc.activeName ? `当前预设：${sc.activeName}` : "当前：手动调参",
+          disabled: true,
+          onSelect: () => {},
+        });
+        entries.push({ type: "item", id: "scene-save", label: "把当前参数存为预设", onSelect: sc.save });
+        if (sc.removeActive) {
+          entries.push({
+            type: "item",
+            id: "scene-remove",
+            label: "删除当前预设",
+            icon: "trash",
+            danger: true,
+            onSelect: sc.removeActive,
+          });
+        }
+      }
+    } else {
+      const fs = filesSurface();
+      if (fs) {
+        entries.push({ type: "item", id: "add", label: "加入文件…", icon: "folder", onSelect: () => void fs.pick() });
+        entries.push({
+          type: "item",
+          id: "sort-name",
+          label: "按文件名排序",
+          checked: fs.sort?.key === "name",
+          // 0/1 条时排序什么也不会变，别给一个点下去没反应的菜单项。
+          hint: fs.count < 2 ? "清单不足 2 条" : undefined,
+          disabled: fs.count < 2,
+          onSelect: () => fs.sortBy("name", "asc"),
+        });
+        entries.push({
+          type: "item",
+          id: "restore-order",
+          label: "恢复添加顺序",
+          hint: fs.sort ? undefined : "已是添加顺序",
+          disabled: !fs.sort,
+          onSelect: fs.restore,
+        });
+        entries.push({ type: "separator", id: "sep-files" });
+        entries.push({
+          type: "item",
+          id: "clear",
+          label: "清空清单",
+          icon: "trash",
+          danger: true,
+          hint: fs.count ? `${fs.count} 条` : undefined,
+          disabled: fs.count === 0,
+          onSelect: fs.clear,
+        });
+      }
+    }
+    if (!entries.length) return;
+    event.preventDefault();
+    setSurfaceMenu({
+      x: event.clientX,
+      y: event.clientY,
+      label: inInspector ? "参数菜单" : "主区菜单",
+      entries,
+    });
+  };
 
   const currentSection = sections.find((section) => section.id === activeSection) ?? DEFAULT_SECTION;
   const query = search.trim().toLowerCase();
@@ -458,10 +584,19 @@ export default function App() {
               onToggleTheme={toggleBrightness}
               onOpenSettings={() => setSettingsOpen(true)}
             />
-            <section className="mid" aria-label="配置">
+            <section className="mid" aria-label="配置" onContextMenu={openSurfaceMenu}>
               <div className="view" key={viewKey}>
                 {renderPanel()}
               </div>
+              {surfaceMenu ? (
+                <ContextMenu
+                  x={surfaceMenu.x}
+                  y={surfaceMenu.y}
+                  entries={surfaceMenu.entries}
+                  label={surfaceMenu.label}
+                  onClose={() => setSurfaceMenu(null)}
+                />
+              ) : null}
             </section>
             <TaskList
               tasks={taskState.tasks}
