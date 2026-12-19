@@ -538,3 +538,21 @@ U-38（同屏两套预设：右栏 chips 与底栏 select）、U-39（4 套配�
 - 重名必须拒的原因：内置名「通用分发」与自建同名时，界面上会出现两个一模一样的 chip，套哪个全凭运气——第一版只跟自建列表比，探针立刻抓到（`与内置同名被拒` 失败），改成传入「本方法全部预设」才对。
 
 实机断言 `design/audit/probe11-guard.mjs` 29/29（帧率 999 → 标红 → 失焦夹回 60 + toast；宽 0 → 夹回 1；30 不标红；改名进入即焦点在原值、`maxLength` 12、空名与同名均被拒且不退出编辑、改名落地 chip 换名、Esc 取消不改名、F2 入口、内置预设不给改名、收尾删掉测试预设），第九轮 `probe9-surface.mjs` 回归 35/35。
+
+### 13.8 第十一轮：一批 open 集中清（2026-12-20）
+
+用户要求「先清一批 open 项，一起打包」，所以本轮不逐条出包，一批修完只出一个包。先写了只取证的 `design/audit/probe12-recon.mjs` 把台账里仍挂 open 的逐条量一遍——四条描述已经过时（U-10 / U-13 / U-14 / U-15 的缺陷早被 U-39 / U-44 / U-37 / U-35 顺带带走），两条量出来的真身与台账写的不一样（**U-20 不是「被主按钮吃掉」而是 `.toasts{pointer-events:none}` 让内部按钮整体点不动；U-21 是判据假阳性**）。
+
+- **U-20 Toast「撤销」是死按钮**：`.toasts` 容器 `pointer-events:none` 用来让空白区穿透，`.toast` 没把它收回来，于是按钮看得见、`elementFromPoint` 命中点却是 `div.wb-main`。改 `.toast{pointer-events:auto}` 一处。
+- **U-05 Toast 压主按钮**：`.toasts{bottom:48px}` 是写死的锚点，落在底栏里。1 条时侥幸在「加入文件」上方，攒到 3 条容器高 124 就压上去。改由 `App` 量底栏高度：`ResizeObserver` 观察 `.bottombar` + `rAF` + `resize` + 150ms 兜底，`bottom` 跟随底栏高度。第一版在 effect 里同步测量，读到 `bar.top=0` 算出 bottom=892，把 toast 顶到视口外（`cy=-118`），加 `rAF` 与 `top<120` 守卫后修正。
+- **U-07 底栏与投放区说同一句话**：底栏空态句换成「参数实时生效，加入前后都能改」，投放区保留唯一的操作引导（视频 / 音频两处）。
+- **U-08 状态栏 GPL 说三遍**：常驻只留「Transmutio GPL · x264/x265 可用/缺失」，完整构建串进 `.flavor-tag` 的 `title`，整串 212→186 字。连带改 `scripts/setup-ui-check.mjs` 里三条按旧串写死的断言。
+- **U-17 胶囊复述数字**：「队列 1 1 在跑」。改成 `队列` + 状态串（`N 在跑(·M 排队)` / `M 排队(·已暂停)` / `空闲`）。
+- **U-18 任务表「配置」列显示分类词**：三个面板的 `__cfg.name` 兜底分别是「视频」「转码」「转换」，统一成「手动」，与 AdvancedPanels / CompositePanels 一致。
+- **U-22 编码器不可用却能点**：`.enc-option` 只写了 `cursor:not-allowed`。加 `disabled` + `aria-disabled`，实测 6 个不可用项全 `disabled:true`，可用项（AMD AMF、x264）不受影响。
+- **U-21 改判 wontfix**：`inspector-body` 是滚动容器（clientHeight 700 / scrollHeight 1320、1119），越界元素被裁剪祖先裁掉，不会画到底栏——旧判据没算滚动容器，属假阳性。
+- **U-19 转 deferred**：队列态中栏=参数栏是 v12 稿的规定，主区被压是稿子后果；改中栏最小宽必须与稿侧同步，本轮不动。
+
+实机断言 `design/audit/probe12-fix.mjs` 21/21（撤销命中点落回 `button.toast-action` 且点击后 toast 3→2；3 条 toast 与窄窗 1027×685 均 `overlap:false`；状态栏两条新口径 + title 带完整串 + 整串变短；胶囊「2 排队 · 已暂停」且不再复述数字；任务表「A 手动」/ 套预设行「A 分发」；6 个不可用编码器 `disabled:true` 且点击不改选中），`probe11-guard.mjs` 29/29、`probe9-surface.mjs` 35/35 回归通过，`scripts/setup-ui-check.mjs` 106/106。
+
+本轮两处判据自己写错、已修：预设短名实测是「分发」不是「通用分发」；任务「配置」列 `innerText` 是「A手动」无空格。另外「胶囊说清排队与暂停状态」起初一直红，原因是入队后相位自动切任务列表、两个小文件 1 秒跑完，回编辑态只剩「空闲」——改成**先把队列按停再入队**，才稳定量到「排队 · 已暂停」。窗口尺寸调整一律走新增的 `design/audit/resize-behind.ps1`（`SetWindowPos` + `SWP_NOACTIVATE` + `HWND_BOTTOM`），不抢前台。

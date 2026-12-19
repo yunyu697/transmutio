@@ -434,7 +434,8 @@ async function scenarioMissing(browser, origin, results) {
   add("状态栏显示 FFmpeg 就绪", status.includes("FFmpeg"), status.replace(/\s+/g, " ").slice(0, 80));
   add(
     "状态栏标出当前变体与构建配置",
-    status.includes("Transmutio · LGPL") && status.includes("FFmpeg 构建：LGPL"),
+    // U-08 之后常驻只留「有没有 x264/x265」，完整构建串在 title 里。
+    status.includes("Transmutio · x264/x265 缺失"),
     status.replace(/\s+/g, " ").slice(0, 120),
   );
 
@@ -482,7 +483,7 @@ async function scenarioNonfree(browser, origin, results) {
   const status = await text(page, ".statusbar");
   add(
     "状态栏标注 nonfree 构建",
-    status.includes("Transmutio · LGPL") && status.includes("FFmpeg 构建：nonfree"),
+    status.includes("Transmutio · nonfree"),
     status.replace(/\s+/g, " ").slice(0, 100),
   );
 
@@ -574,7 +575,7 @@ async function scenarioGplVariant(browser, origin, results) {
   const status = await text(page, ".statusbar");
   add(
     "GPL 版状态栏标出变体与 GPL 构建",
-    status.includes("Transmutio GPL · GPL") && status.includes("FFmpeg 构建：GPL"),
+    status.includes("Transmutio GPL") && status.includes("x264/x265 可用"),
     status.replace(/\s+/g, " ").slice(0, 120),
   );
   add(

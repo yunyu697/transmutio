@@ -273,7 +273,7 @@ export function ImagePanel({
       const cfg = {
         __cfg: {
           letter: activeScene ? letterOf(activeScene.id) : "A",
-          name: activeScene?.short ?? "转换",
+          name: activeScene?.short ?? "手动",
           // 图片四个方法共用 kind="image"：把方法名带进配置标记，批量换配置才知道该列哪套场景。
           method: methodId,
         },

@@ -3043,6 +3043,9 @@ input[aria-invalid="true"],
   font-size: var(--ds-type-role-body);
   box-shadow: var(--ds-elevation-3);
   max-width: 560px;
+  /* 容器是 pointer-events:none（不吃背景点击），但 toast 自己必须可点：
+     否则「已载入上次预设」那颗「撤销」看得见点不动，elementFromPoint 落到主区（U-20）。 */
+  pointer-events: auto;
 }
 .toast.error {
   border-color: color-mix(in srgb, var(--ds-color-danger) 45%, transparent);

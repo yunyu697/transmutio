@@ -67,6 +67,11 @@ export default function App() {
   const [bootDone, setBootDone] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(0);
+  /**
+   * toast 堆的底边距。底栏（`.bottombar`）高度随方法变（有没有预检行、估算行），
+   * 写死 48px 会让 toast 叠进底栏、压在「加入文件」上（U-05/U-20）。这里跟着底栏实时量。
+   */
+  const [toastBottom, setToastBottom] = useState<number | null>(null);
   /** 应用预设后递增，用于重建面板以读取新的 localStorage 参数。 */
   const [presetNonce, setPresetNonce] = useState(0);
 
@@ -467,6 +472,42 @@ export default function App() {
     return null;
   };
 
+  // 底栏高度随方法/相位变（有没有预检按钮与估算行）：toast 堆跟着它抬起来，
+  // 永远落在底栏上方，不压「加入文件」（U-05/U-20）。
+  useEffect(() => {
+    if (!bootDone || needsSetup) {
+      setToastBottom(null);
+      return;
+    }
+    const bar = document.querySelector<HTMLElement>(".bottombar");
+    if (!bar) {
+      setToastBottom(null);
+      return;
+    }
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const top = bar.getBoundingClientRect().top;
+      // 布局还没落位时 top 会是 0（甚至负数），照它算会把 toast 堆顶出视口。
+      if (top < 120) return;
+      setToastBottom(Math.round(window.innerHeight - top) + 12);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    schedule();
+    const ro = new ResizeObserver(schedule);
+    ro.observe(bar);
+    window.addEventListener("resize", schedule);
+    const late = window.setTimeout(schedule, 150);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", schedule);
+      if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(late);
+    };
+  }, [bootDone, needsSetup, phase, shownMethod?.id]);
+
   const softEncoders = caps
     ? caps.videoEncoders
         .filter((encoder) => encoder.available && encoder.allowed && !encoder.hardware)
@@ -521,15 +562,16 @@ export default function App() {
               aria-label={`任务队列：${taskState.stats.running} 在跑，${taskState.stats.queued} 排队`}
             >
               <span className="qdot" aria-hidden="true" data-busy={taskState.stats.running > 0 ? "1" : "0"} />
-              <span>队列 {running}</span>
-              {/* 「在跑」必须数 running：以前拿 running+queued 拼这个词，暂停时会出现「13 在跑」而页脚写「运行 0」。 */}
+              {/* 「队列」后面只跟状态，不再复述一遍数字：以前是「队列 N」+「N 在跑」，
+                  同一个数在同一颗胶囊里出现两次（U-17）。 */}
+              <span>队列</span>
               <span className="qfaint">
                 {taskState.stats.running
-                  ? `${taskState.stats.running} 在跑`
+                  ? `${taskState.stats.running} 在跑${
+                      taskState.stats.queued ? ` · ${taskState.stats.queued} 排队` : ""
+                    }`
                   : taskState.stats.queued
-                    ? settings.queuePaused
-                      ? `${taskState.stats.queued} 排队 · 已暂停`
-                      : `${taskState.stats.queued} 排队`
+                    ? `${taskState.stats.queued} 排队${settings.queuePaused ? " · 已暂停" : ""}`
                     : "空闲"}
               </span>
               <Icon name="chevron-right" size={11} />
@@ -717,22 +759,24 @@ export default function App() {
         </span>
         <span
           className={`flavor-tag ${flavor?.id === "gpl" ? "gpl" : ""}`}
+          // 完整构建串只放 title 里（悬停可查），常驻只留「有没有 x264/x265」——
+          // 原样印出来是「Transmutio GPL · GPL · FFmpeg 构建：GPL（含 libx264/libx265）」，GPL 说三遍（U-08）。
           title={
             flavor
-              ? `${flavor.productName} · ${flavor.licenseLabel} · 更新通道 ${flavor.updateChannel}`
+              ? `${flavor.productName} · ${flavor.licenseLabel} · FFmpeg 构建 ${
+                  tools?.build.nonfree ? "nonfree" : tools?.build.gpl ? "GPL（含 libx264/libx265）" : "LGPL（无 libx264/libx265）"
+                } · 更新通道 ${flavor.updateChannel}`
               : "变体信息不可用"
           }
         >
-          {flavor ? (flavor.id === "gpl" ? `${flavor.productName} · GPL` : `${flavor.productName} · LGPL`) : "变体未知"}
+          {flavor ? flavor.productName : "变体未知"}
           <span
             className="flavor-build"
             style={tools?.build.nonfree ? { color: "var(--ds-color-warn)" } : undefined}
           >
             {tools
-              ? ` · FFmpeg 构建：${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "GPL" : "LGPL"}${
-                  tools.build.gpl ? "（含 libx264/libx265）" : "（无 libx264/libx265）"
-                }`
-              : " · FFmpeg 构建：未知"}
+              ? ` · ${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "x264/x265 可用" : "x264/x265 缺失"}`
+              : " · 构建未知"}
           </span>
         </span>
         <span>
@@ -776,7 +820,7 @@ export default function App() {
       />
 
       {toasts.length ? (
-        <div className="toasts">
+        <div className="toasts" style={toastBottom === null ? undefined : { bottom: toastBottom }}>
           {toasts.map((item) => (
             <div key={item.id} className={`toast ${item.kind === "info" ? "" : item.kind}`}>
               <span>{item.text}</span>

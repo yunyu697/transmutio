@@ -893,7 +893,9 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         ...paramsWithoutExtras,
         __cfg: {
           letter: activeScene ? letterOf(activeScene.id) : "A",
-          name: activeScene?.short ?? findMethod(methodId)?.title?.slice(0, 2) ?? "手动",
+          // 没套预设就是「手动」（与底栏那颗配置 chip 同口径）。以前退回方法名前两字，
+          // 任务表「配置」列显示成「视频」，看着像文件类型（U-18）。
+          name: activeScene?.short ?? "手动",
         },
         ...(watermark.enabled ? { watermark } : {}),
         ...(isSubtitle && subtitle.enabled ? { subtitle } : {}),
@@ -1418,6 +1420,10 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
                       type="button"
                       key={encoder.id}
                       className={`enc-option ${params.encoder === encoder.id ? "on" : ""} ${encoder.available ? "" : "unavailable"}`}
+                      // 不可用的编码器以前只写了 cursor:not-allowed，但仍是可聚焦、可点击的按钮：
+                      // 语义说不能点、操作上却能点（U-22）。这里落成真 disabled，Tab 也跳过。
+                      disabled={!encoder.available}
+                      aria-disabled={!encoder.available}
                       onClick={() => encoder.available && set("encoder", encoder.id)}
                       title={encoder.reason ?? ""}
                     >
@@ -2247,7 +2253,9 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           ) : files.length ? (
             <>已加入 {files.length} 个文件 · 确认预览后点「{startLabel}」</>
           ) : (
-            "拖文件进来，或点「加入文件」放进清单"
+            // 这里不再复述「拖文件进来 / 点加入文件」——投放区自己已经写了一遍同样的操作（U-07）。
+            // 空态这行只讲一件投放区没讲的事：参数是即时生效的。
+            "参数实时生效，加入前后都能改"
           )}
         </div>
       </div>

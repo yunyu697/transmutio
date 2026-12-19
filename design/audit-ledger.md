@@ -9,24 +9,24 @@
 | U-02 | P1 | 分级文字大面积低于 AA（暗 46% / 浅 83%），52% 文本用 fg3（2.28:1） | open | 2026-12-09 | 2026-12-09 | — |
 | U-03 | P2 | 主按钮白字压 accent `#007AFF` 仅 4.02:1 | open | 2026-12-09 | 2026-12-09 | — |
 | U-04 | P2 | 可点元素高度普遍 <24：分段控件 20px（34 处/屏）、编码器选择器 16px（26 屏共 85 处）、搜索框 18px、Toast「撤销」26×16 | open | 2026-12-09 | 2026-12-09 | 26 屏逐屏统计，非抽样 |
-| U-05 | P1 | 底栏 Toast 横贯覆盖「加入文件」主按钮 | open | 2026-12-09 | 2026-12-09 | — |
+| U-05 | P1 | 底栏 Toast 横贯覆盖「加入文件」主按钮 | fixed | 2026-12-09 | 2026-12-20 | Toast 底距跟随底栏高度（ResizeObserver + rAF），3 条与窄窗 2 条均不压「加入文件」，probe12 两条 overlap 断言 |
 | U-06 | P2 | 暗色下出现浅色底 `#E6F2FF`（硬编码，未随主题） | open | 2026-12-09 | 2026-12-09 | — |
-| U-07 | P3 | 底栏两处空态引导讲同一件事 | open | 2026-12-09 | 2026-12-09 | — |
-| U-08 | P2 | 状态栏常驻 FFmpeg 构建长串（X 技术层未降） | open | 2026-12-09 | 2026-12-09 | — |
+| U-07 | P3 | 底栏两处空态引导讲同一件事 | fixed | 2026-12-09 | 2026-12-20 | 底栏空态句改「参数实时生效，加入前后都能改」（视频/音频两处），与投放区引导不再同义重复 |
+| U-08 | P2 | 状态栏常驻 FFmpeg 构建长串（X 技术层未降） | fixed | 2026-12-09 | 2026-12-20 | 常驻只留「x264/x265 可用/缺失」结论，完整构建串进 `.flavor-tag` title，整串 212→186 字 |
 | U-09 | P2 | 设置弹窗说明长文为 11px 灰字（同 U-02 根因） | open | 2026-12-09 | 2026-12-09 | — |
-| U-10 | P3 | 四张被覆盖配色卡褪成灰阶，「被覆盖」徽标压过配色名 | open | 2026-12-09 | 2026-12-09 | — |
+| U-10 | P3 | 四张被覆盖配色卡褪成灰阶，「被覆盖」徽标压过配色名 | fixed | 2026-12-09 | 2026-12-20 | U-39 已删 dim 与「被覆盖」徽章，配色名恢复主位 |
 | U-11 | 待定 | 剪贴板路径粘贴需 WebView2 授权，授权后页面重载且剪贴板被清空 | deferred | 2026-12-09 | 2026-12-09 | 待判定是本机 WebView2 策略还是产品缺陷：**复查触发 = 用非 CDP 方式（手动点右键「粘贴」）复现一次**；若手动也复现则升级 P1 |
 | U-12 | P2 | 主题矩阵只测了 2 组 | deferred | 2026-12-09 | 2026-12-09 | 已补 5 配色 × 明暗共 10 组；实测 4 套 palette 切换零差异（见 U-25），brand 皮肤无 UI 入口、仍未测。**复查触发 = token 修完后复测 + 出 brand 构包** |
-| U-13 | P1 | 文件清单组件 `FileTable` 全仓零挂载（仅 import 未渲染），26 屏均看不到已加入的文件 | open | 2026-12-09 | 2026-12-09 | `src/components/FileTable.tsx:117` 有实现，`grep "<FileTable"` 0 命中；VideoPanel/AdvancedPanels 只 import |
-| U-14 | P2 | 有文件态下右栏 `DropZone` 空态照常显示「拖视频到这里 / 或点下方「加入文件」」 | open | 2026-12-09 | 2026-12-09 | `VideoPanel.tsx:2175` 无条件渲染；实机文件态截图同证 |
-| U-15 | P2 | 入队后主区立刻回「先加入文件」空态，同屏底栏却说「队列有 2 个在跑」 | open | 2026-12-09 | 2026-12-09 | 两条文案同屏矛盾；实机 t1 采样 |
+| U-13 | P1 | 文件清单组件 `FileTable` 全仓零挂载（仅 import 未渲染），26 屏均看不到已加入的文件 | fixed | 2026-12-09 | 2026-12-20 | U-44 已把 `FileTable` 挂到有文件态，26 屏不再缺已加入文件清单 |
+| U-14 | P2 | 有文件态下右栏 `DropZone` 空态照常显示「拖视频到这里 / 或点下方「加入文件」」 | fixed | 2026-12-09 | 2026-12-20 | U-37 已有文件态改 `filled` 窄条，不再照常显示空态投放区 |
+| U-15 | P2 | 入队后主区立刻回「先加入文件」空态，同屏底栏却说「队列有 2 个在跑」 | fixed | 2026-12-09 | 2026-12-20 | U-35 后底栏改「队列还有 N 个任务…」，与主区空态不再互相矛盾 |
 | U-16 | P1 | 「开始转换」只入队不执行：真包入队后队列停在「排队 0 运行」，必须进任务中心点「继续队列」才跑，主界面无该入口 | fixed（复核撤案） | 2026-12-09 | 2026-12-19 | 底栏「队列有 2 个在跑」与任务中心「2 排队 · 0 运行」口径相反。复核：根因是队列停在暂停态（页脚按钮显示「继续队列」），点一次后 2 个任务 1s 内起跑并跑完，后端调度无缺陷；真正的缺陷是「暂停」在主界面不可见——本轮 pill 补「N 排队 · 已暂停」、底栏那句改「队列还有 N 个任务」，误解的来源已消除 |
-| U-17 | P3 | 顶部队列 pill 文案「队列 2 2 在跑」重复数字；入队瞬间该 pill innerText 为空 | open | 2026-12-09 | 2026-12-09 | — |
-| U-18 | P2 | 任务表「配置」列显示「视频」（文件 kind），不是配置名 | open | 2026-12-09 | 2026-12-09 | 列名与内容语义不符；配置在底栏「A 手动」 |
-| U-19 | P2 | 任务抽屉打开后主区被压到约 380px，说明块折成两行、参数栏被挤 | open | 2026-12-09 | 2026-12-09 | 抽屉 820px 固定宽，主区未做最小宽保护 |
-| U-20 | P1 | Toast「撤销」按钮中心点被「加入文件」命中（18 屏），视觉上可见但点了等于点主按钮 | open | 2026-12-09 | 2026-12-09 | U-05 的可点击后果；`elementFromPoint` 实测 |
-| U-21 | P2 | 图片压缩 / 图片裁剪 / 图片加水印：参数栏内容溢出到底栏下方，被 bottombar 与 SUMMARY 覆盖 | open | 2026-12-09 | 2026-12-09 | 遮挡检测 3~4 处/屏；「自定义（px，0 = 原尺寸）」被盖 |
-| U-22 | P3 | 画面裁剪 6 个硬件编码器 `cursor:not-allowed` 但仍可点击（未 disabled） | open | 2026-12-09 | 2026-12-09 | 语义与可操作性矛盾 |
+| U-17 | P3 | 顶部队列 pill 文案「队列 2 2 在跑」重复数字；入队瞬间该 pill innerText 为空 | fixed | 2026-12-09 | 2026-12-20 | 胶囊改「队列」+状态串：`N 在跑(·M 排队)` / `M 排队(·已暂停)` / `空闲`，不再复述数字 |
+| U-18 | P2 | 任务表「配置」列显示「视频」（文件 kind），不是配置名 | fixed | 2026-12-09 | 2026-12-20 | 视频/音频/图片三面板 `__cfg.name` 兜底统一成「手动」，任务表不再出现分类词 |
+| U-19 | P2 | 任务抽屉打开后主区被压到约 380px，说明块折成两行、参数栏被挤 | deferred | 2026-12-09 | 2026-12-20 | 队列态中栏=参数栏是 v12 稿规定，属稿侧后果；改中栏最小宽须与稿侧同步（复查触发：v13 稿起改中栏宽） |
+| U-20 | P1 | Toast「撤销」按钮中心点被「加入文件」命中（18 屏），视觉上可见但点了等于点主按钮 | fixed | 2026-12-09 | 2026-12-20 | `.toast` 加 `pointer-events:auto`：撤销按钮命中点落回自身，点击后 toast 数 3→2 |
+| U-21 | P2 | 图片压缩 / 图片裁剪 / 图片加水印：参数栏内容溢出到底栏下方，被 bottombar 与 SUMMARY 覆盖 | wontfix | 2026-12-09 | 2026-12-20 | 判据假阳性：`inspector-body` 是滚动容器（clientHeight 700 / scrollHeight 1320、1119），越界元素被裁剪祖先裁掉，不会画到底栏 |
+| U-22 | P3 | 画面裁剪 6 个硬件编码器 `cursor:not-allowed` 但仍可点击（未 disabled） | fixed | 2026-12-09 | 2026-12-20 | `.enc-option` 加 `disabled` / `aria-disabled`，实测 6 个不可用项 disabled=true、可用项 false，点不可用项不改选中 |
 | U-23 | P1 | 未定义可见焦点样式：Tab 落到 UA 默认 `1px rgb(16,16,16)` 描边（暗底 1.14:1 等于不可见）；搜索框 `outline:none` | fixed | 2026-12-09 | 2026-12-19 | 改 `src/styles.css`：加全局 `:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible { outline: 2px solid var(--ds-color-focus-ring); outline-offset: 2px }`（`:where()` 保持 0 特异性，任何控件自己的 `outline:0` 仍能压过它）+ `.searchbox:focus-within` 让搜索框整体显环（输入框自己 `outline:0` 在 L536）。未改任何单点组件样式，全站一次生效 | `probe9-surface.mjs`：点空白后按 Tab，焦点落在 `button.btn.small.ghost.fl-restore`，实测 `outline 2px solid rgb(240,174,85)`、`offset 2px`（即 `--ff-accent`），非 `rgb(0,0,0)`；`r9-focus-ring.png` |
 | U-24 | P2 | 数字输入不做校验：CRF 填 999（max=34）、并发填 999（max=4）均静默接受，无提示无 `aria-invalid` | fixed | 2026-12-09 | 2026-12-20 | 46 个 `type="number"` 各自带着 `min`/`max`，浏览器不执行。改法：新增 `src/lib/numberGuard.ts`，`App` 根节点挂 `onInputCapture` / `onBlurCapture`，按控件自己的边界统一执行——编辑中越界即 `aria-invalid="true"` + `data-num-invalid`（CSS 边框转 danger，`title` 换成「只能填 1–60」）；失焦用原生 value setter + `input` 事件把夹回值真正写回 React 状态（不是只改字面），并 toast「帧率（fps）只能填 1–60，已按 60 采用」；空值不判越界。底栏并发早已是 `<select>`（U-38），天然有界 | `probe11-guard.mjs`：帧率 999 → `aria-invalid=true`、边框 `rgb(238,117,104)`（现算 danger token）、title「只能填 1–60」→ 失焦夹回 60、标记清掉、toast 说明；宽 0 → 失焦夹回 1；30 → 不标红。`r11-num-invalid.png` |
 | U-25 | P1 | 5 套配色的 `data-palette` 切换对 token 零影响（bg/fg2/fg3/accent 全不变），设置里仍给 5 张卡 | open | 2026-12-09 | 2026-12-09 | 10 组实测同值；4 套 palette 实际是死配置 |
@@ -76,3 +76,4 @@
 - 2026-12-19（1.5.4 发版落地）｜版本号六处同步 1.5.4 + `release-notes/v1.5.4.md`，官方 CLI 出包 portable 8,005,632 B `93f748d0…`；实机底层启动复验关于页/状态栏 `v1.5.4`、probe9-surface 35/35｜发布链：`70870ff`（chore release）→ `f19c1e4`（刷新封印）→ CI run 50441412141 四作业全绿 → tag `v1.5.4` → Release run 50442127786 全绿（guard / ui-gate / 三平台 build / release）｜Release `https://github.com/yunyu697/transmutio/releases/tag/v1.5.4` 27 资产 + `SHA256SUMS` + `latest.json`；分发 zip 3,907,342 B 外层 `9011745f…`｜坑：版本文件 mtime 进「报告早于源码」判据 → 发版必须走 ship → judge×2 → gate → seal --write → structure；tag 与修复同批 push 会被 provenance guard 拒，须等 CI 绿后单独推 tag（DT-1037）
 
 - 2026-12-20（第十轮·数字守卫与预设定名）｜U-24 改 fixed、U-33 补上改名｜新增 `src/lib/numberGuard.ts`（`App` 根节点 `onInputCapture`/`onBlurCapture` 按控件自身 `min`/`max` 统一执行：越界标 `aria-invalid`、失焦夹回并 toast），`src/lib/scenes.ts` 加 `sceneNameError`/`renameSceneInList`/`renameCustomScene`（空名/超 12 字/与任一预设重名都拒），`PresetBlock` 加三种改名入口（chip 右键、F2、参数栏右键）与就地输入，9 处自建预设状态各加 `renameScene`，13 处 `<PresetBlock>` 接 `onRename`｜实机 `probe11-guard.mjs` 29/29（帧率 999→标红→失焦夹回 60+toast、宽 0→1、30 不标红、改名四个拒绝路径与 Esc/F2 入口、内置不给改名），`probe9-surface.mjs` 回归 35/35｜官方 CLI 重出 GPL 包 8,005,120 B `8b68c4fe…`
+- 2026-12-20（第十一轮·一批 open 集中清）｜U-05 / U-07 / U-08 / U-17 / U-18 / U-20 / U-22 改 fixed，U-10 / U-13 / U-14 / U-15 依 U-39 / U-44 / U-37 / U-35 改判 fixed，U-21 改判 wontfix（判据假阳性：`inspector-body` 是滚动容器，越界元素被裁剪祖先裁掉），U-19 转 deferred（队列态中栏=参数栏是 v12 稿规定，改宽须稿侧同步）｜改 `src/App.tsx`（qpill 文案、`.flavor-tag` title、`toastBottom` state + ResizeObserver 量底栏）、`src/styles.css`（`.toast{pointer-events:auto}`）、`src/panels/VideoPanel.tsx` / `AudioPanel.tsx` / `ImagePanel.tsx`（`__cfg.name` 兜底「手动」、底栏空态句、`.enc-option` 加 `disabled`/`aria-disabled`）、`scripts/setup-ui-check.mjs`（三条状态栏断言按新口径改）｜实机 `probe12-fix.mjs` 21/21（撤销命中点落回自身、3 条 toast 与窄窗均不压主按钮、状态栏新口径、胶囊「2 排队 · 已暂停」、任务表「A 手动」、不可用编码器全 disabled），`probe11-guard.mjs` 29/29、`probe9-surface.mjs` 35/35 回归，`setup-ui-check.mjs` 106/106｜新增 `design/audit/probe12-recon.mjs`（只取证）、`probe12-fix.mjs`、`design/audit/resize-behind.ps1`（`SetWindowPos` + `SWP_NOACTIVATE` + `HWND_BOTTOM`，改窗口尺寸不抢前台）｜本轮两条判据自错已修：预设短名是「分发」不是「通用分发」；配置列 `innerText` 为「A手动」无空格；「排队/已暂停」原造数在任务跑完后才量，改为先按停队列再入队

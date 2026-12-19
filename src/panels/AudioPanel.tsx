@@ -266,7 +266,9 @@ function AudioTranscode({
       const cfg = {
         __cfg: {
           letter: activeScene ? letterOf(activeScene.id) : "A",
-          name: activeScene?.short ?? "转码",
+          // 没套预设就是「手动」，与底栏那颗配置 chip 同一口径（U-18：以前这里写方法名的前两字，
+          // 任务表「配置」列于是显示「视频」「转码」这类分类词，跟「配置」二字对不上）。
+          name: activeScene?.short ?? "手动",
         },
       };
       const specs = list2
@@ -611,7 +613,8 @@ function AudioTranscode({
               粗估体积 <b>{formatBytes(estimate.bytes)}</b> · 时长 {formatDuration(estimate.duration)}
             </>
           ) : (
-            "拖文件进来，或点「加入文件」，按当前参数生效"
+            // 与视频面板同口径：投放区已经说了怎么加文件，这行只说「参数即时生效」（U-07）。
+            "参数实时生效，加入前后都能改"
           )}
         </div>
       </div>
