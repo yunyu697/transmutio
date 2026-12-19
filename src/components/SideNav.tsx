@@ -15,7 +15,6 @@ export interface SideNavProps {
   /** 选中一个方法（左栏方法列表）。 */
   onPickMethod: (method: MethodDef) => void;
   onSearch: (value: string) => void;
-  onToggleCollapsed: () => void;
   onToggleTasks: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -37,7 +36,6 @@ export function SideNav({
   onSelectSection,
   onPickMethod,
   onSearch,
-  onToggleCollapsed,
   onToggleTasks,
   onToggleTheme,
   onOpenSettings,
@@ -151,17 +149,6 @@ export function SideNav({
           </div>
         </div>
       )}
-
-      <button
-        type="button"
-        className="collapse"
-        title={collapsed ? "展开侧栏" : "收起侧栏"}
-        aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
-        aria-expanded={!collapsed}
-        onClick={onToggleCollapsed}
-      >
-        <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={14} />
-      </button>
     </nav>
   );
 }

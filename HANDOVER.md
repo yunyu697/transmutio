@@ -140,7 +140,7 @@ transmutio/                      # 仓库根（远程名为 transmutio）
 - **Tauri 2**（`tauri`/`tauri-build` 2.x）、React 19、TypeScript 5.9、Vite 7、Rust edition 2021（`rust-version = 1.77`）。
 - **两个独立轴**：`data-theme`（light/dark）× `data-palette`（graphite/ocean/amber/forest）。品牌资源只跟明暗切换，绝不跟配色（不做 8 套图标）。
 - **首帧**：`index.html` 内联脚本只写 `data-theme`/`data-palette`/底色；主界面用 `bootDone` 门闩控制显隐。禁止用延时窗口掩盖闪烁。
-- **侧栏**：展开 `--ds-layout-sidebar-lg`（240px）/ 折叠 64px；折叠按钮是同一个 `.collapse` 节点，两态只换箭头与 `aria-label`，不要退回两个按钮。
+- **侧栏**：展开 `--ds-layout-sidebar-lg`（240px）/ 折叠 64px；开关只有顶栏左上角那一个 `.top .ibtn`（两态只换 `aria-label` / `aria-pressed`，坐标恒定 @8,12），侧栏底部不再有第二个入口。
 - **令牌体系**：颜色只引用 `--ds-color-*` 语义槽；字号角色（11 说明 / 12 正文 / 14 卡片标题 / 20 页标题）；控件高档 28、行高 32；`npm run tokens:check` 是门禁。
 - **存储键**：只读写 `transmutio:*`。禁止重新引入 `transmutio:*` 迁移；旧键不读、不迁移、不删除。`1.1.0` 起一次性清理两个历史键，标记位 `transmutio:cleanup:v2`。
 - **预设**：按方法存 `transmutio:presets:v1`，不含绝对路径与凭据，启动载入上次使用项。

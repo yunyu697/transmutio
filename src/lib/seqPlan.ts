@@ -69,7 +69,8 @@ export function seqPlan(files: MediaInfo[], params: SeqParams): SeqPlan | null {
   const nameless = files.filter((_, index) => !tails[index]);
   const namingOk = nameless.length === 0;
   if (!namingOk) {
-    problems.push(`${nameless[0].name} 的文件名末尾没有编号：后端靠「前缀 + 编号」拼序列，读不了这堆图。`);
+    const firstBad = nameless[0]?.name ?? files[0]?.name ?? "首张";
+    problems.push(`${firstBad} 的文件名末尾没有编号：后端靠「前缀 + 编号」拼序列，读不了这堆图。`);
   }
 
   const firstTail = tails[0] ?? "";
@@ -87,10 +88,11 @@ export function seqPlan(files: MediaInfo[], params: SeqParams): SeqPlan | null {
   if (namingOk && prefixOk && digits && digits > 1) {
     warnings.push(`编号是 ${digits} 位定长：不足要补零（${prefix}0001），补成 ${prefix}1 会被当成另一个前缀。`);
   }
-  if (!prefixOk) {
-    problems.push(
-      `${prefixBad[0].name} 与序列前缀「${prefix}」对不上：同一批图的文件名必须是「${prefix}」+ ${digits} 位编号。`,
-    );
+  // 命名已经不通时只报「没有编号」这一条：此时 prefixBad 必为空，不能再拿它的第 0 项写第二句
+  // （旧代码在这里读 prefixBad[0].name，拖进一个不带编号的文件就把整个窗口打成白屏）。
+  if (namingOk && !prefixOk) {
+    const odd = prefixBad[0]?.name ?? files[0]?.name ?? "首张";
+    problems.push(`${odd} 与序列前缀「${prefix}」对不上：同一批图的文件名必须是「${prefix}」+ ${digits} 位编号。`);
   }
 
   const exts = files.map((file) => extOf(file.name));

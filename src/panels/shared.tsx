@@ -346,12 +346,26 @@ export function DropZone({
   kind,
   busy,
   onPick,
+  filled,
 }: {
   kind: FileKind | FileKind[];
   busy: boolean;
   onPick: () => void;
+  /** 已经有文件时收成一条「继续添加」窄条：空态文案不能和已载入的清单同时挂在屏幕上。 */
+  filled?: boolean;
 }) {
   // 稿（v12 1075–1079 / CSS 122–127）：图块 + 「拖文件到这里」+ 一行小字，竖直居中，flex 撑满剩余高度。
+  if (filled) {
+    return (
+      <div className="dz filled" role="button" tabIndex={0} onClick={busy ? undefined : onPick}>
+        <span className="dz-ico">
+          <Icon name="plus" size={11} />
+        </span>
+        <b>{busy ? "读取中…" : "继续添加"}</b>
+        <em>可拖{kindLabel(kind)}进来，也可点这里</em>
+      </div>
+    );
+  }
   return (
     <div className="dz" role="button" tabIndex={0} onClick={busy ? undefined : onPick}>
       <div className="dz-ico">

@@ -36,6 +36,7 @@ import {
 } from "../lib/formats";
 import { GifPanel, MergePanel, MuxPanel } from "./CompositePanels";
 import { Icon } from "../components/Icon";
+import { PresetBlock } from "../components/PresetBlock";
 import { PrecheckSheet, type PrecheckCommand } from "../components/PrecheckSheet";
 import { precheckVideos } from "../lib/videoPrecheck";
 import { PresetBar } from "../components/PresetBar";
@@ -662,7 +663,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
       methodIds: [methodId],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -670,6 +671,14 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     saveCustomScenes(methodId, next);
     setSceneId(scene.id);
     toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
@@ -1263,19 +1272,25 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           <div className="wb-stage" data-pv="vwm">
             <EditStage spec={watermarkSpec} />
           </div>
-        ) : isCheckMethod ? (
+        ) : files.length ? (
+          // 没有预览台的方法（转码 / 压缩 / 加水印）：主区以前只剩一句说明，加了文件也看不到清单，
+          // 想删一个文件只能全清。这里直接把输入清单铺在主区，和带预览台的方法一样能删、能排序。
+          <div className="wb-stage">
+            <FileTable list={list} />
+          </div>
+        ) : (
           <div className="wb-blank">
             <div className="wb-blank-h">
-              <Icon name="gauge" size={16} />
-              <b>{files.length ? "这类方法不改画面，所以主区不画预览" : "转码与压缩只重排编码，画面本身不变"}</b>
+              <Icon name={isCheckMethod ? "gauge" : "watermark"} size={16} />
+              <b>{isCheckMethod ? "转码与压缩只重排编码，画面本身不变" : "先加入文件，主区会列成输入清单"}</b>
             </div>
             <span>
-              {files.length
-                ? `点底栏「预检」，看这 ${files.length} 个文件按当前参数会怎样、会跑哪条命令`
-                : "先加入文件，再按当前参数预检：源与目标、会被放大的分辨率、不会更小的码率都会列出来"}
+              {isCheckMethod
+                ? "先加入文件，再按当前参数预检：源与目标、会被放大的分辨率、不会更小的码率都会列出来"
+                : "加进来的文件按行列出：大小、时长、参数异常都在行内，随时能撤掉某一个。"}
             </span>
           </div>
-        ) : null}
+        )}
       </div>
 
       <aside className="inspector">
@@ -1283,34 +1298,15 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           <Group title="" icon="film">
             {probeNotice ? <div className={`note ${probeNotice.level === "warn" ? "warn" : ""}`}>{probeNotice.text}</div> : null}
 
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                      {scenePct(scene) != null ? <span className="pv">≈{scenePct(scene)}%</span> : null}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">
-                {activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
-              </div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor(methodId).length}
+              pct={scenePct}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <Field label="视频编码">
@@ -2172,7 +2168,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             />
           )}
 
-          <div className="ds-drop">{<DropZone kind="video" busy={busy} onPick={pick} />}</div>
+          <div className="ds-drop">{<DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />}</div>
         </div>
       </aside>
 
@@ -2201,25 +2197,21 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
               <Icon name={files.length ? "play" : "plus"} size={13} />
               {starting ? "正在入队…" : files.length ? startLabel : "加入文件"}
             </button>
-            <label className="sw" title="这批文件用哪个配置">
-              <i className="cd">{cfgLetter}</i>
+            <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
+              <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
               {activeScene?.short ?? "手动"}
-              <select
-                value={sceneId}
-                onChange={(event) => {
-                  const scene = scenes.find((item) => item.id === event.target.value);
-                  if (scene) applyScene(scene);
-                  else setSceneId("custom");
-                }}
-              >
-                <option value="custom">不使用场景</option>
-                {scenes.map((scene) => (
-                  <option key={scene.id} value={scene.id}>
-                    {scene.short} · {scene.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              {activeScene ? (
+                <button
+                  type="button"
+                  className="swx"
+                  onClick={() => setSceneId("custom")}
+                  title="不使用预设，参数回到右栏手改的值"
+                  aria-label="不使用预设"
+                >
+                  <Icon name="close" size={10} />
+                </button>
+              ) : null}
+            </div>
           </div>
           {isCheckMethod ? (
             <button
@@ -2236,7 +2228,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         </div>
         <div className="fh">
           {busyCount ? (
-            <>队列有 {busyCount} 个在跑，参数改动只影响之后加入的文件</>
+            <>队列还有 {busyCount} 个任务，参数改动只影响之后加入的文件</>
           ) : estimate ? (
             <>
               每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {formatBytes(estimate.bytes)} · 时长{" "}

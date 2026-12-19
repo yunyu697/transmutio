@@ -575,118 +575,89 @@ try {
 
   await page.screenshot({ path: path.join(OUT, "real-08-after-reload.png") });
 
-  /* ---------------- 6. 侧栏折叠按钮：底部靠右 + 两态同节点零位移 ---------------- */
-  const measureCollapse = () =>
+  /* ---------------- 6. 侧栏开关：唯一入口在顶栏，节点复用、位置不随侧栏状态变 ---------------- */
+  const measureToggle = () =>
     page.evaluate(() => {
       const nav = document.querySelector(".sidenav");
-      const buttons = [...document.querySelectorAll(".collapse")];
       const navBox = nav.getBoundingClientRect();
-      // 侧栏有 1px 右边框：留白按内容盒算，才是视觉上看到的边距
-      const innerRight = navBox.left + nav.clientWidth;
-      const innerBottom = navBox.top + nav.clientHeight;
+      const buttons = [...document.querySelectorAll(".top [aria-label='隐藏侧栏'], .top [aria-label='显示侧栏']")];
+      const sideOnes = [...document.querySelectorAll(".sidenav .collapse, .sidenav [aria-label='收起侧栏'], .sidenav [aria-label='展开侧栏']")];
       const btn = buttons[0];
-      const rect = (el) => {
-        const b = el.getBoundingClientRect();
-        return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), right: Math.round(b.right), bottom: Math.round(b.bottom) };
-      };
-      const box = rect(btn);
-      const neighbors = nav.classList.contains("rail")
-        ? [...nav.querySelectorAll(".rail-foot .railbtn")]
-        : [...nav.querySelectorAll(".side-foot .sibtn")];
-      const near = neighbors.length ? neighbors[neighbors.length - 1] : null;
-      const nearBox = near ? rect(near) : null;
-      // 对齐参照：搜索框与底部图标行的右沿（都是内容盒内缩 2px 后的 225），图标行的底沿
-      const rightOf = (sel) => {
-        const el = document.querySelector(sel);
-        return el ? Math.round(el.getBoundingClientRect().right) : null;
-      };
-      const bottomOf = (sel) => {
-        const el = document.querySelector(sel);
-        return el ? Math.round(el.getBoundingClientRect().bottom) : null;
-      };
-      const refs = {
-        searchboxRight: rightOf(".sidenav .searchbox"),
-        iconrowRight: rightOf(".sidenav .iconrow"),
-        iconrowBottom: bottomOf(".sidenav .iconrow"),
-        railbtnRight: rightOf(".sidenav .rail-foot .railbtn:last-of-type"),
-      };
+      const b = btn ? btn.getBoundingClientRect() : null;
       return {
         state: nav.classList.contains("rail") ? "collapsed" : "expanded",
         navWidth: Math.round(navBox.width),
-        navRight: Math.round(navBox.right),
-        navBottom: Math.round(navBox.bottom),
         count: buttons.length,
-        sameNode: btn.dataset.probe === "collapse",
-        label: btn.getAttribute("aria-label"),
-        ariaExpanded: btn.getAttribute("aria-expanded"),
-        iconPath: (btn.querySelector("svg path")?.getAttribute("d") ?? "").slice(0, 16),
-        rect: box,
-        rightGap: Math.round(innerRight - box.right),
-        bottomGap: Math.round(innerBottom - box.bottom),
-        near: nearBox,
-        // 展开态：与底部图标行同一基线；折叠态：与图标列同轴
-        edgeDelta: nearBox ? box.bottom - nearBox.bottom : null,
-        centerDelta: nearBox ? Math.round((box.x + box.w / 2) - (nearBox.x + nearBox.w / 2)) : null,
-        // 与相邻控件的水平/垂直净间距（正数=分开，负数=重叠）
-        gapH: nearBox ? Math.round(box.x - nearBox.right) : null,
-        gapV: nearBox ? Math.round(box.y - nearBox.bottom) : null,
-        refs,
+        sideCount: sideOnes.length,
+        sameNode: btn ? btn.dataset.probe === "toggle" : false,
+        label: btn ? btn.getAttribute("aria-label") : null,
+        pressed: btn ? btn.getAttribute("aria-pressed") : null,
+        iconPath: btn ? (btn.querySelector("svg path")?.getAttribute("d") ?? "").slice(0, 16) : "",
+        rect: b ? { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), right: Math.round(b.right), bottom: Math.round(b.bottom) } : null,
+        inTopbar: !!btn?.closest(".top"),
       };
     });
-  const labelCollapse = (m) =>
-    `${m.state === "collapsed" ? "折叠态" : "展开态"}：按钮 ${m.rect.w}×${m.rect.h} @ (${m.rect.x},${m.rect.y})，右留白 ${m.rightGap}px、底留白 ${m.bottomGap}px；` +
-    `相邻=${m.near ? `${m.near.w}×${m.near.h} @ (${m.near.x},${m.near.y})` : "无"}，` +
-    `水平间距 ${m.gapH}px / 垂直间距 ${m.gapV}px，底边差 ${m.edgeDelta}px，轴心差 ${m.centerDelta}px；` +
-    `参照 搜索框右沿=${m.refs.searchboxRight} 图标行右沿=${m.refs.iconrowRight}/底沿=${m.refs.iconrowBottom}`;
+  const labelToggle = (m) =>
+    `${m.state === "collapsed" ? "折叠态" : "展开态"}：顶栏按钮 ${m.rect.w}×${m.rect.h} @ (${m.rect.x},${m.rect.y})，` +
+    `侧栏内同类入口 ${m.sideCount} 个，aria-label=${m.label} aria-pressed=${m.pressed}，侧栏宽 ${m.navWidth}`;
 
-  await page.locator(".collapse").first().evaluate((el) => {
-    el.dataset.probe = "collapse";
+  await page.locator(".top [aria-label='隐藏侧栏'], .top [aria-label='显示侧栏']").first().evaluate((el) => {
+    el.dataset.probe = "toggle";
   });
   await sleep(400);
-  const openState = await measureCollapse();
+  const openState = await measureToggle();
   check(
     "6.1",
-    "展开态：按钮在底部靠右，右沿/底沿与侧栏内其它元素对齐",
+    "侧栏开合只有顶栏一个入口：位于顶栏内、28×28、展开态 aria-pressed=true",
     openState.count === 1 &&
-      openState.rightGap === 10 &&
-      openState.bottomGap === 10 &&
-      openState.edgeDelta === 0 &&
-      openState.gapH > 0 &&
-      openState.refs.searchboxRight === openState.rect.right &&
-      openState.refs.iconrowRight === openState.rect.right &&
-      openState.refs.iconrowBottom === openState.rect.bottom,
-    `右沿 ${openState.rect.right}＝搜索框 ${openState.refs.searchboxRight}＝图标行 ${openState.refs.iconrowRight}，底沿 ${openState.rect.bottom}＝图标行 ${openState.refs.iconrowBottom}；` +
-      labelCollapse(openState),
+      openState.sideCount === 0 &&
+      openState.inTopbar &&
+      openState.rect.w === 28 &&
+      openState.rect.h === 28 &&
+      openState.pressed === "true" &&
+      openState.navWidth === 240,
+    labelToggle(openState),
   );
-  await page.screenshot({ path: path.join(OUT, "real-09-collapse-expanded.png") });
+  await page.screenshot({ path: path.join(OUT, "real-09-toggle-expanded.png") });
 
-  await page.locator(".collapse").first().click();
+  const toggle = () =>
+    page.locator(".top [aria-label='隐藏侧栏'], .top [aria-label='显示侧栏']").first().click();
+  await toggle();
   await sleep(600);
-  const railState = await measureCollapse();
+  const railState = await measureToggle();
   check(
     "6.2",
-    "折叠态：同一个按钮、同一锚点，不与底部图标列重叠",
-    railState.count === 1 && railState.sameNode && railState.bottomGap === 10 && railState.centerDelta === 0 && railState.gapV === 8 && railState.label !== openState.label,
-    labelCollapse(railState),
+    "点同一个顶栏按钮收起：侧栏 240→64，节点复用，aria-pressed 翻为 false",
+    railState.count === 1 &&
+      railState.sideCount === 0 &&
+      railState.sameNode &&
+      railState.navWidth === 64 &&
+      railState.pressed === "false" &&
+      railState.label !== openState.label,
+    labelToggle(railState),
   );
   check(
     "6.3",
-    "两态只有图标方向与 aria-label 变化，节点与偏移不变",
-    railState.sameNode && railState.iconPath !== openState.iconPath && railState.ariaExpanded === "false" && openState.ariaExpanded === "true",
-    `节点复用=${railState.sameNode}, 图标 d=${openState.iconPath}… → ${railState.iconPath}…, aria-expanded=${openState.ariaExpanded} → ${railState.ariaExpanded}, aria-label=${openState.label} → ${railState.label}`,
+    "顶栏按钮坐标不随侧栏状态变化（同一图标，只有 aria 两态）",
+    railState.rect.x === openState.rect.x && railState.rect.y === openState.rect.y && railState.iconPath === openState.iconPath,
+    `@ (${railState.rect.x},${railState.rect.y}) vs (${openState.rect.x},${openState.rect.y})；图标 d=${openState.iconPath}… → ${railState.iconPath}…`,
   );
-  await page.screenshot({ path: path.join(OUT, "real-10-collapse-collapsed.png") });
+  await page.screenshot({ path: path.join(OUT, "real-10-toggle-collapsed.png") });
 
-  await page.locator(".collapse").first().click();
+  await toggle();
   await sleep(600);
-  const backState = await measureCollapse();
+  const backState = await measureToggle();
   check(
     "6.4",
-    "再点回到展开态，坐标复位",
-    backState.state === "expanded" && backState.rect.x === openState.rect.x && backState.rect.y === openState.rect.y,
-    `复位后 @ (${backState.rect.x},${backState.rect.y})，展开态原值 (${openState.rect.x},${openState.rect.y})`,
+    "再点回到展开态，坐标复位、aria-pressed 回 true",
+    backState.state === "expanded" &&
+      backState.rect.x === openState.rect.x &&
+      backState.rect.y === openState.rect.y &&
+      backState.pressed === "true" &&
+      backState.navWidth === 240,
+    labelToggle(backState),
   );
-  console.log(`COLLAPSE ${JSON.stringify({ open: openState, rail: railState })}`);
+  console.log(`TOGGLE ${JSON.stringify({ open: openState, rail: railState })}`);
 
   // 复原为默认深色 + 石墨，避免把验证用的配色留在用户设置里
   await page.locator('.sibtn[title="设置"]').click();

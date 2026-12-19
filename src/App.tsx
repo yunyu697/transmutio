@@ -103,15 +103,14 @@ export default function App() {
     patchSettings({ brightness: resolvedDark ? "light" : "dark" });
   }, [patchSettings, resolvedDark]);
 
-  /** 顶栏「全部功能」：展开侧栏并把焦点送进搜索框，键盘 ⌘K 同路径。 */
+  /** 顶栏「全部功能」：把焦点送进侧栏搜索框。侧栏收不收起只由用户按开关决定，这里不再自动展开。 */
   const openAllMethods = useCallback(() => {
-    if (settingsStore.get().navCollapsed) patchSettings({ navCollapsed: false });
     window.setTimeout(() => {
       const input = document.querySelector<HTMLInputElement>(".searchbox input");
       input?.focus();
       input?.select();
     }, 80);
-  }, [patchSettings]);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = settingsStore.subscribe((value) => setSettings(value));
@@ -373,18 +372,36 @@ export default function App() {
             <span>{ffmpegReady ? "就绪" : "未就绪"}</span>
           </button>
           {phase === "edit" ? (
-            <button type="button" className="pill qpill" onClick={() => setPhase("queue")} title="打开任务列表">
-              <span className="qdot" aria-hidden="true" data-busy={running > 0 ? "1" : "0"} />
-              <span>队列 {taskState.stats.running + taskState.stats.queued}</span>
-              <span className="qfaint">{running ? `${running} 在跑` : "空闲"}</span>
+            <button
+              type="button"
+              className="pill qpill"
+              onClick={() => setPhase("queue")}
+              title={`正在跑 ${taskState.stats.running} · 排队 ${taskState.stats.queued} · 列表共 ${taskState.stats.total} 条（点开任务列表）`}
+              aria-label={`任务队列：${taskState.stats.running} 在跑，${taskState.stats.queued} 排队`}
+            >
+              <span className="qdot" aria-hidden="true" data-busy={taskState.stats.running > 0 ? "1" : "0"} />
+              <span>队列 {running}</span>
+              {/* 「在跑」必须数 running：以前拿 running+queued 拼这个词，暂停时会出现「13 在跑」而页脚写「运行 0」。 */}
+              <span className="qfaint">
+                {taskState.stats.running
+                  ? `${taskState.stats.running} 在跑`
+                  : taskState.stats.queued
+                    ? settings.queuePaused
+                      ? `${taskState.stats.queued} 排队 · 已暂停`
+                      : `${taskState.stats.queued} 排队`
+                    : "空闲"}
+              </span>
               <Icon name="chevron-right" size={11} />
             </button>
           ) : null}
-          <button type="button" className="pill" onClick={openAllMethods} title="搜索全部功能（⌘K）">
-            <Icon name="grid" size={13} />
-            全部功能
-            <kbd className="kbd">⌘K</kbd>
-          </button>
+          {settings.navCollapsed ? null : (
+            // 收起态侧栏只渲染分组图标，搜索框不存在；这时留着就是点不动的死按钮。
+            <button type="button" className="pill" onClick={openAllMethods} title="搜索全部功能（⌘K）">
+              <Icon name="grid" size={13} />
+              全部功能
+              <kbd className="kbd">⌘K</kbd>
+            </button>
+          )}
           <button
             type="button"
             className="ibtn"
@@ -437,7 +454,6 @@ export default function App() {
               onSelectSection={selectSection}
               onPickMethod={pickMethod}
               onSearch={setSearch}
-              onToggleCollapsed={() => patchSettings({ navCollapsed: !settings.navCollapsed })}
               onToggleTasks={toggleTasks}
               onToggleTheme={toggleBrightness}
               onOpenSettings={() => setSettingsOpen(true)}
@@ -470,6 +486,30 @@ export default function App() {
                   .then(() => taskQueue.refresh())
                   .catch((error) => toast(`清理失败：${error}`, "error"));
               }}
+              onRemoveOne={(id) => {
+                void api
+                  .removeJobs([id])
+                  .then(async (removed) => {
+                    await taskQueue.refresh();
+                    if (!removed.length) toast("这个任务正在跑，先取消再移除", "info");
+                  })
+                  .catch((error) => toast(`移除失败：${error}`, "error"));
+              }}
+              onClearAll={() => {
+                const ids = taskState.tasks.map((job) => job.id);
+                if (!ids.length) return;
+                void api
+                  .removeJobs(ids)
+                  .then(async (removed) => {
+                    await taskQueue.refresh();
+                    const skipped = ids.length - removed.length;
+                    toast(
+                      skipped ? `已清掉 ${removed.length} 行，${skipped} 行正在跑未清` : `已清掉 ${removed.length} 行`,
+                      skipped ? "info" : "ok",
+                    );
+                  })
+                  .catch((error) => toast(`清空失败：${error}`, "error"));
+              }}
               concurrency={settings.concurrency}
               onConcurrency={(value) => patchSettings({ concurrency: value })}
               paused={settings.queuePaused}
@@ -498,12 +538,17 @@ export default function App() {
               }}
               onRemove={async (ids) => {
                 try {
-                  const kept = await api.removeJobs(ids);
+                  // remove_jobs 返回的是「真删掉的 id」，不是「留下的 id」——以前这行把它当 kept 用，
+                  // 于是提示永远是反的（删光了还说「N 行正在跑未移除」）。
+                  const removed = await api.removeJobs(ids);
                   await taskQueue.refresh();
-                  if (kept.length) {
+                  const skipped = ids.length - removed.length;
+                  if (removed.length || skipped) {
                     toast(
-                      `已移除 ${ids.length - kept.length} 行，${kept.length} 行正在跑未移除`,
-                      "info",
+                      skipped
+                        ? `已移除 ${removed.length} 行，${skipped} 行正在跑未移除`
+                        : `已移除 ${removed.length} 行`,
+                      skipped ? "info" : "ok",
                     );
                   }
                 } catch (error) {

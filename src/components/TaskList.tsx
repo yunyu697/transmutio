@@ -4,6 +4,7 @@ import type { Job } from "../lib/api";
 import { findMethod } from "../catalog";
 import { cfgOf, methodOf } from "../lib/cfgMark";
 import { CfgSheet, type CfgOption } from "./CfgSheet";
+import { ContextMenu } from "./ContextMenu";
 import type { TaskQueueStats } from "@transmutio/task-queue";
 
 export type TaskBucket = "all" | "video" | "audio" | "image";
@@ -68,6 +69,10 @@ export function TaskList({
   onOpenOutput,
   onOpenLog,
   onClearFinished,
+  /** 单行移除：没在跑的行直接消失，在跑的行给后端跳过。 */
+  onRemoveOne,
+  /** 清空列表：连排队一起清，只有正在跑的会被后端留下。 */
+  onClearAll,
   concurrency,
   onConcurrency,
   paused,
@@ -84,6 +89,8 @@ export function TaskList({
   onOpenOutput: (id: string) => void;
   onOpenLog: (id: string) => void;
   onClearFinished: () => void;
+  onRemoveOne: (id: string) => Promise<void> | void;
+  onClearAll: () => void;
   concurrency: number;
   onConcurrency: (value: number) => void;
   paused: boolean;
@@ -107,6 +114,8 @@ export function TaskList({
   const [sel, setSel] = useState<string[]>(() => (selected ? [selected] : []));
   const [anchor, setAnchor] = useState<string | null>(selected);
   const [cfgOpen, setCfgOpen] = useState(false);
+  /** 页脚「清理」菜单：一个按钮两层动作（清已结束 / 清空列表），省出页脚宽度。 */
+  const [cleanMenu, setCleanMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     // 外部（例如面板里点「加入文件」）只改单选，这里跟随成单元素集合。
     setSel((prev) => (selected && !prev.includes(selected) ? [selected] : prev));
@@ -129,6 +138,8 @@ export function TaskList({
     image: tasks.filter((t) => bucketOf(t) === "image").length,
   };
   const visible = bucket === "all" ? tasks : tasks.filter((t) => bucketOf(t) === bucket);
+  /** 「清理已结束」只对完成 / 失败 / 已取消 / 已跳过有作用：后端 remove_finished 会留 running 与 queued。 */
+  const finishedCount = tasks.filter((job) => job.status !== "running" && job.status !== "queued").length;
   /** 稿的失败汇总在列表顶部按配置分组成一条 banner，不占任务行的高度。 */
   const failGroups: Array<{ letter: string; name: string; jobs: Job[] }> = [];
   for (const job of visible) {
@@ -343,15 +354,32 @@ export function TaskList({
                     {job.status === "running" || job.status === "queued" ? (
                       <button
                         type="button"
-                        title="取消"
+                        title={job.status === "running" ? "取消这个任务" : "移出队列"}
+                        aria-label={job.status === "running" ? "取消这个任务" : "移出队列"}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onCancel(job.id);
+                          // 在跑的胶囊只能取消（后端拒绝删运行中的行），排队的一按就走。
+                          if (job.status === "running") onCancel(job.id);
+                          else void onRemoveOne(job.id);
                         }}
                       >
                         ✕
                       </button>
-                    ) : null}
+                    ) : (
+                      // 结束的行（完成 / 失败 / 已取消 / 跳过）以前没有单行出口，只能整表清，
+                      // 现在每行都能自己走。
+                      <button
+                        type="button"
+                        title="从列表移除"
+                        aria-label="从列表移除"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onRemoveOne(job.id);
+                        }}
+                      >
+                        ✕
+                      </button>
+                    )}
                     {job.status === "done" ? (
                       <button
                         type="button"
@@ -466,12 +494,55 @@ export function TaskList({
               {paused ? "继续队列" : "暂停队列"}
             </button>
             <span className="spacer" />
-            <button type="button" className="btn small ghost" onClick={onClearFinished}>
-              清理已完成
+            <button
+              type="button"
+              className="btn small ghost"
+              disabled={!tasks.length}
+              aria-haspopup="menu"
+              aria-expanded={cleanMenu ? "true" : "false"}
+              title="清理已结束的行，或清空整个列表"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setCleanMenu({ x: rect.left, y: rect.top - 6 });
+              }}
+            >
+              清理
+              <span aria-hidden="true"> ▾</span>
             </button>
           </>
         )}
       </div>
+
+      {cleanMenu ? (
+        <ContextMenu
+          x={cleanMenu.x}
+          y={cleanMenu.y}
+          label="清理任务列表"
+          onClose={() => setCleanMenu(null)}
+          entries={[
+            {
+              type: "item",
+              id: "clear-finished",
+              label: `清理已结束（${finishedCount}）`,
+              icon: "trash",
+              hint: "完成 / 失败 / 已取消",
+              disabled: !finishedCount,
+              onSelect: onClearFinished,
+            },
+            { type: "separator", id: "clear-sep" },
+            {
+              type: "item",
+              id: "clear-all",
+              label: `清空列表（${tasks.length}）`,
+              icon: "trash",
+              hint: "正在跑的行会留下",
+              danger: true,
+              disabled: !tasks.length,
+              onSelect: onClearAll,
+            },
+          ]}
+        />
+      ) : null}
 
       {cfgOpen && pickedJobs.length ? (
         <CfgSheet

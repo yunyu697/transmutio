@@ -23,6 +23,7 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
+import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, fmtTC, wavePath, type StageSpec } from "../components/EditStage";
 import { LoudnessMeter } from "../components/LoudnessMeter";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
@@ -115,7 +116,7 @@ function AudioTranscode({
       methodIds: [methodId],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -123,6 +124,14 @@ function AudioTranscode({
     saveCustomScenes(methodId, next);
     setSceneId(scene.id);
     toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
@@ -346,34 +355,15 @@ function AudioTranscode({
           <Group title="" icon="music">
             {probeNotice ? <div className={`note ${probeNotice.level === "warn" ? "warn" : ""}`}>{probeNotice.text}</div> : null}
 
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                      {scenePct(scene) != null ? <span className="pv">≈{scenePct(scene)}%</span> : null}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">
-                {activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
-              </div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor(methodId).length}
+              pct={scenePct}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <Field label="编码格式" tag={`输出 .${formatSpec.ext}`}>
@@ -573,7 +563,7 @@ function AudioTranscode({
             params={params as unknown as Record<string, unknown>}
           />
 
-          <div className="ds-drop">{<DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />}</div>
+          <div className="ds-drop">{<DropZone kind={["audio", "video"]} busy={busy} onPick={pick} filled={files.length > 0} />}</div>
         </div>
       </aside>
 
@@ -589,25 +579,21 @@ function AudioTranscode({
             <Icon name={usable.length ? "play" : "plus"} size={13} />
             {starting ? "正在入队…" : usable.length ? `开始${action}` : "加入文件"}
           </button>
-          <label className="sw" title="这批文件用哪个配置">
+          <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
             {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
-            >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {activeScene ? (
+              <button
+                type="button"
+                className="swx"
+                onClick={() => setSceneId("custom")}
+                title="不使用预设，参数回到右栏手改的值"
+                aria-label="不使用预设"
+              >
+                <Icon name="close" size={10} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="fh">
           {estimate ? (
@@ -855,7 +841,7 @@ function AudioMergePanel({
       methodIds: [key],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -863,6 +849,14 @@ function AudioMergePanel({
     saveCustomScenes(key, next);
     setSceneId(scene.id);
     toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(key, next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
@@ -1075,31 +1069,14 @@ function AudioMergePanel({
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="wave">
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor(key).length}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <AudioOutputSettings
@@ -1127,7 +1104,7 @@ function AudioMergePanel({
             />
 
             <div className="ds-drop">
-              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />
+              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -1145,25 +1122,21 @@ function AudioMergePanel({
             <Icon name={ready ? "play" : "plus"} size={13} />
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? `开始${action}` : "加入文件"}
           </button>
-          <label className="sw" title="这批文件用哪个配置">
+          <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
             {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
-            >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {activeScene ? (
+              <button
+                type="button"
+                className="swx"
+                onClick={() => setSceneId("custom")}
+                title="不使用预设，参数回到右栏手改的值"
+                aria-label="不使用预设"
+              >
+                <Icon name="close" size={10} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="fh">
           {estimate ? (
@@ -1227,7 +1200,7 @@ function AudioTrimPanel({
       methodIds: ["audio-trim"],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -1235,6 +1208,14 @@ function AudioTrimPanel({
     saveCustomScenes("audio-trim", next);
     setSceneId(scene.id);
     toast(`已把当前参数存为「${scene.name}」`, "ok");
+  };
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes("audio-trim", next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
@@ -1391,31 +1372,14 @@ function AudioTrimPanel({
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="scissors">
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor("audio-trim").length}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <div className="row2">
@@ -1474,7 +1438,7 @@ function AudioTrimPanel({
             />
 
             <div className="ds-drop">
-              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} />
+              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -1487,25 +1451,21 @@ function AudioTrimPanel({
             <Icon name="plus" size={13} />
             {busy || starting ? "读取中…" : "加入文件"}
           </button>
-          <label className="sw" title="这批文件用哪个配置">
+          <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
             {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
-            >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {activeScene ? (
+              <button
+                type="button"
+                className="swx"
+                onClick={() => setSceneId("custom")}
+                title="不使用预设，参数回到右栏手改的值"
+                aria-label="不使用预设"
+              >
+                <Icon name="close" size={10} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="fh">
           {estimate ? (

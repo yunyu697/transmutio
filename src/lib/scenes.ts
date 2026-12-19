@@ -186,6 +186,24 @@ export const SCENES: Scene[] = [
     why: "朋友圈与竖屏封面",
     params: { cropMode: "ratio", cropRatio: "9:16" },
   },
+  // ---- 图片序列转视频：一条「原尺寸直出」，一条「统一 1080p 补黑边」。
+  //      这一屏以前是 0 个内置预设，右栏只剩「无预设 · 直接调参数」，像是功能缺了半边。----
+  {
+    id: "seqKeep",
+    methodIds: ["image-seq-video"],
+    short: "原尺寸",
+    name: "按首帧定尺寸",
+    why: "序列图本来就同尺寸，直接 24fps 直出，不缩放",
+    params: { fps: 24, sizeMode: "first", fit: "pad", encoder: "auto", quality: 20 },
+  },
+  {
+    id: "seq1080",
+    methodIds: ["image-seq-video"],
+    short: "1080p",
+    name: "统一 1080p 补黑边",
+    why: "尺寸不一的截图拼成一条片子，先统一画幅再压",
+    params: { fps: 24, sizeMode: "fixed", width: 1920, height: 1080, fit: "pad", encoder: "auto", quality: 23 },
+  },
   // ---- 动图 / 试听：走独立面板（GifPanel / ImagePanel 的 gif 分支 / AudioTrim），数据先备好 ----
   {
     id: "meme",

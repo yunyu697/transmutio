@@ -16,6 +16,7 @@ import {
 } from "./shared";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { Icon } from "../components/Icon";
+import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
 import { findMethod } from "../catalog";
 import { loadCustomScenes, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
@@ -91,7 +92,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
       methodIds: [methodId],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -102,6 +103,14 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
+  };
 
   const set = <K extends keyof MergeParams>(key: K, value: MergeParams[K]) => {
     // 手改参数就脱场景，否则 chip 的选中态和实际参数会不一致。
@@ -209,31 +218,14 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="film">
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor(methodId).length}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <Field label="拼接方式" tag={params.mode === "auto" ? "参数一致时直接复制流" : undefined}>
@@ -299,7 +291,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
             />
 
             <div className="ds-drop">
-              <DropZone kind="video" busy={busy} onPick={pick} />
+              <DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -317,25 +309,21 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
             <Icon name={ready ? "play" : "plus"} size={13} />
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? "开始合并" : "加入文件"}
           </button>
-          <label className="sw" title="这批文件用哪个配置">
+          <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
             {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
-            >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {activeScene ? (
+              <button
+                type="button"
+                className="swx"
+                onClick={() => setSceneId("custom")}
+                title="不使用预设，参数回到右栏手改的值"
+                aria-label="不使用预设"
+              >
+                <Icon name="close" size={10} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="fh">
           {usable.length >= 2 && duration ? (
@@ -386,7 +374,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
       methodIds: [methodId],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -397,6 +385,14 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
+  };
 
   const set = <K extends keyof MuxParams>(key: K, value: MuxParams[K]) => {
     setSceneId("custom");
@@ -520,31 +516,14 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="wave">
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor(methodId).length}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <Field label="方式">
@@ -596,8 +575,8 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
 
             {/* 混流要两路输入，稿单个 .dz 装不下，拆成上下两块窄的 */}
             <div className="ds-drop mux">
-              <DropZone kind="video" busy={video.busy} onPick={video.pick} />
-              <DropZone kind="audio" busy={audio.busy} onPick={audio.pick} />
+              <DropZone kind="video" busy={video.busy} onPick={video.pick} filled={video.files.length > 0} />
+              <DropZone kind="audio" busy={audio.busy} onPick={audio.pick} filled={audio.files.length > 0} />
             </div>
           </Group>
         </div>
@@ -615,25 +594,21 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             <Icon name={ready ? "play" : "plus"} size={13} />
             {starting ? "正在入队…" : video.busy || audio.busy ? "读取中…" : ready ? "开始混流" : "加入文件"}
           </button>
-          <label className="sw" title="这批文件用哪个配置">
+          <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
             {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
-            >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {activeScene ? (
+              <button
+                type="button"
+                className="swx"
+                onClick={() => setSceneId("custom")}
+                title="不使用预设，参数回到右栏手改的值"
+                aria-label="不使用预设"
+              >
+                <Icon name="close" size={10} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="fh">
           {videoFile ? `视频 ${videoFile.name}` : "未选视频"} · {audioFile ? `音频 ${audioFile.name}` : "未选音频"}
@@ -674,7 +649,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
       methodIds: [methodId],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params },
     };
     const next = [...customScenes, scene];
@@ -685,6 +660,14 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    if (sceneId === scene.id) setSceneId("custom");
+    toast(`已删除预设「${scene.name}」`, "info");
+  };
 
   const set = <K extends keyof GifParams>(key: K, value: GifParams[K]) => {
     setSceneId("custom");
@@ -790,31 +773,14 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="film">
-            {/* 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明 */}
-            <div className="sec">
-              <div className="sl">
-                场景<span className="sn">{scenes.length}</span>
-                <button type="button" className="addps" onClick={addScene} title="把当前参数存为场景" aria-label="新增场景">
-                  ＋
-                </button>
-              </div>
-              {scenes.length ? (
-                <div className="ps-list">
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.id}
-                      type="button"
-                      className={`ps ${sceneId === scene.id ? "on" : ""}`}
-                      title={scene.why}
-                      onClick={() => applyScene(scene)}
-                    >
-                      <span className="pn">{scene.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
-            </div>
+            <PresetBlock
+              scenes={scenes}
+              activeScene={activeScene}
+              builtinCount={scenesFor(methodId).length}
+              onApply={applyScene}
+              onAdd={addScene}
+              onRemove={removeScene}
+            />
 
             <div className="sl">参数</div>
             <Field label="帧率（fps）">
@@ -862,7 +828,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             />
 
             <div className="ds-drop">
-              <DropZone kind="video" busy={busy} onPick={pick} />
+              <DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -880,25 +846,21 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             <Icon name={usable.length ? "play" : "plus"} size={13} />
             {starting ? "正在入队…" : busy ? "读取中…" : usable.length ? "开始生成" : "加入文件"}
           </button>
-          <label className="sw" title="这批文件用哪个配置">
+          <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
             {activeScene?.short ?? "手动"}
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                const scene = scenes.find((item) => item.id === event.target.value);
-                if (scene) applyScene(scene);
-                else setSceneId("custom");
-              }}
-            >
-              <option value="custom">不使用场景</option>
-              {scenes.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  {scene.short} · {scene.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            {activeScene ? (
+              <button
+                type="button"
+                className="swx"
+                onClick={() => setSceneId("custom")}
+                title="不使用预设，参数回到右栏手改的值"
+                aria-label="不使用预设"
+              >
+                <Icon name="close" size={10} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="fh">
           {usable.length

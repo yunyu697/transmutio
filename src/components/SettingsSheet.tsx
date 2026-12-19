@@ -129,20 +129,19 @@ export function SettingsSheet({
               <div className="mode-resolve">当前解析：{modeLabel}（系统偏好）</div>
             ) : null}
           </Field>
-          <Field label="配色方案" hint="选一套整套换；选中「HIG 官方」后四套配色让位，点回任一套即退出">
+          <Field label="配色方案" hint="五套任选一套，点一下整套换掉；HIG 官方连尺码一起换，选它时四套配色暂不参与，点回任一套即切回">
             <div className="palette-grid">
               {paletteIds.map((id) => {
                 const def = palettes[id];
                 const isCurrent = settings.skin === "brand" && settings.palette === id;
-                const covered = settings.skin === "hig";
                 return (
                   <button
                     key={id}
                     type="button"
-                    className={`palette ${isCurrent ? "on" : ""} ${covered ? "dim" : ""}`}
+                    className={`palette ${isCurrent ? "on" : ""}`}
                     onClick={() => onPatch({ palette: id, skin: "brand" })}
                     aria-pressed={isCurrent}
-                    title={covered ? `选中「${def.name}」即退出 HIG 官方，回到这套配色` : def.hint}
+                    title={`${def.hint}；点一下整套换掉${settings.skin === "hig" ? "，同时退出 HIG 官方" : ""}`}
                   >
                     <span className="swatches" aria-hidden>
                       {[def.dark.bg, def.dark.surf, def.dark.accent].map((color, index) => (
@@ -156,11 +155,7 @@ export function SettingsSheet({
                       <b>{def.name}</b>
                       <small>{def.hint}</small>
                     </span>
-                    {isCurrent ? (
-                      <span className="flag">当前</span>
-                    ) : covered ? (
-                      <span className="flag muted">被覆盖</span>
-                    ) : null}
+                    {isCurrent ? <span className="flag">当前</span> : null}
                   </button>
                 );
               })}
@@ -182,7 +177,7 @@ export function SettingsSheet({
                 </span>
                 <span className="meta">
                   <b>HIG 官方</b>
-                  <small>Apple 规范 · 只留明暗</small>
+                  <small>Apple 规范 · 尺码与配色成套</small>
                 </span>
                 {settings.skin === "hig" ? <span className="flag">当前</span> : null}
               </button>
@@ -207,7 +202,7 @@ export function SettingsSheet({
           </Field>
         </div>
         <div className="note">
-          明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选中 HIG 官方后，四套配色让位，只有明暗继续生效。
+          明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。
         </div>
         <div className="note">界面语言：本版仅提供简体中文。en-US 词典仅为未完成骨架，暂不提供切换。</div>
       </>

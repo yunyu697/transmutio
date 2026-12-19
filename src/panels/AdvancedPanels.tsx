@@ -4,6 +4,7 @@ import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFie
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Icon } from "../components/Icon";
+import { PresetBlock } from "../components/PresetBlock";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
 import { FramesPlanCard } from "../components/FramesPlan";
@@ -52,7 +53,7 @@ function useScenes<T extends object>(methodId: string, params: T, setParams: (ne
       methodIds: [methodId],
       short: "自定",
       name: `自定义 ${customScenes.length + 1}`,
-      why: "按当前参数保存的场景",
+      why: "按当前参数保存的预设",
       params: { ...params } as Record<string, unknown>,
     };
     const next = [...customScenes, scene];
@@ -63,51 +64,20 @@ function useScenes<T extends object>(methodId: string, params: T, setParams: (ne
   };
   const letterOf = (id: string) =>
     String.fromCharCode(65 + (Math.max(0, scenes.findIndex((scene) => scene.id === id)) % 4));
+  /** 自建预设可以删掉：内置预设不在 customScenes 里，不会误删。 */
+  const removeScene = (scene: Scene) => {
+    const next = customScenes.filter((item) => item.id !== scene.id);
+    setCustomScenes(next);
+    saveCustomScenes(methodId, next);
+    setSceneId((prev) => (prev === scene.id ? "custom" : prev));
+    toast(`已删除预设「${scene.name}」`, "info");
+  };
+  const builtinCount = scenesFor(methodId).length;
   const cfg = { letter: activeScene ? letterOf(activeScene.id) : "A", name: activeScene?.short ?? "手动" };
-  return { scenes, sceneId, setSceneId, activeScene, applyScene, addScene, letterOf, cfg };
+  return { scenes, sceneId, setSceneId, activeScene, applyScene, addScene, removeScene, builtinCount, letterOf, cfg };
 }
 
-/** 稿（v12 1034–1043 行）：.sl「场景 + 数量 + ＋」→ chips → .ph 说明。 */
-function SceneBlock({
-  scenes,
-  sceneId,
-  activeScene,
-  onApply,
-  onAdd,
-}: {
-  scenes: Scene[];
-  sceneId: string;
-  activeScene: Scene | null;
-  onApply: (scene: Scene) => void;
-  onAdd: () => void;
-}) {
-  return (
-    <div className="sec">
-      <div className="sl">
-        场景<span className="sn">{scenes.length}</span>
-        <button type="button" className="addps" onClick={onAdd} title="把当前参数存为场景" aria-label="新增场景">
-          ＋
-        </button>
-      </div>
-      {scenes.length ? (
-        <div className="ps-list">
-          {scenes.map((scene) => (
-            <button
-              key={scene.id}
-              type="button"
-              className={`ps ${sceneId === scene.id ? "on" : ""}`}
-              title={scene.why}
-              onClick={() => onApply(scene)}
-            >
-              <span className="pn">{scene.name}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div className="ph">{activeScene?.why ?? (scenes.length ? "选一个场景，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}</div>
-    </div>
-  );
-}
+/* 预设块已抽到 components/PresetBlock.tsx，与其它面板共用一份。 */
 
 /** 稿的底栏三段：输出位置 / 加入文件＋配置 / 提示行。默认「加入文件即入队」；给了 staged 才是两步走。 */
 function PanelFoot({
@@ -154,25 +124,21 @@ function PanelFoot({
           <Icon name={started ? "play" : "plus"} size={13} />
           {busy ? busyLabel : started ? staged.label : "加入文件"}
         </button>
-        <label className="sw" title="这批文件用哪个配置">
+        <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
           <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>
           {activeScene?.short ?? "手动"}
-          <select
-            value={sceneId}
-            onChange={(event) => {
-              const scene = scenes.find((item) => item.id === event.target.value);
-              if (scene) onApply(scene);
-              else setSceneId("custom");
-            }}
-          >
-            <option value="custom">不使用场景</option>
-            {scenes.map((scene) => (
-              <option key={scene.id} value={scene.id}>
-                {scene.short} · {scene.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          {activeScene ? (
+            <button
+              type="button"
+              className="swx"
+              onClick={() => setSceneId("custom")}
+              title="不使用预设，参数回到右栏手改的值"
+              aria-label="不使用预设"
+            >
+              <Icon name="close" size={10} />
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="fh">{hint}</div>
     </div>
@@ -292,12 +258,13 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="film">
-            <SceneBlock
+            <PresetBlock
               scenes={sc.scenes}
-              sceneId={sc.sceneId}
               activeScene={sc.activeScene}
+              builtinCount={sc.builtinCount}
               onApply={sc.applyScene}
               onAdd={sc.addScene}
+              onRemove={sc.removeScene}
             />
             <div className="sl">参数</div>
             <Field label="帧率（fps）">
@@ -366,7 +333,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
               params={params as unknown as Record<string, unknown>}
             />
             <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} />
+              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -513,12 +480,13 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="camera">
-            <SceneBlock
+            <PresetBlock
               scenes={sc.scenes}
-              sceneId={sc.sceneId}
               activeScene={sc.activeScene}
+              builtinCount={sc.builtinCount}
               onApply={sc.applyScene}
               onAdd={sc.addScene}
+              onRemove={sc.removeScene}
             />
             <div className="sl">参数</div>
             <div className="row2">
@@ -552,7 +520,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
               params={params as unknown as Record<string, unknown>}
             />
             <div className="ds-drop">
-              <DropZone kind="video" busy={busy} onPick={pick} />
+              <DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -679,12 +647,13 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="grid">
-            <SceneBlock
+            <PresetBlock
               scenes={sc.scenes}
-              sceneId={sc.sceneId}
               activeScene={sc.activeScene}
+              builtinCount={sc.builtinCount}
               onApply={sc.applyScene}
               onAdd={sc.addScene}
+              onRemove={sc.removeScene}
             />
             <div className="sl">参数</div>
             <div className="row2">
@@ -742,7 +711,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
               params={params as unknown as Record<string, unknown>}
             />
             <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} />
+              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -957,12 +926,13 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="info">
-            <SceneBlock
+            <PresetBlock
               scenes={sc.scenes}
-              sceneId={sc.sceneId}
               activeScene={sc.activeScene}
+              builtinCount={sc.builtinCount}
               onApply={sc.applyScene}
               onAdd={sc.addScene}
+              onRemove={sc.removeScene}
             />
             <div className="sl">参数</div>
             <Field label="描述">
@@ -997,7 +967,7 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               </Field>
             </Group>
             <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} />
+              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
@@ -1136,12 +1106,13 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
       <aside className="inspector">
         <div className="inspector-body">
           <Group title="" icon="image">
-            <SceneBlock
+            <PresetBlock
               scenes={sc.scenes}
-              sceneId={sc.sceneId}
               activeScene={sc.activeScene}
+              builtinCount={sc.builtinCount}
               onApply={sc.applyScene}
               onAdd={sc.addScene}
+              onRemove={sc.removeScene}
             />
             <div className="sl">参数</div>
             <Field label={`质量 ${prefs.quality}`}>
@@ -1173,7 +1144,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               </Field>
             </Group>
             <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} />
+              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
             </div>
           </Group>
         </div>
