@@ -161,7 +161,7 @@ select {
 }
 
 /* UA 对 <button> 自带 border: 2px outset 与 padding: 1px 6px。
-   固定宽高的自绘图标按钮（.sibtn 24×24、.addps 20×20、.fl-row-remove）
+   固定宽高的自绘图标按钮（.sibtn 24×24、.addps 24×24、.fl-row-remove）
    只写了 width/height，没清 padding → 内容区被 6px 双侧内距吃成 12px，16px 图标溢出来并整体右移 3px；
    outset 的白色高光在深色界面上还会被读成一整块白边（设置弹窗关闭按钮曾是白方块）。
    统一在基础层清掉，组件只声明自己真正需要的值（.btn / .segmented button 自有 padding 与边框）。 */
@@ -564,6 +564,9 @@ button {
 .searchbox input {
   flex: 1;
   min-width: 0;
+  /* 命中区（U-04）：输入框自己的盒子要铺满 28 高的外壳，
+     不能靠 label 转发点击——那样键盘用户与命中检测都量到 20 高。 */
+  height: 100%;
   border: 0;
   outline: 0;
   background: transparent;
@@ -971,6 +974,8 @@ button {
   /* 稿里 .dz 不参与收缩：内容多时整栏滚动，dz 保底 140 高 */
   flex: 1 0 auto;
   min-height: 140px;
+  /* 投放区与自己上下的块之间就是参数栏的基础 gap（U-26），不再自带上 16 / 下 4。 */
+  margin: 0;
 }
 /* 混流的投放区在 Group 内：让这一组成为纵向弹性列，两路输入各分一半剩余高度 */
 .inspector-body > .group.bare:has(> .group-body > .ds-drop.mux) {
@@ -1684,7 +1689,9 @@ body.fl-marquee {
   padding: 16px 20px 14px;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-6);
+  /* 块间基线 = field 关系 12（U-26）：参数栏里的抽屉块之间本来就该比字段松一档以内，
+     真正的「另起一段」由带标题组的 24 表达，不再靠基础 gap 加 margin 叠出来。 */
+  gap: var(--ds-space-role-field);
 }
 /* 滚动容器里的 flex 子项默认 flex-shrink:1，而 .group 又有 overflow:hidden
    （此时 min-height:auto 解析为 0），结果分组被压扁、内容被裁掉而不是出现滚动条。 */
@@ -1800,13 +1807,16 @@ body.fl-marquee {
   background: transparent;
 }
 .group.fold + .group.fold {
-  margin-top: calc(var(--ds-space-5) - 16px);
+  /* 相邻折叠组各自带一条 border-top，负 margin 只为了不让两条线叠在一起——
+     那是用「改间距」去补「重复描边」。现在靠 border-top 自身分隔，间距回 0 并写明理由：
+     两个折叠组是兄弟块，中间已有 1px 结构线，再加间距等于同一件事做两遍。 */
+  margin-top: 0;
 }
 .group.fold > summary {
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: var(--ds-control-h-md);
   padding: 0 2px;
   list-style: none;
   cursor: pointer;
@@ -1833,7 +1843,8 @@ body.fl-marquee {
   transform: rotate(90deg);
 }
 .group.fold > .group-body {
-  padding: var(--ds-space-1) var(--ds-space-1) var(--ds-space-4);
+  /* 折叠组的内容紧接标题行：上边距 0 由 summary 的 28px 行高居中的半行距承担，不再补 2px。 */
+  padding: 0 var(--ds-space-1) var(--ds-space-role-control);
 }
 
 /* 等效命令：与稿 .cmd 一致（surface-2 底、11px 等宽、可换行）。这条折叠自己不带分隔线。 */
@@ -1857,10 +1868,11 @@ body.fl-marquee {
   user-select: text;
 }
 
+/* 标签↔控件是 control 关系（U-26）：取 8，不再按「第 3 档 = 6」取数。 */
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-role-control);
 }
 .field > label {
   font-size: var(--ds-type-role-body);
@@ -1962,10 +1974,11 @@ body.fl-marquee {
 .psrm {
   position: absolute;
   top: 50%;
-  right: 3px;
+  right: 1px;
   transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
+  /* 命中区（U-04）：18×18 抬到 24×24，图形不变。 */
+  width: var(--ds-control-h-sm);
+  height: var(--ds-control-h-sm);
   display: grid;
   place-items: center;
   border: 0;
@@ -2051,6 +2064,10 @@ input[aria-invalid="true"],
   box-shadow: inset 0 0 0 1px var(--ds-color-danger);
 }
 
+/* 参数栏（U-26/U-27）：间距按「关系」取数，分组靠结构线分层。
+   组标题↔首字段 8（control，标题就是该组字段的标签层）
+   同组字段之间 12（field）
+   组之间 24（region）+ 1px 结构线（有标题的组才有，避免与折叠组的 border-top 叠成双线） */
 .inspector .group {
   border: 0;
   border-radius: 0;
@@ -2058,7 +2075,7 @@ input[aria-invalid="true"],
   overflow: visible;
 }
 .inspector .group > header {
-  padding: var(--ds-space-4) 0 var(--ds-space-2);
+  padding: var(--ds-space-5) 0 var(--ds-space-role-control);
   background: transparent;
   border-bottom: 0;
   font-size: var(--ds-type-role-caption);
@@ -2067,19 +2084,39 @@ input[aria-invalid="true"],
 }
 .inspector .group > .group-body {
   padding: 0;
-  gap: var(--ds-space-4);
+  gap: var(--ds-space-role-field);
 }
 .inspector .group + .group {
-  margin-top: var(--ds-space-4);
+  margin-top: 0;
 }
-/* 无标题分组：参数直接接在上一块之后，只留行距 */
+/* 结构线画在「新一段的标题上方」，而不是上一段末尾——读者先看到段落起点。
+   12 的基础 gap + 12 的 margin = 24 的 region 关系，两个数都写在令牌里。 */
+.inspector .group + .group:has(> header) {
+  margin-top: var(--ds-space-role-field);
+  border-top: 1px solid var(--ds-color-line);
+}
+/* 无标题分组：参数直接接在上一块之后，间距就是基础 gap，不再另加。 */
 .inspector .group.bare > .group-body {
-  padding-top: 2px;
+  padding-top: 0;
 }
 .inspector .group.bare + .group.bare {
-  margin-top: var(--ds-space-4);
+  margin-top: 0;
 }
-/* 折叠组内部的小节标题（v12 稿 .sl：11px / 600 / letter-spacing .6px / text-2） */
+/* 折叠组的分隔线在基础层定义于 .group.fold，但上面的 `.inspector .group { border: 0 }`
+   优先级相同且写在后面，会把线擦掉——这里按同一选择器补回来（U-27）。 */
+.inspector .group.fold {
+  border-top: 1px solid var(--ds-color-line);
+}
+.inspector .group.fold.cmdfold {
+  border-top: 0;
+}
+/* 无标题续块跟在有标题组之后：它是上一段的补充，用 field 关系，与基础 gap 对齐。 */
+.inspector .group + .group.bare {
+  margin-top: 0;
+}
+/* 折叠组内部的小节标题（v12 稿 .sl：11px / 600 / letter-spacing .6px / text-2）
+   原来的 12 / -2 负下边距是为了把标题「贴」到下一行——改为 12 上、8 下（control），
+   小节标题到它自己的字段用同一套 control 关系，不再靠负值挤。 */
 .inspector .sl {
   display: flex;
   align-items: center;
@@ -2087,7 +2124,7 @@ input[aria-invalid="true"],
   letter-spacing: 0.6px;
   font-weight: var(--ds-font-weight-600);
   color: var(--ds-color-text-2);
-  margin: var(--ds-space-2) 0 calc(-1 * var(--ds-space-1));
+  margin: var(--ds-space-5) 0 0;
 }
 .inspector .sl:first-child {
   margin-top: 0;
@@ -2100,8 +2137,9 @@ input[aria-invalid="true"],
   font-variant-numeric: tabular-nums;
 }
 .addps {
-  width: 20px;
-  height: 20px;
+  /* 命中区（U-04）：20×20 的纯图标按钮不足 24 底线，盒子抬到 24，图形保持原大小。 */
+  width: var(--ds-control-h-sm);
+  height: var(--ds-control-h-sm);
   margin-left: auto;
   display: grid;
   place-items: center;
@@ -2132,6 +2170,9 @@ input[aria-invalid="true"],
 
 .slider {
   width: 100%;
+  /* 命中区（U-04）：UA 默认 16 高的滑块太窄，盒子抬到 24，轨道仍由 UA 居中绘制。 */
+  height: var(--ds-control-h-sm);
+  margin: 0;
   accent-color: var(--ds-color-accent);
 }
 
@@ -2146,20 +2187,35 @@ input[aria-invalid="true"],
   color: var(--ds-color-text-muted);
   line-height: var(--ds-leading-base);
 }
+/* 开关（U-04）：轨道视觉仍 20 高，但可点盒子抬到 24——轨道画在 ::before 上，
+   元素本体只负责命中区，否则指针用户和命中检测量到的都是 20 高。 */
 .switch {
   position: relative;
   width: 36px;
+  height: var(--ds-control-h-sm);
+  border: 0;
+  background: none;
+  border-radius: var(--ds-radius-role-pill);
+  cursor: pointer;
+  flex: 0 0 36px;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
   height: var(--ds-control-h-xs);
+  transform: translateY(-50%);
   border-radius: var(--ds-radius-role-pill);
   border: 1px solid var(--ds-color-line);
   background: var(--ds-color-surface-3);
-  cursor: pointer;
-  flex: 0 0 36px;
+  transition: background var(--ds-dur-3) ease, border-color var(--ds-dur-3) ease;
 }
 .switch::after {
   content: "";
   position: absolute;
-  top: var(--ds-space-1);
+  top: calc(50% - 7px);
   left: var(--ds-space-1);
   width: 14px;
   height: 14px;
@@ -2167,7 +2223,7 @@ input[aria-invalid="true"],
   background: var(--ds-color-text-2);
   transition: transform var(--ds-dur-3) ease, background var(--ds-dur-3) ease;
 }
-.switch.on {
+.switch.on::before {
   background: var(--ds-color-accent-weak);
   border-color: color-mix(in srgb, var(--ds-color-accent) 45%, transparent);
 }
@@ -2416,8 +2472,9 @@ input[aria-invalid="true"],
   font-style: normal;
 }
 .add .sw .swx {
-  width: 18px;
-  height: 18px;
+  /* 命中区（U-04）：色标上的 × 只有 18×18，抬到 24×24，图形本身不变。 */
+  width: var(--ds-control-h-sm);
+  height: var(--ds-control-h-sm);
   margin-left: 1px;
   display: grid;
   place-items: center;
@@ -3462,7 +3519,11 @@ input[aria-invalid="true"],
 }
 
 .toast-action {
+  /* 命中区（U-04）：18 宽的下划线文字按钮太窄，抬到 24×24 的最小方框，文字仍垂直居中。 */
   margin-left: var(--ds-space-4);
+  min-width: var(--ds-control-h-sm);
+  min-height: var(--ds-control-h-sm);
+  padding: 0 var(--ds-space-2);
   background: none;
   border: 0;
   color: var(--ds-color-accent);
