@@ -3323,6 +3323,10 @@ const __SEC_LAP = () => {
   await page.waitForTimeout(300);
   await page.locator(".dz").first().click();
   await page.waitForTimeout(1200);
+  // 1.5.3：这个方法的「首次进入」现在会套第一条预设（按首帧），严格档不再是隐式默认。
+  // 探针要验的是「要求同尺寸」这一档必须拒单，所以要显式点它，不能靠默认值。
+  await page.getByText("要求同尺寸", { exact: true }).first().click();
+  await page.waitForTimeout(500);
   const sqMix = await readSq();
   console.log("序列混尺寸-要求同尺寸", JSON.stringify({ count: sqMix.count, bad: sqMix.bad, checks: sqMix.checks, btn: sqMix.btn }));
   await shot(page, "89-seq-mix-reject.png");
