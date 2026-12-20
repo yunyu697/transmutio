@@ -2815,13 +2815,15 @@ input[aria-invalid="true"],
   background: var(--ds-color-surface-2);
   color: var(--ds-color-text);
 }
-/* 选中态两条线索：抬一档的底（surf3）、accent 图标色。
+/* 选中态三条线索：抬一档的底（surf3）、accent 图标色、字重 600。
+   深色配色里 surf3 与导航底只差 ΔL≈0.02，单靠底不成立，所以字重必须真的变粗。
    不用 accent-weak 铺底——深色森林配色下它与正文的对比度只有 4.02:1，低于 4.5；
    也不铺 accent 实底——HIG 蓝 #007AFF 配白字只有 3.6:1，正文会掉到 AA 以下。
-   全局禁令：界面里不加左侧加粗边线/指示条（含 inset 2px 0 0），选中只靠底与图标色。 */
+   全局禁令：界面里不加左侧加粗边线/指示条（含 inset 2px 0 0），选中只靠底、字重与图标色。 */
 .settings-nav button.on {
   background: var(--ds-color-surface-3);
   color: var(--ds-color-text);
+  font-weight: 600;
 }
 .settings-nav button.on svg {
   color: var(--ds-color-accent);

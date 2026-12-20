@@ -81,7 +81,18 @@ const v4 = await page.evaluate(() => {
 });
 check("V4 播报假→浮层消失", v4 === 0, `count=${v4}`);
 
-/* V5 空态文案（编辑相位主区的 wb-blank 就在眼前，提示改成整窗拖入） */
+/* V5 空态文案（编辑相位主区的 wb-blank 就在眼前，提示改成整窗拖入）
+   应用会记住上次选的方法，所以先显式回到「视频 · 转码与压缩」，不然上一支探针留在哪屏就查哪屏。 */
+await page.evaluate(() => {
+  const g = [...document.querySelectorAll("button.grow")].find((e) => e.innerText.trim() === "视频");
+  if (g) g.click();
+});
+await page.waitForTimeout(300);
+await page.evaluate(() => {
+  const m = [...document.querySelectorAll("button.side-method")].find((e) => e.innerText.trim() === "视频转码");
+  if (m) m.click();
+});
+await page.waitForTimeout(700);
 const v5 = await page.evaluate(() => {
   const el = document.querySelector(".wb-blank");
   const t = el?.innerText ?? "";

@@ -881,6 +881,8 @@ async function assertSettingsModal(page, add) {
           bgLumOn: lum(onBg),
           bgLumNav: lum(navBg),
           insetBar: /inset/.test(getComputedStyle(on).boxShadow),
+          weightOn: Number(getComputedStyle(on).fontWeight) || 400,
+          weightOff: Number(getComputedStyle(off).fontWeight) || 400,
           iconIsAccent: sameColor(icon, accent),
           accent: getComputedStyle(document.documentElement).getPropertyValue("--ds-color-accent").trim(),
         };
@@ -891,9 +893,12 @@ async function assertSettingsModal(page, add) {
   const worst = samples.reduce((a, b) => (a.onText < b.onText ? a : b));
   const worstOff = samples.reduce((a, b) => (a.offText < b.offText ? a : b));
   /* 层级线索预算：选中/常态至少要两条独立线索。底明度差在深色配色里只到 ΔL≈0.02，
-     单靠它不成立，所以把「抬一档底色 / accent 指示条 / accent 图标」三条一起计，要求 ≥2。 */
+     单靠它不成立。按 DPP §7.9 ED3 允许的编码计数：抬一档底色 / accent 图标实色 / 文字加重。
+     贴边指示条（insetBar）是 ED 明令禁止的编码，只记录不计数。 */
   const clues = (s) =>
-    (Math.abs(s.bgLumOn - s.bgLumNav) >= 0.05 ? 1 : 0) + (s.insetBar ? 1 : 0) + (s.iconIsAccent ? 1 : 0);
+    (Math.abs(s.bgLumOn - s.bgLumNav) >= 0.05 ? 1 : 0) +
+    (s.iconIsAccent ? 1 : 0) +
+    (s.weightOn >= 600 && s.weightOn > s.weightOff ? 1 : 0);
   const thinSamples = samples.filter((s) => clues(s) < 2);
   add(
     "导航选中文字对比度 ≥ 4.5（逐配色逐明暗）",
