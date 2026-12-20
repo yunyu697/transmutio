@@ -62,6 +62,9 @@ export function SettingsSheet({
   /** 系统偏好是否深色：只用于「跟随系统」那行的解析结果，系统切换时跟着变。 */
   const [sysDark, setSysDark] = useState(systemPrefersDark);
   const paneRef = useRef<HTMLDivElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  /** 打开前焦点在谁身上：关闭后要还回去，不能把键盘用户丢到主区某个方法按钮上。 */
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -75,13 +78,42 @@ export function SettingsSheet({
   const resolvedMode = resolveMode(settings.brightness, sysDark);
   const modeLabel = resolvedMode === "dark" ? "深色" : "浅色";
 
-  /* 弹窗开着时接管 Esc 与上下键：方向键在导航项之间移动，和左侧列表的视觉方向一致。 */
+  /* 弹窗开着时接管 Esc / Tab / 上下键：Esc 关，Tab 在弹窗内循环（焦点陷阱），
+     方向键在导航项之间移动，和左侧列表的视觉方向一致。 */
   useEffect(() => {
     if (!open) return;
+    const FOCUSABLE =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
         onClose();
+        return;
+      }
+      if (event.key === "Tab") {
+        const root = modalRef.current;
+        if (!root) return;
+        const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+          (el) => el.offsetWidth > 0 && el.offsetHeight > 0 && !el.hasAttribute("inert"),
+        );
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const now = document.activeElement as HTMLElement | null;
+        if (!now || !root.contains(now)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+          return;
+        }
+        if (!event.shiftKey && now === last) {
+          event.preventDefault();
+          first.focus();
+          return;
+        }
+        if (event.shiftKey && (now === first || now === root)) {
+          event.preventDefault();
+          last.focus();
+        }
         return;
       }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -94,6 +126,18 @@ export function SettingsSheet({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, active, onClose]);
+
+  /* 开：记住是谁打开的；关：把焦点还给那个按钮。 */
+  useEffect(() => {
+    if (open) {
+      const el = document.activeElement;
+      openerRef.current = el instanceof HTMLElement ? el : null;
+      return;
+    }
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener && document.contains(opener)) opener.focus();
+  }, [open]);
 
   /* 打开后把焦点移到内容区，键盘与读屏都从当前组开始，而不是停在触发的按钮上。 */
   useEffect(() => {
@@ -657,6 +701,7 @@ export function SettingsSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
+        ref={modalRef}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="settings-head">
