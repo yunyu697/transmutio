@@ -4,7 +4,6 @@ import { api, type AudioMergeParams, type AudioParams, type AudioTrimParams, typ
 import {
   AudioBitrateField,
   CommandFold,
-  DropZone,
   Field,
   Group,
   OutputDirBar,
@@ -575,7 +574,6 @@ function AudioTranscode({
             params={params as unknown as Record<string, unknown>}
           />
 
-          <div className="ds-drop">{<DropZone kind={["audio", "video"]} busy={busy} onPick={pick} filled={files.length > 0} />}</div>
         </div>
       </aside>
 
@@ -588,7 +586,7 @@ function AudioTranscode({
             disabled={starting || busy}
             title={usable.length ? `按当前参数处理 ${usable.length} 个文件` : "选择文件后先放进清单"}
           >
-            <Icon name={usable.length ? "play" : "plus"} size={13} />
+            {usable.length ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : usable.length ? `开始${action}` : "加入文件"}
           </button>
           <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
@@ -710,7 +708,7 @@ function StageInputs({
                   title={`移出 ${file.name}`}
                   aria-label={`移出 ${file.name}`}
                 >
-                  ×
+                  <Icon name="close" size={11} />
                 </button>
               ) : (
                 <i className="gap" aria-hidden="true" />
@@ -1126,9 +1124,6 @@ function AudioMergePanel({
               params={params as unknown as Record<string, unknown>}
             />
 
-            <div className="ds-drop">
-              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -1142,7 +1137,7 @@ function AudioMergePanel({
             disabled={busy || starting}
             title={ready ? `把 ${usable.length} 个文件加入${action}任务` : `按顺序选择要${action}的音频`}
           >
-            <Icon name={ready ? "play" : "plus"} size={13} />
+            {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? `开始${action}` : "加入文件"}
           </button>
           <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
@@ -1373,11 +1368,13 @@ function AudioTrimPanel({
     }
   };
 
-  /** v12 稿的入口是「加入文件」：选完立刻按当前区间入队。 */
-  const addAndGo = async () => {
-    const added = await pick();
-    if (!added.length) return;
-    await start(added);
+  /**
+   * 两步：先「加入文件」把文件放进清单，看着编辑台调好区间，再点「开始截取」。
+   * 第十八轮去掉常驻投放区后，这一步是**唯一**能先看预览再入队的点击路径——
+   * 一加入就入队会让编辑台刚画出来就被清掉（与合并/混音同一处修法）。
+   */
+  const addFiles = async () => {
+    await pick();
   };
 
   return (
@@ -1470,9 +1467,6 @@ function AudioTrimPanel({
               params={params as unknown as Record<string, unknown>}
             />
 
-            <div className="ds-drop">
-              <DropZone kind={["audio", "video"]} busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -1480,9 +1474,14 @@ function AudioTrimPanel({
       <div className="bottombar">
         <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
         <div className="add">
-          <button className="main" onClick={addAndGo} disabled={busy || starting} title="选择要截取的音频">
-            <Icon name="plus" size={13} />
-            {busy || starting ? "读取中…" : "加入文件"}
+          <button
+            className="main"
+            onClick={usable.length ? () => void start() : addFiles}
+            disabled={busy || starting}
+            title={usable.length ? `把 ${usable.length} 个文件按当前区间入队` : "选择要截取的音频"}
+          >
+            {usable.length ? <Icon name="play" size={13} /> : null}
+            {starting ? "正在入队…" : busy ? "读取中…" : usable.length ? "开始截取" : "加入文件"}
           </button>
           <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
             <i className="cd">{activeScene ? letterOf(activeScene.id) : "A"}</i>

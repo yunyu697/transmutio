@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Icon } from "./Icon";
 import type { ImageParams, MediaInfo } from "../lib/api";
 
 /**
@@ -132,7 +133,7 @@ export function CompressBudget({
                 title={`移出 ${file.name}`}
                 aria-label={`移出 ${file.name}`}
               >
-                ×
+                <Icon name="close" size={11} />
               </button>
             ) : (
               <i aria-hidden="true" />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { listen } from "@tauri-apps/api/event";
 import { api, type PendingUpdate, type UpdateCandidate, type UpdateCheckResult, type UpdateProgress, type UpdateSourceAttempt, type UpdaterInfo } from "../lib/api";
 
@@ -17,7 +18,7 @@ function Attempts({ attempts }: { attempts: UpdateSourceAttempt[] }) {
       来源尝试（成功 {attempts.length - failed} / 失败 {failed}）：
       {attempts.map((a) => (
         <div key={a.id} style={{ fontSize: "var(--ds-type-role-body)", marginTop: 2 }}>
-          {a.ok ? "✓" : "✗"} {a.label} · {a.elapsedMs} ms{a.error ? ` · ${a.error}` : ""}
+          {a.ok ? <Icon name="check" size={12} /> : <Icon name="close" size={12} />} {a.label} · {a.elapsedMs} ms{a.error ? ` · ${a.error}` : ""}
         </div>
       ))}
     </div>

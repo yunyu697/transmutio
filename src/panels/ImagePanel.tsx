@@ -10,7 +10,6 @@ import { GifFrames } from "../components/GifFrames";
 import { cropWindow } from "../lib/imageGeometry";
 import {
   CommandFold,
-  DropZone,
   Field,
   Group,
   OutputDirBar,
@@ -1010,7 +1009,6 @@ export function ImagePanel({
             params={params as unknown as Record<string, unknown>}
           />
 
-          <div className="ds-drop">{<DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />}</div>
         </div>
       </aside>
 
@@ -1043,7 +1041,7 @@ export function ImagePanel({
                   : "选择图片后按当前参数立刻入队"
             }
           >
-            <Icon name={stagedCount ? "play" : "plus"} size={13} />
+            {stagedCount ? <Icon name="play" size={13} /> : null}
             {starting
               ? "正在入队…"
               : twoStep

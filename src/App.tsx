@@ -49,6 +49,8 @@ export default function App() {
   const [tasksCollapsed, setTasksCollapsed] = useState(() => settingsStore.get().taskListCollapsed);
   /** 窄窗时任务列表改成覆盖抽屉（宽度不够并排两列，硬排只会把配置栏压成 150px）。 */
   const [tasksOverlay, setTasksOverlay] = useState(false);
+  // 整窗拖入：拖动时浮一层提示，松手即进当前方法的文件列表（第十八轮）。
+  const [dropHover, setDropHover] = useState(false);
   /** 抽屉本体：焦点陷阱与「关闭归还焦点」都按它算可聚焦集合。 */
   const tasksDrawerRef = useRef<HTMLDivElement | null>(null);
   /** 窗口是否窄到放不下「配置栏 ≥ 560 + 列表列 ≥ 320」：240 + 560 + 320 = 1120，留一点余量取 1240。 */
@@ -419,11 +421,33 @@ export default function App() {
     setPhase("queue");
   };
 
-  // 任务列表已常驻右栏，这里只切换侧栏入口的高亮态，不再控制抽屉开合。
-  const toggleTasks = () => {
-    const next = !tasksCollapsed;
-    setTasksCollapsed(next);
-    patchSettings({ taskListCollapsed: next });
+  /**
+   * 任务列表的开关各只有一个入口（第十八轮）：
+   *   开 = 顶栏「队列」胶囊（列表收起时、或编辑态里才出现）；关 = 列表页签行右端的 ×。
+   * 以前左栏底部还有一颗「任务中心」，它切的是 `tasksCollapsed` 而不是「看不看得见列表」：
+   * 编辑态里列表本来就不显示，窄窗里列表本来就在抽屉，于是这颗按钮常常点了没反应——已删。
+   */
+  // 拖放桥（panels/shared 的 startWindowDropBridge）在拖动进出窗口时播报，这里只负责画那一层。
+  useEffect(() => {
+    const onHover = (event: Event) => setDropHover(Boolean((event as CustomEvent<boolean>).detail));
+    window.addEventListener("transmutio:drop-hover", onHover);
+    return () => window.removeEventListener("transmutio:drop-hover", onHover);
+  }, []);
+  const openTasks = () => {
+    setPhase("queue");
+    if (narrow) setTasksOverlay(true);
+    else {
+      setTasksCollapsed(false);
+      patchSettings({ taskListCollapsed: false });
+    }
+  };
+  const closeTasks = () => {
+    if (tasksOverlay) {
+      setTasksOverlay(false);
+      return;
+    }
+    setTasksCollapsed(true);
+    patchSettings({ taskListCollapsed: true });
   };
 
   const ffmpegReady = Boolean(tools?.ffmpeg?.exists);
@@ -601,8 +625,8 @@ export default function App() {
     };
   }, [tasksOverlay]);
 
-  /** 列表节点：列里与抽屉里共用同一份元素描述，props 只写一处。 */
-  const taskListNode = (
+  /** 列表节点：列里与抽屉里共用同一份元素描述，props 只写一处（只有列里带 ×）。 */
+  const taskListNode = (closeable: boolean) => (
     <TaskList
       tasks={taskState.tasks}
       stats={taskState.stats}
@@ -675,6 +699,7 @@ export default function App() {
           toast(`换配置失败：${error}`, "error");
         }
       }}
+      onClose={closeable ? closeTasks : undefined}
       onRemove={async (ids) => {
         try {
           // remove_jobs 返回的是「真删掉的 id」，不是「留下的 id」——以前这行把它当 kept 用，
@@ -701,7 +726,12 @@ export default function App() {
       // 数字输入守卫（U-24）：在根节点统一按控件自己的 min/max 执行，46 个输入一起管住。
       onInputCapture={guardNumberInput}
       onBlurCapture={(event) => guardNumberBlur(event, toast)}
-    >
+    >      {/* 投放区不再占面板位置：拖动时整窗浮一层，松手即入当前方法的清单 */}
+      {dropHover ? (
+        <div className="dropveil" aria-hidden="true">
+          <span>松手即加入当前方法的文件列表</span>
+        </div>
+      ) : null}
       {bootDone && !needsSetup ? (
         <header className="top">
           <button
@@ -715,7 +745,7 @@ export default function App() {
             <Icon name="sidebar" size={16} />
           </button>
           <div className="brand">
-            <span className="mk">T</span>Transmutio
+            Transmutio
           </div>
           <span className="sp" />
           <button
@@ -734,12 +764,9 @@ export default function App() {
             <button
               type="button"
               className="pill qpill"
-              onClick={() => {
-                // 编辑态：入队视图（列表就位）。队列态但列表收起了：窄窗开抽屉、宽窗把列展开。
-                if (phase !== "queue") setPhase("queue");
-                else if (narrow) setTasksOverlay(true);
-                else setTasksCollapsed(false);
-              }}
+              // 一个动作：把列表真的摆出来（编辑态切到队列相、窄窗开抽屉、宽窗把列展开），
+              // 不再「切一个看不见的状态」。
+              onClick={openTasks}
               title={`正在跑 ${taskState.stats.running} · 排队 ${taskState.stats.queued} · 列表共 ${taskState.stats.total} 条（点开任务列表）`}
               aria-label={`任务队列：${taskState.stats.running} 在跑，${taskState.stats.queued} 排队`}
             >
@@ -815,13 +842,10 @@ export default function App() {
               activeMethodId={shownMethod?.id ?? null}
               collapsed={settings.navCollapsed}
               search={search}
-              taskCount={running}
-              tasksOpen={!tasksCollapsed}
               dark={resolvedDark}
               onSelectSection={selectSection}
               onPickMethod={pickMethod}
               onSearch={setSearch}
-              onToggleTasks={toggleTasks}
               onToggleTheme={toggleBrightness}
               onOpenSettings={() => setSettingsOpen(true)}
             />
@@ -839,7 +863,7 @@ export default function App() {
                 />
               ) : null}
             </section>
-            {tasksOverlay ? null : taskListNode}
+            {tasksOverlay ? null : taskListNode(true)}
           </>
         )}
       </div>
@@ -865,7 +889,7 @@ export default function App() {
             >
               <Icon name="close" size={14} />
             </button>
-            {taskListNode}
+            {taskListNode(false)}
           </div>
         </div>
       ) : null}

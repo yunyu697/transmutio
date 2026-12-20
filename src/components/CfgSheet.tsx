@@ -185,7 +185,7 @@ export function CfgSheet({
                 <button
                   key={option.key}
                   type="button"
-                  className={`copt t${Math.max(0, option.letter.charCodeAt(0) - 65) % 4}`}
+                  className="copt"
                   role="radio"
                   data-cfg={option.key}
                   data-on={on ? "1" : "0"}

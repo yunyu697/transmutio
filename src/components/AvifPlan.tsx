@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Icon } from "./Icon";
 import type { AvifParams, MediaInfo } from "../lib/api";
 import { imageExt } from "./FormatPlan";
 
@@ -116,7 +117,7 @@ export function AvifPlan({
                 title={`移出 ${file.name}`}
                 aria-label={`移出 ${file.name}`}
               >
-                ×
+                <Icon name="close" size={11} />
               </button>
             ) : (
               <i aria-hidden="true" />

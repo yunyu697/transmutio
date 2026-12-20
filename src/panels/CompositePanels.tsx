@@ -4,7 +4,6 @@ import { api, type GifParams, type Job, type MediaInfo, type MergeParams, type M
 import {
   AudioBitrateField,
   CommandFold,
-  DropZone,
   Field,
   Group,
   OutputDirBar,
@@ -300,9 +299,6 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
               params={params as unknown as Record<string, unknown>}
             />
 
-            <div className="ds-drop">
-              <DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -316,7 +312,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
             disabled={busy || starting}
             title={ready ? `把 ${usable.length} 个文件按顺序拼接` : "按顺序选择要拼接的视频"}
           >
-            <Icon name={ready ? "play" : "plus"} size={13} />
+            {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? "开始合并" : "加入文件"}
           </button>
           <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
@@ -594,10 +590,6 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             />
 
             {/* 混流要两路输入，稿单个 .dz 装不下，拆成上下两块窄的 */}
-            <div className="ds-drop mux">
-              <DropZone kind="video" busy={video.busy} onPick={video.pick} filled={video.files.length > 0} />
-              <DropZone kind="audio" busy={audio.busy} onPick={audio.pick} filled={audio.files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -611,7 +603,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             disabled={video.busy || audio.busy || starting}
             title={ready ? "按当前参数把这两路合到一起" : "先选视频，再选音频"}
           >
-            <Icon name={ready ? "play" : "plus"} size={13} />
+            {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : video.busy || audio.busy ? "读取中…" : ready ? "开始混流" : "加入文件"}
           </button>
           <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
@@ -857,9 +849,6 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
               params={params as unknown as Record<string, unknown>}
             />
 
-            <div className="ds-drop">
-              <DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -873,7 +862,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             disabled={busy || starting}
             title={usable.length ? `把 ${usable.length} 个视频按当前参数转成 GIF` : "选择要转 GIF 的视频"}
           >
-            <Icon name={usable.length ? "play" : "plus"} size={13} />
+            {usable.length ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : usable.length ? "开始生成" : "加入文件"}
           </button>
           <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
@@ -895,7 +884,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         <div className="fh">
           {usable.length
             ? `已选 ${usable.length} 个文件 · 源总时长 ${formatDuration(totalDuration)}${perFileDuration ? ` · 每个截取 ${perFileDuration}s` : ""}`
-            : "拖入视频，或点「加入文件」按当前参数生成"}
+            : "把视频拖到窗口任意位置，或点右下「加入文件」"}
         </div>
       </div>
     </div>

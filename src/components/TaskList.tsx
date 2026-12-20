@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import type { Job } from "../lib/api";
 import { findMethod } from "../catalog";
@@ -79,6 +80,7 @@ export function TaskList({
   onPause,
   onRecfg,
   onRemove,
+  onClose,
 }: {
   tasks: Job[];
   stats: TaskQueueStats;
@@ -106,6 +108,8 @@ export function TaskList({
   }) => Promise<void>;
   /** 批量移除：正在跑的行后端会跳过。 */
   onRemove: (ids: string[]) => Promise<void>;
+  /** 列里那一份才有关闭按钮：关上这一列，顶栏胶囊重新成为入口。抽屉自带出口，不传。 */
+  onClose?: () => void;
 }) {
   const [bucket, setBucket] = useState<TaskBucket>("all");
   /** 点过「忽略」的失败任务：汇总条收起，行本身仍留着。 */
@@ -199,25 +203,39 @@ export function TaskList({
 
   return (
     <aside className="tasks" aria-label="任务列表">
-      <div className="tasks-head" role="tablist" aria-label="按类型筛选">
-        {BUCKETS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={bucket === item.id}
-            className={`tab ${bucket === item.id ? "on" : ""}`}
-            onClick={() => setBucket(item.id)}
-          >
-            {item.label}
-            <em>{counts[item.id]}</em>
-          </button>
-        ))}
+      <div className="tasks-head">
+        <div className="tasks-tabs" role="tablist" aria-label="按类型筛选">
+          {BUCKETS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={bucket === item.id}
+              className={`tab ${bucket === item.id ? "on" : ""}`}
+              onClick={() => setBucket(item.id)}
+            >
+              {item.label}
+              <em>{counts[item.id]}</em>
+            </button>
+          ))}
+        </div>
         <span className="spacer" />
         {compressSummary ? (
           <span className="tasks-sum">
             图片压缩：成功 {compressSummary.ok} / 未达标 {compressSummary.unmet} / 失败 {compressSummary.failed}
           </span>
+        ) : null}
+        {/* 列表自己的出口：收起这一列，顶栏「队列」胶囊随即出现。开只从胶囊来，关只从这里来。 */}
+        {onClose ? (
+          <button
+            type="button"
+            className="iconbtn tasks-close"
+            title="收起任务列表"
+            aria-label="收起任务列表"
+            onClick={onClose}
+          >
+            <Icon name="close" size={13} />
+          </button>
         ) : null}
       </div>
 
@@ -366,7 +384,7 @@ export function TaskList({
                           else void onRemoveOne(job.id);
                         }}
                       >
-                        ✕
+                        <Icon name="close" size={11} />
                       </button>
                     ) : (
                       // 结束的行（完成 / 失败 / 已取消 / 跳过）以前没有单行出口，只能整表清，
@@ -380,7 +398,7 @@ export function TaskList({
                           void onRemoveOne(job.id);
                         }}
                       >
-                        ✕
+                        <Icon name="close" size={11} />
                       </button>
                     )}
                     {job.status === "done" ? (
@@ -392,7 +410,7 @@ export function TaskList({
                           onOpenOutput(job.id);
                         }}
                       >
-                        ▸
+                        <Icon name="chevron-right" size={12} />
                       </button>
                     ) : null}
                     {job.logPath ? (
@@ -510,7 +528,7 @@ export function TaskList({
               }}
             >
               清理
-              <span aria-hidden="true"> ▾</span>
+              <Icon name="chevron-down" size={10} />
             </button>
           </>
         )}

@@ -7,8 +7,8 @@
  * - 16 / 24 / 32px 用光学版本 `brand-light-small.svg`（去投影、加宽卡片、加粗字形），
  *   避免原图直接缩放后在小尺寸糊成一块；
  * - 48px 以上用原图 `brand-light.svg`，保证渐变与玻璃质感；
- * - 界面内的品牌图标不在这里生成，由 `src/components/BrandMark.tsx` 按明暗直接引用
- *   `brand-light.svg` / `brand-dark.svg`，只跟亮度、不跟配色。
+ * - 界面内不再有品牌徽标（第十八轮删掉顶栏「T」方块与 BrandMark 组件）：这两张图只服务应用图标，
+ *   不要在界面里再引用它们。
  *
  * 产物：src-tauri/icons 下 Tauri 全套 PNG / icon.ico（16/24/32/48/64/128/256）/
  * icon.icns（16…1024）、Windows Store 的 Square*Logo 与 StoreLogo，以及 android / ios。

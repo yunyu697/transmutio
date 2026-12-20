@@ -78,7 +78,7 @@ transmutio/                      # 仓库根（远程名为 transmutio）
 │  ├─ telemetry/                  # 日志缓冲 + 崩溃上报
 │  └─ updater/                    # 更新接口（包内仅 Null 适配器；实现在 src-tauri）
 ├─ src/                           # React 界面
-│  ├─ components/                 # FileTable / SideNav / TaskCenter / SetupWizard / SettingsSheet / UpdatePanel / PresetBar / MethodGrid / BrandMark / Icon / ContextMenu / FileDialogs
+│  ├─ components/                 # FileTable / SideNav / TaskCenter / SetupWizard / SettingsSheet / UpdatePanel / PresetBar / MethodGrid / Icon / ContextMenu / FileDialogs
 │  ├─ panels/                     # Video / Audio / Image / Composite / Advanced / shared
 │  ├─ lib/                        # api、formats、settings、storage、panelPrefs、presetPrefs、presets、rateTiers、speed、subtitle、watermark、fileQueue/Clipboard/DropTarget/Selection、tauriTransport、telemetry
 │  ├─ styles/                     # design-system-tokens.css

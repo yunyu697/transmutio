@@ -1111,7 +1111,7 @@ export function FileTable({ list, onNotify }: { list: MediaFilesController; onNo
             <div className="big">
               <Icon name="film" size={20} />
             </div>
-            <div>拖入文件，或点击「添加文件」。</div>
+            <div>把文件拖到窗口任意位置，或点右下「加入文件」。</div>
             <div style={{ fontSize: "var(--ds-type-role-body)", color: "var(--ds-color-text-muted)" }}>文件不会被复制；仅「重命名」会改动磁盘上的文件名</div>
           </div>
         )}

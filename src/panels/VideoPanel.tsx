@@ -5,7 +5,6 @@ import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components
 import {
   AudioBitrateField,
   CommandFold,
-  DropZone,
   Field,
   FileTable,
   Group,
@@ -1297,8 +1296,8 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             </div>
             <span>
               {isCheckMethod
-                ? "先加入文件，再按当前参数预检：源与目标、会被放大的分辨率、不会更小的码率都会列出来"
-                : "加进来的文件按行列出：大小、时长、参数异常都在行内，随时能撤掉某一个。"}
+                ? "把文件拖到窗口任意位置，或点右下「加入文件」，再按当前参数预检：源与目标、会被放大的分辨率、不会更小的码率都会列出来"
+                : "把文件拖到窗口任意位置，或点右下「加入文件」；加进来按行列出，随时能撤掉某一个。"}
             </span>
           </div>
         )}
@@ -2184,7 +2183,6 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             />
           )}
 
-          <div className="ds-drop">{<DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />}</div>
         </div>
       </aside>
 
@@ -2210,7 +2208,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
                         : "选择文件后先放进清单"
               }
             >
-              <Icon name={files.length ? "play" : "plus"} size={13} />
+              {files.length ? <Icon name="play" size={13} /> : null}
               {starting ? "正在入队…" : files.length ? startLabel : "加入文件"}
             </button>
             <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>

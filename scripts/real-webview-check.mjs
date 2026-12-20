@@ -271,16 +271,19 @@ try {
       return parsed?.data ?? parsed ?? {};
     });
 
-  /** 界内品牌图标只看 data-theme，不看 data-palette：返回当前显示的是哪一版。 */
+  /**
+   * 界内品牌（第十八轮起）：顶栏与侧栏只有「Transmutio」字样，不再放品牌图。
+   * 品牌图只服务应用图标（brand-light*.svg），界内出现 img 即判红。
+   */
   const brandShown = () =>
     page.evaluate(() => {
-      const imgs = [...document.querySelectorAll(".sidenav .appmark img")];
-      const shown = imgs.filter((i) => getComputedStyle(i).display !== "none");
+      const imgs = [...document.querySelectorAll(".sidenav img, .top .brand img, .top .mk")];
+      const brand = document.querySelector(".top .brand");
       return {
         theme: document.documentElement.dataset.theme,
         palette: document.documentElement.dataset.palette,
         total: imgs.length,
-        shown: shown.map((i) => i.getAttribute("src").split("/").pop()),
+        text: (brand?.textContent ?? "").trim(),
       };
     });
 
@@ -497,9 +500,9 @@ try {
   const brandLight = await brandShown();
   check(
     "5.3",
-    "浅色下界内图标用浅色底版",
-    brandLight.theme === "light" && brandLight.total === 2 && brandLight.shown.length === 1 && brandLight.shown[0].includes("brand-light"),
-    `theme=${brandLight.theme}, palette=${brandLight.palette}, 共 ${brandLight.total} 张，显示=${brandLight.shown.join(",")}`,
+    "浅色下界内品牌只有字",
+    brandLight.theme === "light" && brandLight.total === 0 && brandLight.text === "Transmutio",
+    `theme=${brandLight.theme}, palette=${brandLight.palette}, 界内品牌元素 ${brandLight.total}, 文案=${brandLight.text}`,
   );
 
   await page.locator(".drawer .segmented button", { hasText: "深色" }).click();
@@ -527,9 +530,9 @@ try {
   const brandDark = await brandShown();
   check(
     "5.6",
-    "深色下界内图标用深色底版（换配色不换图标）",
-    brandDark.theme === "dark" && brandDark.total === 2 && brandDark.shown.length === 1 && brandDark.shown[0].includes("brand-dark"),
-    `theme=${brandDark.theme}, palette=${brandDark.palette}, 共 ${brandDark.total} 张，显示=${brandDark.shown.join(",")}`,
+    "深色下界内品牌只有字（换配色仍只有字）",
+    brandDark.theme === "dark" && brandDark.total === 0 && brandDark.text === "Transmutio",
+    `theme=${brandDark.theme}, palette=${brandDark.palette}, 界内品牌元素 ${brandDark.total}, 文案=${brandDark.text}`,
   );
   await page.screenshot({ path: path.join(OUT, "real-07-forest-dark.png") });
 

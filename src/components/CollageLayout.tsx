@@ -1,4 +1,5 @@
 import type { CollageParams, MediaInfo } from "../lib/api";
+import { Icon } from "./Icon";
 
 /**
  * 图片拼图的预览目的：不是「拼起来好不好看」，而是「每张图落在哪一格、会被裁还是留底、整张画布多大」。
@@ -162,7 +163,7 @@ export function CollageLayout({
                     title={`移出 ${file.name}`}
                     aria-label={`移出 ${file.name}`}
                   >
-                    ×
+                    <Icon name="close" size={11} />
                   </button>
                 ) : null}
               </div>

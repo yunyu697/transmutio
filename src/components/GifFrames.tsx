@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Icon } from "./Icon";
 import type { ImageGifParams, MediaInfo } from "../lib/api";
 
 /**
@@ -164,7 +165,7 @@ export function GifFrames({
                   title={`移出 ${file.name}`}
                   aria-label={`移出 ${file.name}`}
                 >
-                  ×
+                  <Icon name="close" size={11} />
                 </button>
               ) : null}
             </div>

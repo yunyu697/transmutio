@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Icon } from "./Icon";
 import type { ExifFields, ExifSnapshotResult, MediaInfo } from "../lib/api";
 
 /**
@@ -221,7 +222,7 @@ export function ExifPlan({
                 title={`移出 ${file.name}`}
                 aria-label={`移出 ${file.name}`}
               >
-                ×
+                <Icon name="close" size={11} />
               </button>
             ) : (
               <i aria-hidden="true" />

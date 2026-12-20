@@ -1,4 +1,5 @@
 import type { ImageParams, MediaInfo } from "../lib/api";
+import { Icon } from "./Icon";
 import { imageFinalDims } from "../lib/imageGeometry";
 
 /**
@@ -154,7 +155,7 @@ export function ImageWatermark({
                   title={`移出 ${file.name}`}
                   aria-label={`移出 ${file.name}`}
                 >
-                  ×
+                  <Icon name="close" size={11} />
                 </button>
               ) : (
                 <i aria-hidden="true" />

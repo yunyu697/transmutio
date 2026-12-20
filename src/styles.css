@@ -221,17 +221,6 @@ button {
   letter-spacing: 0.2px;
   color: var(--ds-color-text);
 }
-.top .brand .mk {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--ds-radius-role-control);
-  background: var(--ds-color-accent-fill);
-  color: var(--ds-color-on-accent);
-  display: grid;
-  place-items: center;
-  font-size: var(--ds-type-role-micro);
-  font-weight: 700;
-}
 .top .ibtn {
   width: 28px;
   height: 28px;
@@ -268,6 +257,8 @@ button {
   background: var(--ds-color-surface-3);
   color: var(--ds-color-text);
 }
+/* 快捷键不常驻：键帽只在悬停 / 键盘聚焦时浮出（第十八轮）。界面上挂一排 ⌘K 只是在
+   占地方，用户真要按键时才会看它。 */
 .top .pill kbd {
   font: 10px/1 ui-monospace, Consolas, monospace;
   padding: 2.5px 5px;
@@ -275,6 +266,12 @@ button {
   background: var(--ds-color-surface-3);
   /* 键帽压在 surface-3 上：HIG 深色的三级文字（0.55 白）只有 4.15:1，统一走芯片字色 */
   color: var(--ds-color-chip-ink);
+  opacity: 0;
+  transition: opacity var(--ds-dur-2) var(--ds-ease-standard);
+}
+.top .pill:hover kbd,
+.top .pill:focus-visible kbd {
+  opacity: 1;
 }
 .top .eng {
   width: 18px;
@@ -500,24 +497,7 @@ button {
   background: none;
   cursor: pointer;
 }
-.brandmark {
-  position: relative;
-  display: block;
-  width: 24px;
-  height: 24px;
-}
-.brandmark img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  border-radius: var(--ds-radius-role-control);
-}
-:root[data-theme="light"] .brandmark-dark,
-:root[data-theme="dark"] .brandmark-light {
-  display: none;
-}
+
 
 /* 顶部品牌行：折叠按钮已移到底部，不再需要为左上角让位。 */
 .side-head {
@@ -779,7 +759,6 @@ button {
   background: var(--ds-color-accent-weak);
   border-color: color-mix(in srgb, var(--ds-color-accent) 30%, transparent);
   color: var(--ds-color-accent);
-  box-shadow: inset 2px 0 0 var(--ds-color-accent);
 }
 .rail-foot {
   display: flex;
@@ -963,135 +942,7 @@ button {
   color: var(--ds-color-text-muted);
 }
 
-/* 稿上拖拽区在参数之后、底栏之前：撑满剩余高度（v12 CSS 122–127） */
-.ds-drop {
-  flex: 1 1 auto;
-  display: flex;
-  min-height: 0;
-  margin: 16px 0 4px;
-}
-.inspector-body > .ds-drop {
-  /* 稿里 .dz 不参与收缩：内容多时整栏滚动，dz 保底 140 高 */
-  flex: 1 0 auto;
-  min-height: 140px;
-  /* 投放区与自己上下的块之间就是参数栏的基础 gap（U-26），不再自带上 16 / 下 4。 */
-  margin: 0;
-}
-/* 混流的投放区在 Group 内：让这一组成为纵向弹性列，两路输入各分一半剩余高度 */
-.inspector-body > .group.bare:has(> .group-body > .ds-drop.mux) {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.inspector-body > .group.bare:has(> .group-body > .ds-drop.mux) > .group-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.inspector-body > .group.bare:has(> .group-body > .ds-drop.mux) .ds-drop.mux {
-  flex: 1 1 auto;
-  min-height: 190px;
-}
-/* 组合/高级面板把全部内容放在一个 .bare Group 里，投放区同样要吃剩余高度：
-   稿的 .dz 是 `flex:1 1 auto` 上限 330，Group 不成为弹性列的话 dz 会停在内容高 111。 */
-.inspector-body > .group.bare:has(> .group-body > .ds-drop:not(.mux)) {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.inspector-body > .group.bare:has(> .group-body > .ds-drop:not(.mux)) > .group-body {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.inspector-body > .group.bare .ds-drop:not(.mux) {
-  flex: 1 0 auto;
-  min-height: 140px;
-}
-.ds-drop .dropzone {
-  margin: 0;
-}
 
-/* 混流要两路输入：同一块投放区拆成上下两条窄的 */
-.ds-drop.mux {
-  flex-direction: column;
-  gap: 8px;
-}
-.ds-drop.mux .dz {
-  flex: 1 1 0;
-  min-height: 92px;
-  max-height: 220px;
-  gap: 3px;
-}
-.ds-drop.mux .dz em {
-  display: none;
-}
-
-/* v12 .dz：虚线框 + 32px 图块 + 两行文案，竖直居中。高度由 .ds-drop 决定，避免子项溢出算不进 scrollHeight */
-.dz {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  max-height: 330px;
-  border: 1px dashed var(--ds-color-line-strong);
-  border-radius: var(--ds-radius-role-card);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 14px;
-  text-align: center;
-  color: var(--ds-color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  transition: border-color 0.16s, background 0.16s;
-}
-.dz:hover {
-  border-color: var(--ds-color-accent);
-}
-.dz-ico {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--ds-radius-role-tile);
-  background: var(--ds-color-surface);
-  box-shadow: 0 0 0 0.5px var(--ds-color-line);
-  display: grid;
-  place-items: center;
-  color: var(--ds-color-text-muted);
-  margin-bottom: 3px;
-}
-.dz b {
-  font-size: var(--ds-type-role-body);
-  font-weight: 590;
-  color: var(--ds-color-text);
-}
-.dz em {
-  font-size: var(--ds-type-role-body);
-  font-style: normal;
-  line-height: 1.55;
-}
-
-.dropzone {
-  margin: var(--ds-space-6) var(--ds-space-6) 0;
-  border: 1px dashed var(--ds-color-line-strong);
-  border-radius: var(--ds-radius-role-card);
-  padding: var(--ds-space-5) var(--ds-space-5);
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-5);
-  color: var(--ds-color-text-muted);
-  font-size: var(--ds-type-role-body);
-  background: var(--ds-color-surface);
-}
-.dropzone.over {
-  border-color: var(--ds-color-accent);
-  background: var(--ds-color-accent-weak);
-  color: var(--ds-color-text);
-}
 
 .filetable {
   flex: 1;
@@ -2321,16 +2172,31 @@ input[aria-invalid="true"],
 }
 
 /* ---------- Bottom bar ---------- */
-/* 底部操作区：输出位置独占一行，开始按钮在下一行，避免路径和按钮抢宽度。 */
+/* 底部操作区（第十八轮）：输出位置与「加入文件」并排一行。以前两者各占一整行，
+   每行里大片空白，两个控件都太空；状态行仍单独压在下面。
+   主按钮上的加号也去掉了：按钮文字已经写明动作，图标只剩装饰。 */
 .bottombar {
   grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
+  display: grid;
+  /* 右列 248–300：主按钮 + 配置胶囊 + 预检三段的自然宽度，低于 248 主按钮文字会被挤掉（实测 137 时「加入文件」整颗消失） */
+  grid-template-columns: minmax(0, 1fr) minmax(248px, 300px);
+  grid-template-areas:
+    "of add"
+    "fh fh";
+  align-items: center;
+  gap: 6px 10px;
   padding: 7px 12px;
   border-top: 1px solid var(--ds-color-line);
   background: var(--ds-color-surface);
+}
+.bottombar > .ofield {
+  grid-area: of;
+  min-width: 0;
+}
+.bottombar > .add,
+.bottombar > .addrow {
+  grid-area: add;
+  min-width: 0;
 }
 /* 输出位置（v12 稿 .ofield）：整条按钮，点 ▾ 才展开改位置 */
 .ofield {
@@ -2341,10 +2207,10 @@ input[aria-invalid="true"],
   align-items: center;
   gap: 6px;
   width: 100%;
-  height: 24px;
+  height: 30px;
   padding: 0 9px;
-  margin-bottom: 8px;
-  border-radius: 7px;
+  margin-bottom: 0;
+  border-radius: var(--ds-radius-role-control);
   background: var(--ds-color-surface-2);
   font-size: var(--ds-type-role-body);
   list-style: none;
@@ -2493,7 +2359,7 @@ input[aria-invalid="true"],
   outline-offset: 1px;
 }
 .bottombar .fh {
-  margin-top: 6px;
+  margin-top: 0;
   min-width: 0;
   height: 15px;
   font-size: var(--ds-type-role-caption);
@@ -2949,13 +2815,13 @@ input[aria-invalid="true"],
   background: var(--ds-color-surface-2);
   color: var(--ds-color-text);
 }
-/* 选中态三条线索：抬一档的底（surf3）、accent 图标色、左侧 2px accent 指示条。
+/* 选中态两条线索：抬一档的底（surf3）、accent 图标色。
    不用 accent-weak 铺底——深色森林配色下它与正文的对比度只有 4.02:1，低于 4.5；
-   也不铺 accent 实底——HIG 蓝 #007AFF 配白字只有 3.6:1，正文会掉到 AA 以下。 */
+   也不铺 accent 实底——HIG 蓝 #007AFF 配白字只有 3.6:1，正文会掉到 AA 以下。
+   全局禁令：界面里不加左侧加粗边线/指示条（含 inset 2px 0 0），选中只靠底与图标色。 */
 .settings-nav button.on {
   background: var(--ds-color-surface-3);
   color: var(--ds-color-text);
-  box-shadow: inset 2px 0 0 var(--ds-color-accent);
 }
 .settings-nav button.on svg {
   color: var(--ds-color-accent);
@@ -3667,6 +3533,20 @@ input[aria-invalid="true"],
 .tasks-head .spacer {
   flex: 1;
 }
+.tasks-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+/* 列表自己的出口：页签行右端一颗 ×，尺寸走控件高度令牌，命中区不低于 24 底线 */
+.tasks-close {
+  width: var(--ds-control-h-sm);
+  height: var(--ds-control-h-sm);
+  min-width: 24px;
+  min-height: 24px;
+  flex: 0 0 auto;
+}
 .tasks-sum {
   font-size: var(--ds-type-role-caption);
   color: var(--ds-color-text-muted);
@@ -3808,7 +3688,7 @@ input[aria-invalid="true"],
 }
 .ibn.err {
   background: color-mix(in srgb, var(--ds-color-danger) 9%, transparent);
-  box-shadow: inset 2px 0 0 var(--ds-color-danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-danger) 38%, transparent);
 }
 .ibn .tx {
   flex: 1;
@@ -4180,10 +4060,9 @@ input[aria-invalid="true"],
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 9px 9px 11px;
+  padding: 9px 11px;
   border-radius: var(--ds-radius-role-control);
   border: 0;
-  border-left: 3px solid var(--ds-color-line);
   text-align: left;
   background: transparent;
   box-shadow: 0 0 0 0.5px var(--ds-color-line);
@@ -4201,18 +4080,8 @@ input[aria-invalid="true"],
   outline: 2px solid var(--ds-color-accent);
   outline-offset: -2px;
 }
-.copt.t0 {
-  border-left-color: var(--ds-color-accent);
-}
-.copt.t1 {
-  border-left-color: var(--ds-color-warn);
-}
-.copt.t2 {
-  border-left-color: var(--ds-color-success);
-}
-.copt.t3 {
-  border-left-color: var(--ds-color-danger);
-}
+/* 全局禁令：这里不再给选项加左侧色条。配置的身份由「字母 · 短名 · 方法」三位一体表达；
+   颜色码只属于任务行（列表内不显示配置内容），不在选择器里复制第二套。 */
 .copt .rd {
   flex: 0 0 auto;
   width: 15px;
@@ -6548,43 +6417,6 @@ input[aria-invalid="true"],
   text-overflow: ellipsis;
 }
 
-/* 有文件态：投放区收成一条窄条，只留「继续添加」，空态文案不再与已载入清单同屏。
-   特异性要压过上面三条「撑满剩余高度」的老规则（.inspector-body > .ds-drop、
-   .inspector-body > .group.bare .ds-drop:not(.mux)、.ds-drop.mux），否则面板里那一版仍然撑满。 */
-.inspector-body > .ds-drop:has(> .dz.filled),
-.inspector-body > .group.bare .ds-drop:has(> .dz.filled),
-.ds-drop.mux:has(> .dz.filled) {
-  flex: 0 0 auto;
-  min-height: 0;
-  margin: 12px 0 0;
-}
-.ds-drop .dz.filled,
-.ds-drop.mux .dz.filled {
-  flex: 0 0 auto;
-  height: auto;
-  max-height: none;
-  min-height: 0;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
-}
-.dz.filled .dz-ico {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-}
-.dz.filled b {
-  font-size: var(--ds-type-role-body);
-  font-weight: 560;
-  color: var(--ds-color-text-muted);
-}
-.dz.filled em {
-  font-size: var(--ds-type-role-caption);
-  line-height: 1.2;
-}
-
 /* ---- 兜底边界（ErrorBoundary）----
    渲染里抛错以前会把 React 整棵树卸掉，用户看到全白窗口；这里给一张能读的卡片，队列与后端不受影响。 */
 .crash-panel {
@@ -6658,4 +6490,25 @@ input[aria-invalid="true"],
   font-size: var(--ds-font-size-11);
   line-height: 1.5;
   color: var(--ds-color-text-2);
+}
+
+/* ---------- 全窗拖入（第十八轮） ---------- */
+/* 投放区不再占面板里的位置：拖放本来整窗有效，拖动时给一层不挡布局的浮层做反馈。 */
+.dropveil {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ds-color-accent) 6%, transparent);
+  box-shadow: inset 0 0 0 2px var(--ds-color-accent);
+}
+.dropveil > span {
+  padding: 6px 14px;
+  border-radius: var(--ds-radius-role-pill);
+  background: var(--ds-color-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  color: var(--ds-color-text);
+  font-size: var(--ds-type-role-body);
 }

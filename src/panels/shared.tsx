@@ -75,6 +75,15 @@ function startWindowDropBridge() {
           paths?: string[];
           position?: { x: number; y: number };
         };
+        // 拖入反馈（第十八轮）：投放区不再占界面位置，改成拖动时整窗浮一层提示。
+        // enter/over 都置真（不同平台 enter 只来一次），leave/drop 收掉。
+        if (payload.type === "enter" || payload.type === "over") {
+          window.dispatchEvent(new CustomEvent("transmutio:drop-hover", { detail: true }));
+          return;
+        }
+        if (payload.type === "leave" || payload.type === "drop") {
+          window.dispatchEvent(new CustomEvent("transmutio:drop-hover", { detail: false }));
+        }
         if (payload.type !== "drop" || !payload.paths?.length) return;
         const ratio = window.devicePixelRatio || 1;
         const point =
@@ -358,45 +367,9 @@ export function useMediaFiles(
   };
 }
 
-export function kindLabel(kind: FileKind | FileKind[]): string {
-  const list = Array.isArray(kind) ? kind : [kind];
-  return list.map((k) => (k === "video" ? "视频" : k === "audio" ? "音频" : "图片")).join(" / ");
-}
-
-export function DropZone({
-  kind,
-  busy,
-  onPick,
-  filled,
-}: {
-  kind: FileKind | FileKind[];
-  busy: boolean;
-  onPick: () => void;
-  /** 已经有文件时收成一条「继续添加」窄条：空态文案不能和已载入的清单同时挂在屏幕上。 */
-  filled?: boolean;
-}) {
-  // 稿（v12 1075–1079 / CSS 122–127）：图块 + 「拖文件到这里」+ 一行小字，竖直居中，flex 撑满剩余高度。
-  if (filled) {
-    return (
-      <div className="dz filled" role="button" tabIndex={0} onClick={busy ? undefined : onPick}>
-        <span className="dz-ico">
-          <Icon name="plus" size={11} />
-        </span>
-        <b>{busy ? "读取中…" : "继续添加"}</b>
-        <em>可拖{kindLabel(kind)}进来，也可点这里</em>
-      </div>
-    );
-  }
-  return (
-    <div className="dz" role="button" tabIndex={0} onClick={busy ? undefined : onPick}>
-      <div className="dz-ico">
-        <Icon name="plus" size={18} />
-      </div>
-      <b>{busy ? "读取中…" : `拖${kindLabel(kind)}到这里`}</b>
-      <em>或点下方「加入文件」，按当前参数生效</em>
-    </div>
-  );
-}
+// 第十八轮删掉了整块「拖文件到这里」投放区：它占掉面板里最贵的空白，而窗口级拖放桥
+// （startWindowDropBridge）本来就把整窗任意坐标的拖入路由到当前方法——留着只是把
+// 「全窗口可拖」画成一个假的小格子。空态文案改由文件列表自己的空态承担。
 
 /** 列表视图实现见 components/FileTable；这里保留导出，面板调用点不用改。 */
 export { FileTable } from "../components/FileTable";
@@ -424,7 +397,7 @@ export function OutputDirBar({
       <summary title={isSource ? "输出到源文件夹" : outputDir}>
         <span className="k">输出</span>
         <span className="v">{isSource ? "源文件夹" : outputDir}</span>
-        <span className="faint">▾</span>
+        <Icon name="chevron-down" size={12} className="faint" />
       </summary>
       <div className="ofield-menu">
         <button className={isSource ? "on" : undefined} onClick={() => onChange("@source")}>

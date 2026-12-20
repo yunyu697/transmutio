@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@transmutio/design-tokens";
 import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
-import { CommandFold, DropZone, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
+import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Icon } from "../components/Icon";
 import { PresetBlock } from "../components/PresetBlock";
 import { CollageLayout } from "../components/CollageLayout";
@@ -130,7 +130,7 @@ function PanelFoot({
           disabled={busy || Boolean(started && staged.disabled)}
           title={started ? staged.title : "按当前参数挑文件"}
         >
-          <Icon name={started ? "play" : "plus"} size={13} />
+          {started ? <Icon name="play" size={13} /> : null}
           {busy ? busyLabel : started ? staged.label : "加入文件"}
         </button>
         <div className="sw" title={activeScene ? `当前用预设「${activeScene.name}」，换预设去右栏` : "当前没套预设，参数就是右栏的值"}>
@@ -342,9 +342,6 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
               outputDir={outputDir}
               params={params as unknown as Record<string, unknown>}
             />
-            <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -466,7 +463,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
                     <button key={row.file.path} type="button" onClick={() => remove(row.file.path)} title="从清单移出">
                       {row.file.name}
                       <em>{row.plan.count === null ? "张数待定" : `约 ${row.plan.count} 张`}</em>
-                      <i aria-hidden="true">×</i>
+                      <Icon name="close" size={11} />
                     </button>
                   ))}
                 </div>
@@ -530,9 +527,6 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
               outputDir={outputDir}
               params={params as unknown as Record<string, unknown>}
             />
-            <div className="ds-drop">
-              <DropZone kind="video" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -722,9 +716,6 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
               outputDir={outputDir}
               params={params as unknown as Record<string, unknown>}
             />
-            <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -979,9 +970,6 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
                 <Segmented value={form.orientation} onChange={(value) => set("orientation", value)} options={orientationOptions} />
               </Field>
             </Group>
-            <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>
@@ -1157,9 +1145,6 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
                 />
               </Field>
             </Group>
-            <div className="ds-drop">
-              <DropZone kind="image" busy={busy} onPick={pick} filled={files.length > 0} />
-            </div>
           </Group>
         </div>
       </aside>

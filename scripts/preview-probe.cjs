@@ -858,10 +858,18 @@ const __SEC_LAP = () => {
       window.__FF_MOCK__ = { calls };
       let seq = 0;
       const imm = (v) => Promise.resolve(v);
+      const cbStore = {};
+      window.__emitTauri = (event, payload) => {
+        const list = (window.__evt && window.__evt[event]) || [];
+        list.forEach((fn) => {
+          if (typeof fn === "function") fn({ event, id: 0, payload });
+        });
+        return list.length;
+      };
       window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       window.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
-        transformCallback: () => ++seq,
+        transformCallback: (fn) => { const id = ++seq; if (typeof fn === "function") cbStore[id] = fn; return id; },
         unregisterCallback() {},
         convertFileSrc: (p) => p,
         invoke(cmd, args) {
@@ -1044,8 +1052,13 @@ const __SEC_LAP = () => {
             }
             case "plugin:dialog|save":
               return imm(null);
-            case "plugin:event|listen":
+            case "plugin:event|listen": {
+              // 真事件总线：注册时把 handler 记下来，供 window.__emitTauri 回放。
+              // 整窗拖入（DPP RL27）没有投放区可点，只能靠回放 tauri://drag-drop 来测。
+              const reg = (window.__evt = window.__evt || {});
+              (reg[args.event] = reg[args.event] || []).push(cbStore[args.handler]);
               return imm(1);
+            }
             case "plugin:event|unlisten":
               return imm(null);
             case "list_device_presets":
@@ -1064,6 +1077,28 @@ const __SEC_LAP = () => {
   await page.goto(base);
   await page.waitForTimeout(900);
   await armCards(page);
+
+  /**
+   * 回放一次窗口级拖入（第十八轮起没有常驻投放区，DPP RL27）。
+   * 「再加一个文件」这类动作在界面上只能靠拖，所以门禁也走拖：回放 tauri://drag-drop，
+   * 路径换新名字避免被去重。kind 取 video / audio / image。
+   */
+  let dropSeq = 0;
+  const dropIn = async (kind = "video") => {
+    dropSeq += 1;
+    const path =
+      kind === "audio"
+        ? `C:\\mock\\背景音乐-${dropSeq}.mp3`
+        : kind === "image"
+          ? `C:\\mock\\发布会大图-${dropSeq}.jpg`
+          : `C:\\mock\\发布会主片-${dropSeq}.mp4`;
+    const hit = await page.evaluate(
+      (paths) => window.__emitTauri("tauri://drag-drop", { type: "drop", paths, position: { x: 500, y: 400 } }),
+      [path],
+    );
+    await page.waitForTimeout(1200);
+    return { path, hit };
+  };
 
   // 字体现状：预览卡的很多高度是文字撑出来的（卡 327、格 87×49、strip 63），
   // 字体一换行高与换行点就变。这里量三样东西当指纹——字体族串、拉丁宽度、等宽宽度。
@@ -1096,8 +1131,8 @@ const __SEC_LAP = () => {
   await page.getByText("添加字幕", { exact: true }).first().click();
   await page.waitForTimeout(300);
 
-  // 点投放区 → mock 对话框返回一个文件
-  await page.locator(".dz").first().click();
+  // 第十八轮起没有常驻投放区（DPP RL27）：加文件统一走底栏「加入文件」，mock 对话框返回一个文件
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(700);
 
   const geo = async (tag) => {
@@ -1257,7 +1292,7 @@ const __SEC_LAP = () => {
   __SEC_T("画面裁剪：居中裁成比例，框画在画面上");
   await page.getByText("画面裁剪", { exact: true }).first().click();
   await page.waitForTimeout(400);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(900);
   await stageGeo("视频裁剪 比例框");
 
@@ -1265,7 +1300,7 @@ const __SEC_LAP = () => {
   __SEC_T("添加水印：落点画在画面上，开关未开时不占画面");
   await page.getByText("添加水印", { exact: true }).first().click();
   await page.waitForTimeout(400);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(900);
   const wmSwitch = page.locator('button.switch[aria-label="启用水印"]').first();
   if (await wmSwitch.count()) {
@@ -1289,7 +1324,7 @@ const __SEC_LAP = () => {
   __SEC_T("转 GIF：单轨 + 可拖区间带，拖完写回「开始 / 时长」");
   await page.getByText("转 GIF", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(800);
   await stageGeo("GIF 初始");
   const laneBox = await page.locator(".pv-lane").first().boundingBox();
@@ -1311,7 +1346,7 @@ const __SEC_LAP = () => {
   __SEC_T("视频分割：轨道按段切块 + 切点画线");
   await page.getByText("视频分割", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(800);
   await stageGeo("分割 空分段");
   const ta = page.locator(".inspector textarea").first();
@@ -1351,7 +1386,7 @@ const __SEC_LAP = () => {
   await page.getByText("视频合并", { exact: true }).first().click();
   await page.waitForTimeout(300);
   await page.evaluate(() => { window.__multi = true; });
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   const merge = await stageGeo("合并 三文件");
   const mergeClips = await page.evaluate(() =>
@@ -1394,11 +1429,9 @@ const __SEC_LAP = () => {
   await page.evaluate(() => { window.__multi = false; });
   await page.getByText("音视频混流", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  // 混流有两个投放区：第一个收视频，第二个收音频
-  await page.locator(".dz").first().click();
-  await page.waitForTimeout(900);
-  await page.locator(".dz").nth(1).click();
-  await page.waitForTimeout(1200);
+  // 混流只有一个「加入文件」：MuxPanel.addFiles 是分步的，一下里先选视频再自动追着选音频
+  await page.getByRole("button", { name: "加入文件" }).first().click();
+  await page.waitForTimeout(2000);
   const mux = await stageGeo("混流 视频+音频");
   const muxTracks = await page.evaluate(() =>
     Array.from(document.querySelectorAll(".pv-trow")).map((row) => ({
@@ -1415,7 +1448,7 @@ const __SEC_LAP = () => {
   __SEC_T("取景类：画面裁剪，比例模式看内接框，自定义矩形在画面上拖框");
   await page.getByText("画面裁剪", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   await stageGeo("裁剪 按比例");
   console.log("裁剪 比例框", JSON.stringify(await page.evaluate(() => {
@@ -1450,7 +1483,7 @@ const __SEC_LAP = () => {
   __SEC_T("水印：画面上自由拖，松手写回 custom 像素；九宫格仍能一键对齐");
   await page.getByText("添加水印", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   {
     const swm = page.locator('button.switch[aria-label="启用水印"]').first();
@@ -1610,7 +1643,8 @@ const __SEC_LAP = () => {
   await page.waitForTimeout(400);
   await page.getByText("音频截取", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(900);
   await stageGeo("截取 初始");
   console.log(
@@ -1685,7 +1719,7 @@ const __SEC_LAP = () => {
   await page.evaluate(() => {
     window.__audioMulti = true;
   });
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1000);
   await stageGeo("合并 初始");
   console.log("合并 块", JSON.stringify(await laneClips()));
@@ -1745,7 +1779,7 @@ const __SEC_LAP = () => {
   __SEC_T("音频混音：每路一条轨，块长就是它自己有多长");
   await page.getByText("音频混音", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1000);
   await stageGeo("混音 初始");
   console.log(
@@ -1816,7 +1850,7 @@ const __SEC_LAP = () => {
   await page.evaluate(() => {
     window.__audioMulti = false;
   });
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   console.log(
     "变速 加入后",
@@ -1887,7 +1921,7 @@ const __SEC_LAP = () => {
   __SEC_T("音量标准化：不使用时间轴，用一根电平尺（采样峰值 + 两条刻度线）");
   await page.getByText("音量标准化", { exact: true }).first().click();
   await page.waitForTimeout(600);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   console.log(
     "音量 面板",
@@ -2988,7 +3022,7 @@ const __SEC_LAP = () => {
   console.log("预检空态", JSON.stringify(pcEmpty));
   await shot(page, "73-precheck-empty.png");
 
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(800);
   const pcReady = await readPc();
   console.log("预检待点", JSON.stringify({ blank: pcReady.blank, preBtn: pcReady.preBtn, add: pcReady.add }));
@@ -3050,7 +3084,7 @@ const __SEC_LAP = () => {
   await page.locator('.inspector input[type="number"]').first().fill("4000");
   await page.waitForTimeout(400);
   await page.evaluate(() => { window.__multi = true; });
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1000);
   const pcCompReady = await readPc();
   console.log("压缩待点", JSON.stringify({ blank: pcCompReady.blank, preBtn: pcCompReady.preBtn }));
@@ -3069,7 +3103,7 @@ const __SEC_LAP = () => {
   await page.evaluate(() => { window.__videoMute = true; });
   await page.getByText("视频转码", { exact: true }).first().click();
   await page.waitForTimeout(500);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(900);
   await page.locator(".addrow .precheck").first().click();
   await page.waitForTimeout(1200);
@@ -3136,7 +3170,7 @@ const __SEC_LAP = () => {
   console.log("抽帧空态", JSON.stringify({ blank: fmEmpty.blank, card: fmEmpty.card, btn: fmEmpty.btn, hint: fmEmpty.hint }));
   await shot(page, "79-frames-empty.png");
 
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1800);
   const fmReady = await readFm();
   console.log("抽帧默认", JSON.stringify(fmReady));
@@ -3163,9 +3197,8 @@ const __SEC_LAP = () => {
   await page.waitForTimeout(200);
   await page.locator('.inspector input[type="number"]').nth(1).fill("0");
   await page.waitForTimeout(400);
-  await page.evaluate(() => { window.__multi = true; });
-  await page.locator(".dz").first().click();
-  await page.waitForTimeout(1500);
+  // 清单里已有一个视频：再加两个走整窗拖入（没有投放区可点了）
+  console.log("抽帧 拖入", JSON.stringify(await dropIn()), JSON.stringify(await dropIn()));
   const fmMulti = await readFm();
   console.log("抽帧多文件", JSON.stringify({ count: fmMulti.count, sub: fmMulti.sub, extra: fmMulti.extra, warns: fmMulti.warns, hint: fmMulti.hint, btn: fmMulti.btn }));
   await shot(page, "83-frames-multi.png");
@@ -3265,7 +3298,7 @@ const __SEC_LAP = () => {
 
   // 8 张定长编号：3×2 之外正好验「每张 1 帧、时长 = 张数 ÷ 帧率」
   await page.evaluate(() => { window.__seq = 8; });
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   const sqOk = await readSq();
   console.log("序列默认", JSON.stringify(sqOk));
@@ -3298,7 +3331,7 @@ const __SEC_LAP = () => {
     await page.waitForTimeout(200);
     await page.getByText("图片序列转视频", { exact: true }).first().click();
     await page.waitForTimeout(300);
-    await page.locator(".dz").first().click();
+    await page.getByRole("button", { name: "加入文件" }).first().click();
     await page.waitForTimeout(1000);
     const sqN = await readSq();
     console.log(
@@ -3315,7 +3348,7 @@ const __SEC_LAP = () => {
   await page.waitForTimeout(200);
   await page.getByText("图片序列转视频", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   const sqGap = await readSq();
   console.log("序列断号", JSON.stringify({ count: sqGap.count, bad: sqGap.bad, checks: sqGap.checks, ngDot: sqGap.ngDot, ngRole: sqGap.ngRole, warnRole: sqGap.warnRole, btn: sqGap.btn, hint: sqGap.hint }));
@@ -3327,7 +3360,7 @@ const __SEC_LAP = () => {
   await page.waitForTimeout(200);
   await page.getByText("图片序列转视频", { exact: true }).first().click();
   await page.waitForTimeout(300);
-  await page.locator(".dz").first().click();
+  await page.getByRole("button", { name: "加入文件" }).first().click();
   await page.waitForTimeout(1200);
   // 1.5.3：这个方法的「首次进入」现在会套第一条预设（按首帧），严格档不再是隐式默认。
   // 探针要验的是「要求同尺寸」这一档必须拒单，所以要显式点它，不能靠默认值。
@@ -3437,7 +3470,7 @@ const __SEC_LAP = () => {
       await page.waitForTimeout(250);
       await page.getByText("视频转码", { exact: true }).first().click();
       await page.waitForTimeout(400);
-      await page.locator(".dz").first().click();
+      await page.getByRole("button", { name: "加入文件" }).first().click();
       await page.waitForTimeout(800);
       await page.locator(".addrow .precheck").first().click();
       await page.waitForTimeout(1200);
@@ -3471,7 +3504,7 @@ const __SEC_LAP = () => {
       await page.waitForTimeout(250);
       await page.getByText("视频转图片序列", { exact: true }).first().click();
       await page.waitForTimeout(400);
-      await page.locator(".dz").first().click();
+      await page.getByRole("button", { name: "加入文件" }).first().click();
       await page.waitForTimeout(1800);
       const mf = await page.evaluate(() => {
         const q = (s) => document.querySelector(s);
@@ -3498,7 +3531,7 @@ const __SEC_LAP = () => {
       await page.waitForTimeout(250);
       await page.getByText("图片序列转视频", { exact: true }).first().click();
       await page.waitForTimeout(300);
-      await page.locator(".dz").first().click();
+      await page.getByRole("button", { name: "加入文件" }).first().click();
       await page.waitForTimeout(1200);
       const ms = await page.evaluate(() => {
         const q = (s) => document.querySelector(s);
@@ -3534,7 +3567,7 @@ const __SEC_LAP = () => {
       await page.waitForTimeout(250);
       await page.getByText("图片序列转视频", { exact: true }).first().click();
       await page.waitForTimeout(300);
-      await page.locator(".dz").first().click();
+      await page.getByRole("button", { name: "加入文件" }).first().click();
       await page.waitForTimeout(1200);
       await page.getByText("按首帧", { exact: true }).first().click();
       await page.waitForTimeout(300);

@@ -125,7 +125,7 @@ export function PresetBlock({
       <div className="sl">
         预设<span className="sn">{scenes.length}</span>
         <button type="button" className="addps" onClick={onAdd} title="把当前参数存为预设" aria-label="新增预设">
-          ＋
+          <Icon name="plus" size={12} />
         </button>
       </div>
       {scenes.length ? (
