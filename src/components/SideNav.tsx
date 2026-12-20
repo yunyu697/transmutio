@@ -6,14 +6,10 @@ export interface SideNavProps {
   activeMethodId: string | null;
   collapsed: boolean;
   search: string;
-  /** 解析后的亮度：true = 深色，只用于太阳/月亮图标方向。 */
-  dark: boolean;
   onSelectSection: (section: SectionDef) => void;
   /** 选中一个方法（左栏方法列表）。 */
   onPickMethod: (method: MethodDef) => void;
   onSearch: (value: string) => void;
-  onToggleTheme: () => void;
-  onOpenSettings: () => void;
 }
 
 /**
@@ -26,12 +22,9 @@ export function SideNav({
   activeMethodId,
   collapsed,
   search,
-  dark,
   onSelectSection,
   onPickMethod,
   onSearch,
-  onToggleTheme,
-  onOpenSettings,
 }: SideNavProps) {
   const current = sections.find((section) => section.id === activeSection) ?? sections[0];
 
@@ -114,23 +107,8 @@ export function SideNav({
         </>
       )}
 
-      {collapsed ? (
-        // 底部只留设置：任务列表的开/关入口在顶栏胶囊（开）与列表页签行的 ×（关），
-        // 左栏这颗「任务中心」在编辑态与窄窗里切换的其实不是「看得见看不见」，点了常常没反应。
-        <div className="rail-foot">
-          <button type="button" className="railbtn" title="设置" aria-label="设置" onClick={onOpenSettings}>
-            <Icon name="settings" size={17} />
-          </button>
-        </div>
-      ) : (
-        <div className="side-foot">
-          <div className="iconrow">
-            <button type="button" className="sibtn" title="设置" aria-label="设置" onClick={onOpenSettings}>
-              <Icon name="settings" size={16} />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* 左栏没有底栏：设置与主题都在顶栏右侧并排（U-64）。
+          以前这里只剩一颗齿轮，下面还压着一条空白带，看着像「这一栏没做完」。 */}
     </nav>
   );
 }

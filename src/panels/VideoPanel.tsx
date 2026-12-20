@@ -34,6 +34,7 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { GifPanel, MergePanel, MuxPanel } from "./CompositePanels";
+import { Help } from "../components/Help";
 import { Icon } from "../components/Icon";
 import { PresetBlock } from "../components/PresetBlock";
 import { PrecheckSheet, type PrecheckCommand } from "../components/PrecheckSheet";
@@ -1289,16 +1290,15 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             <FileTable list={list} />
           </div>
         ) : (
-          <div className="wb-blank">
-            <div className="wb-blank-h">
-              <Icon name={isCheckMethod ? "gauge" : "watermark"} size={16} />
-              <b>{isCheckMethod ? "转码与压缩只重排编码，画面本身不变" : "先加入文件，主区会列成输入清单"}</b>
-            </div>
-            <span>
+          // 空态只留一行操作语；「为什么主区没画面」「预检会列哪些」收进问号（U-66）。
+          <div className="wb-tip">
+            <Icon name={isCheckMethod ? "gauge" : "watermark"} size={15} />
+            <span>把文件拖进窗口，或点右下「加入文件」</span>
+            <Help>
               {isCheckMethod
-                ? "把文件拖到窗口任意位置，或点右下「加入文件」，再按当前参数预检：源与目标、会被放大的分辨率、不会更小的码率都会列出来"
-                : "把文件拖到窗口任意位置，或点右下「加入文件」；加进来按行列出，随时能撤掉某一个。"}
-            </span>
+                ? "转码与压缩只重排编码，画面本身不变，所以这里不铺预览。加进文件后按当前参数预检，会列出：源与目标格式/编码、被放大的分辨率、不会变小的码率。"
+                : "加进文件后主区按行列成输入清单，可以逐行撤掉或调顺序；这里不做画面预览，因为这一步只换编码、不改画面。"}
+            </Help>
           </div>
         )}
       </div>

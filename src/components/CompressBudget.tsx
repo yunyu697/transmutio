@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageParams, MediaInfo } from "../lib/api";
 
@@ -149,11 +150,11 @@ export function CompressBudget({
         </div>
       ) : null}
 
-      <div className="cb-note">
+      <Help>
         目标体积是确定的（按 KB 或原图百分比算）；固定质量模式不预估体积。
         二分只到各格式的最低质量：仍压不到目标时会保留下限产物并标「未达标」，不会偷偷缩尺寸。
         分辨率只在你设了「最长边」时改变。所有输出都以实际编码后的字节为准。
-      </div>
+      </Help>
     </div>
   );
 }

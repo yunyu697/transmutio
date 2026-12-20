@@ -1,4 +1,5 @@
 import type { ImageParams, MediaInfo } from "../lib/api";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims, cropWindow } from "../lib/imageGeometry";
 
@@ -163,11 +164,11 @@ export function ResizeFrames({
         </div>
       ) : null}
 
-      <div className="cb-note">
+      <Help>
         几何按后端同序推算：EXIF 摆正 → 裁剪 → 手动旋转 → 等比缩放到最长边（取「上限 / 最长边」与 1 的较小者，只缩不放）。
         裁剪与旋转会先改宽高，所以「原 → 新」里可能包含这两步。EXIF 方向要读文件才知道，前端读不到，
         带旋转标记的图实际宽高可能和这里差一次互换。像素量按宽×高算，与压缩后的体积无关。
-      </div>
+      </Help>
     </div>
   );
 }

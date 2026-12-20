@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { AvifParams, MediaInfo } from "../lib/api";
 import { imageExt } from "./FormatPlan";
@@ -126,12 +127,12 @@ export function AvifPlan({
         ))}
       </ul>
 
-      <div className="cb-note">
+      <Help>
         体积不预估：方向来自编码器常识（AVIF 同质量通常比 JPG / WebP 小、比 BMP / TIFF 小得多），具体以编码结果为准。
         这条链路只做「换成 AVIF」——不缩放、不旋转、不裁剪；也不读 EXIF 方向，手机竖拍（带旋转标记）的图可能躺倒，先在系统里转正或用「图片批量缩放」过一遍。
         解码后只剩像素：拍摄时间、GPS、相机型号、ICC 都不保留；带透明的图会保留 alpha。
         只写副本，源文件不动；输出「原名.avif」，同名自动加 ` (1)`，不覆盖。
-      </div>
+      </Help>
     </div>
   );
 }

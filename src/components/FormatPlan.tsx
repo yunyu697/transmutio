@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims } from "../lib/imageGeometry";
 import type { ImageParams, MediaInfo } from "../lib/api";
@@ -149,12 +150,12 @@ export function FormatPlan({
         ))}
       </ul>
 
-      <div className="cb-note">
+      <Help>
         体积不预估：结果由编码器决定，这里只给有依据的走向（换成无损格式通常变大、从无损换有损通常变小）。
         质量档只对 JPG / WebP 生效；PNG 固定压缩级别 6；BMP / TIFF 没有可调参数。
         透明只有 PNG / WebP / TIFF / BMP 能带，转 JPG 一定丢；源图是否有透明前端读不到，所以「源本身无透明」按扩展名判断。
         方向会在「按 EXIF 自动校正」开启时烘进像素，其余 EXIF（相机、时间、GPS）不保证保留。
-      </div>
+      </Help>
     </div>
   );
 }

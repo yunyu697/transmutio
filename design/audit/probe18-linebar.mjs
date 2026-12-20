@@ -119,7 +119,8 @@ await record("S1 主界面");
 
 // ---------- S2 设置弹窗：8 个分组逐个切 ----------
 await page.evaluate(() => {
-  const el = document.querySelector('.sibtn[title="设置"]');
+  // 左栏底栏已删，设置并入顶栏主题按钮右侧（U-64），这里跟着改口。
+  const el = document.querySelector('.ibtn[title="设置"]');
   el?.focus();
   el?.click();
 });

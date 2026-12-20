@@ -803,6 +803,16 @@ export default function App() {
           >
             <Icon name={resolvedDark ? "sun" : "moon"} size={16} />
           </button>
+          {/* 设置紧挨主题：左栏底部那条已经删掉，顶栏这一对是唯一的「全局」入口（U-64）。 */}
+          <button
+            type="button"
+            className="ibtn"
+            title="设置"
+            aria-label="设置"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="settings" size={16} />
+          </button>
         </header>
       ) : null}
       <div
@@ -842,12 +852,9 @@ export default function App() {
               activeMethodId={shownMethod?.id ?? null}
               collapsed={settings.navCollapsed}
               search={search}
-              dark={resolvedDark}
               onSelectSection={selectSection}
               onPickMethod={pickMethod}
               onSearch={setSearch}
-              onToggleTheme={toggleBrightness}
-              onOpenSettings={() => setSettingsOpen(true)}
             />
             <section className="mid" aria-label="配置" onContextMenu={openSurfaceMenu}>
               <div className="view" key={viewKey}>

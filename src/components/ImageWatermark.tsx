@@ -1,4 +1,5 @@
 import type { ImageParams, MediaInfo } from "../lib/api";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims } from "../lib/imageGeometry";
 
@@ -165,10 +166,10 @@ export function ImageWatermark({
         })}
       </ul>
 
-      <div className="cb-note">
+      <Help>
         位置与尺寸按后端同序推算：先 裁 → 旋 → 缩到最长边，再以「输出画面」为基准叠水印。图片水印按输出画面短边百分比缩放，留白是绝对像素——画面越大，同样的 24 px 越贴边（点九宫格圆点可直接换锚点，自定义坐标是输出画面的左上角像素，超出画面会被收紧）。
         前端读不到水印图片的宽高比，占位框按正方形画；实际会按水印图比例缩放，短边等于这里标的边长。
-      </div>
+      </Help>
     </div>
   );
 }

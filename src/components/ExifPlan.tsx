@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ExifFields, ExifSnapshotResult, MediaInfo } from "../lib/api";
 
@@ -231,13 +232,15 @@ export function ExifPlan({
         ))}
       </ul>
 
-      <div className="cb-note" hidden={done}>
+      {done ? null : (
+      <Help>
         {fieldCount > 0 ? `只动上面这 ${fieldCount} 个字段` : "只动上面列出的字段"}：其它标签（GPS、ICC、缩略图、曝光参数）随复制原样留在副本里，不会被清掉。
         空白字段不写入；一个都没填后端直接拒绝，不会产出空元数据副本。
         拍摄时间只认 YYYY:MM:DD HH:MM:SS，不做模糊解析；填不完整会被拦，不会静默跳过。
         方向只写标记不转像素：看图软件按它转，文件里每个像素都没动，也不重采样。
         写完逐项回读比对，不一致就删掉这份副本并报失败——不会出现「以为写上了、其实没写」。
-      </div>
+      </Help>
+      )}
     </div>
   );
 }

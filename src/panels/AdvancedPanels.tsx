@@ -3,6 +3,7 @@ import { formatBytes } from "@transmutio/design-tokens";
 import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
+import { Help } from "../components/Help";
 import { Icon } from "../components/Icon";
 import { PresetBlock } from "../components/PresetBlock";
 import { CollageLayout } from "../components/CollageLayout";
@@ -255,12 +256,12 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
             </div>
           </div>
         ) : (
-          <div className="wb-blank">
-            <div className="wb-blank-h">
-              <Icon name="film" size={16} />
-              <b>先把图片加进来，再看能不能读成序列</b>
-            </div>
-            <span>这里按文件名核对编号与前缀、算出张数与成片时长，并把画幅统一的结果先摊开——命名不成立的会先被拦住</span>
+          <div className="wb-tip">
+            <Icon name="film" size={15} />
+            <span>把图片拖进窗口，或点右下「加入文件」</span>
+            <Help>
+              按文件名核对编号与前缀、算出张数与成片时长，并把画幅统一的结果先摊开；命名不成立的会先被拦住，不等到入队。
+            </Help>
           </div>
         )}
       </div>
@@ -471,16 +472,16 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
             </div>
           </div>
         ) : (
-          <div className="wb-blank">
-            <div className="wb-blank-h">
-              <Icon name="camera" size={16} />
-              <b>{files.length ? "这个文件读不出画面信息" : "先加一个视频，再定每秒抽几帧"}</b>
-            </div>
+          <div className="wb-tip">
+            <Icon name="camera" size={15} />
             <span>
-              {files.length
-                ? "探不到时长或画幅：仍能入队，但张数与刻度无法预估"
-                : "加入视频后，这里按当前 fps 等间隔取 6 帧真画面，并算出总张数、命名范围与输出画幅"}
+              {files.length ? "这个文件读不出时长或画幅" : "把视频拖进窗口，或点右下「加入文件」"}
             </span>
+            <Help>
+              {files.length
+                ? "探不到时长或画幅时仍能入队，但张数与时间刻度无法预估，样张也画不出来；想先看画面，先用「转码」过一遍或换一个封装。"
+                : "按当前 fps 等间隔取 6 帧真画面做样张，同时算出总张数、命名范围与输出画幅。"}
+            </Help>
           </div>
         )}
       </div>

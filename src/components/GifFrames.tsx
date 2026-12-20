@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageGifParams, MediaInfo } from "../lib/api";
 
@@ -173,13 +174,13 @@ export function GifFrames({
         })}
       </div>
 
-      <div className="cb-note">
+      <Help>
         每帧停留 = 1 / 帧率，所有帧统一（后端按 `duration 1/fps` 写清单，没有逐帧时长）；张数不变时改帧率只会改每帧停留，不改顺序。
         播放顺序就是这里从左到右的顺序（加入时的顺序），拖动可改；入队时不再按文件名重排。
         帧数上限就是图片张数，尾帧不会重复一次。画幅以首帧为准，其余帧被缩放到同一尺寸。
         抖动开启时用 `sierra2_4a`，两遍调色板（palettegen + paletteuse）；关闭更锐利但可能出现色带。
         GIF 体积不预估：它随画面复杂度变化很大，这里只给确定的时长与尺寸。
-      </div>
+      </Help>
     </div>
   );
 }

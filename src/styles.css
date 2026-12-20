@@ -679,52 +679,6 @@ button {
   opacity: 0.6;
 }
 
-.side-foot {
-  border-top: 1px solid var(--ds-color-line);
-  margin-top: var(--ds-space-4);
-  padding: var(--ds-space-5) 2px 2px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-}
-.iconrow {
-  display: flex;
-  gap: var(--ds-space-4);
-}
-.sibtn {
-  position: relative;
-  width: var(--ds-control-h-md);
-  height: var(--ds-control-h-md);
-  border: 1px solid var(--ds-color-line);
-  border-radius: var(--ds-radius-role-control);
-  background: var(--ds-color-surface);
-  color: var(--ds-color-text-2);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background var(--ds-dur-2) ease, color var(--ds-dur-2) ease;
-}
-.sibtn:hover {
-  color: var(--ds-color-text);
-  background: var(--ds-color-surface-2);
-}
-.sibtn.active {
-  border-color: color-mix(in srgb, var(--ds-color-accent) 35%, transparent);
-  color: var(--ds-color-accent);
-  background: var(--ds-color-accent-weak);
-}
-.badge-dot {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  background: var(--ds-color-accent-fill);
-  color: var(--ds-color-on-accent);
-  border-radius: var(--ds-radius-role-pill);
-  font-size: var(--ds-type-role-caption);
-  font-weight: var(--ds-font-weight-700);
-  padding: 0 var(--ds-space-2);
-  line-height: var(--ds-leading-base);
-}
 
 .rail-scroll {
   display: flex;
@@ -759,20 +713,6 @@ button {
   background: var(--ds-color-accent-weak);
   border-color: color-mix(in srgb, var(--ds-color-accent) 30%, transparent);
   color: var(--ds-color-accent);
-}
-.rail-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-3);
-  padding-top: var(--ds-space-4);
-  margin-top: var(--ds-space-4);
-  border-top: 1px solid var(--ds-color-line);
-  width: 100%;
-}
-/* 折叠态底部：图标列到底边留 16px 收住，不再为折叠按钮让位（按钮已收到顶栏）。 */
-.sidenav.rail .rail-foot {
-  padding-bottom: var(--ds-space-4);
 }
 
 .main {
@@ -2279,7 +2219,14 @@ input[aria-invalid="true"],
   color: var(--ds-color-on-accent);
 }
 .add .main {
-  flex: 1;
+  /* 按内容取宽：主胶囊是「动作 + 当前配置」，两段都贴着自己的字，不靠拉伸占位，也不许被压扁。 */
+  flex: 0 0 auto;
+  /* 这颗按钮复用了 .main 类名，而主区列的 .main 带 container-type: inline-size——
+     内联轴尺寸包含会让「按内容取宽」失效，按钮只剩左右 padding 32px，文字被裁成「开始烧」（U-64）。 */
+  container-type: normal;
+  overflow: visible;
+  padding: 0 16px;
+  white-space: nowrap;
   display: flex;
   /* .main（主区列）也给这个按钮加了 flex-direction:column，这里必须显式收回成行，
      否则图标被挤到按钮上沿、压成 8px 高（实测 svg 13×8、y=按钮 top+1）。 */
@@ -2377,9 +2324,14 @@ input[aria-invalid="true"],
   display: flex;
   align-items: stretch;
   gap: 8px;
+  /* 主胶囊与「预检」靠右收在一处：以前 .add 拉满整列，1400 宽下变成一条 445px 的空橘条，
+     文字居中飘在中间，和右边「预检」各在一头（U-65）。 */
+  justify-content: flex-end;
 }
 .addrow .add {
-  flex: 1 1 auto;
+  /* 按内容取宽且不压缩：允许收缩时，右列 248–300 装不下「加入文件 + 配置胶囊」，
+     主按钮被压到只剩「入文」两个字、后半截被 .add 的 overflow 裁掉（U-64）。 */
+  flex: 0 0 auto;
   min-width: 0;
 }
 .addrow .precheck {
@@ -2408,6 +2360,77 @@ input[aria-invalid="true"],
 .addrow .precheck > svg {
   flex: 0 0 auto;
 }
+/* 空态只留一行操作语（U-66）：以前是一整块虚框「说明墙」，空态时主区被文字占满。 */
+.wb-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: var(--ds-space-5) var(--ds-space-6);
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-type-role-caption);
+}
+.wb-tip > svg {
+  flex: 0 0 auto;
+  color: var(--ds-color-text-muted);
+}
+
+/* 解释用的小问号：文字收进气泡，不占版面；展开时盖在内容上，不挤动布局。 */
+.help {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+/* 空态那行问号下面就是空白：气泡向下展开，别往上去盖标题与副标题（U-69）。 */
+.wb-tip .help-body {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.help-q {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--ds-color-line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ds-color-text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.help-q:hover,
+.help.on .help-q {
+  border-color: color-mix(in srgb, var(--ds-color-accent) 45%, transparent);
+  color: var(--ds-color-accent);
+}
+.help-body {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  width: max-content;
+  max-width: 320px;
+  max-height: 0;
+  overflow: hidden;
+  padding: 0 10px;
+  /* 收起态不留 border：1px 上下边会撑出 2px，浅色面上是一条毛边（U-68）。 */
+  border: 0 solid transparent;
+  border-radius: var(--ds-radius-role-control);
+  background: var(--ds-color-surface-3);
+  color: var(--ds-color-text-2);
+  font-size: var(--ds-type-role-caption);
+  line-height: 1.6;
+  opacity: 0;
+  transition: opacity var(--ds-dur-2) ease;
+}
+.help.on .help-body {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 9px 11px;
+  border: var(--ds-border-hairline) solid var(--ds-color-line);
+  opacity: 1;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
 /* 校验类方法主区不画画面：写清为什么不画、去哪看 */
 .wb-blank {
   max-width: 560px;

@@ -1,4 +1,5 @@
 import type { ImageParams, MediaInfo } from "../lib/api";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { cropWindow, imageFinalDims } from "../lib/imageGeometry";
 
@@ -156,11 +157,11 @@ export function ImageCrop({
         })}
       </ul>
 
-      <div className="cb-note">
+      <Help>
         裁剪窗按后端同序推算：EXIF 摆正 → 裁剪 → 旋转 → 缩到最长边；「按比例」是居中内接、宽高取偶（奇数尺寸 ffmpeg 会报错），所以比例不一定严格等于所选值（差 1–2 px）。
         自定义矩形用源图像素、原点左上，宽高必须大于 0 且完整落在源图内，越界会在入队阶段被拒绝——这里提前标出来，不等到跑失败。
         前端读不到 EXIF 方向：开着「按 EXIF 自动校正」时，裁剪窗是按校正后的画面切的，宽高可能已交换。
-      </div>
+      </Help>
     </div>
   );
 }

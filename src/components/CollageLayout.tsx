@@ -1,4 +1,5 @@
 import type { CollageParams, MediaInfo } from "../lib/api";
+import { Help } from "./Help";
 import { Icon } from "./Icon";
 
 /**
@@ -204,13 +205,13 @@ export function CollageLayout({
         <div className="cl-hint">有 {unknown} 张读不到宽高：画法先按整格估，真正拼的时候由 ffmpeg 自己算。</div>
       ) : null}
 
-      <div className="cb-note">
+      <Help>
         画布 = 列 × 单元格宽 + 间距 ×（列 − 1），行同理；行数填 0 时按张数向上取整（{files.length} 张 ÷ {cols} 列 → {autoRows} 行）。
         完整显示是整张缩进格子、余下填底色；裁剪填满会先放大到盖住格子再居中裁掉溢出——同一张图两种方式差的就是这些边。
         张数超过格子后端直接拒绝，不会自动加行。空格填底色，不是把画布裁小。
         后端不读 EXIF 方向：手机竖拍（带旋转标记）的图会按原始像素摆，可能躺倒，先在系统里转正或用「批量缩放」过一遍。
         只输出一张图，体积不预估。
-      </div>
+      </Help>
     </div>
   );
 }

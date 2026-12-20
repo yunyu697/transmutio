@@ -81,7 +81,7 @@ const v4 = await page.evaluate(() => {
 });
 check("V4 播报假→浮层消失", v4 === 0, `count=${v4}`);
 
-/* V5 空态文案（编辑相位主区的 wb-blank 就在眼前，提示改成整窗拖入）
+/* V5 空态文案（编辑相位主区的 wb-tip 就在眼前，一句操作语指整窗拖入，解释收进问号）
    应用会记住上次选的方法，所以先显式回到「视频 · 转码与压缩」，不然上一支探针留在哪屏就查哪屏。 */
 await page.evaluate(() => {
   const g = [...document.querySelectorAll("button.grow")].find((e) => e.innerText.trim() === "视频");
@@ -94,11 +94,25 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(700);
 const v5 = await page.evaluate(() => {
-  const el = document.querySelector(".wb-blank");
+  // 空态从 .wb-blank 改成 .wb-tip（一句话 + 问号），文案也改成指「拖进窗口」。
+  const el = document.querySelector(".wb-tip");
   const t = el?.innerText ?? "";
-  return { found: Boolean(el), hit: /拖到窗口任意位置/.test(t), text: t.replace(/\n+/g, " | ").slice(0, 90) };
+  const q = el?.querySelector(".help-q") ?? null;
+  const body = el?.querySelector(".help-body") ?? null;
+  const bodyH = body ? body.getBoundingClientRect().height : -1;
+  return {
+    found: Boolean(el),
+    hit: /拖进窗口/.test(t),
+    q: Boolean(q),
+    bodyH,
+    text: t.replace(/\n+/g, " | ").slice(0, 90),
+  };
 });
-check("V5 空态指整窗拖入", v5.found && v5.hit, JSON.stringify(v5));
+check(
+  "V5 空态指整窗拖入·解释收进问号",
+  v5.found && v5.hit && v5.q && v5.bodyH === 0,
+  JSON.stringify(v5),
+);
 
 if (fails.length) {
   console.log("FAIL\n" + fails.join("\n"));

@@ -30,22 +30,33 @@ const check = (label, ok, detail) => {
   else console.log(`[${label}] OK ${detail}`);
 };
 
-/* ---------- S1 左栏没有任务中心 ---------- */
+/* ---------- S1 左栏没有底栏，设置并入顶栏右侧 ---------- */
 const nav = await page.evaluate(() => {
-  const sel = ['.sibtn[title="任务中心"]', '.railbtn[title="任务中心"]', '.side-foot .sibtn', '.rail-foot .railbtn'];
-  const counts = sel.map((s) => document.querySelectorAll(s).length);
-  const sib = document.querySelector(".side-foot .sibtn");
-  const rail = document.querySelector(".rail-foot .railbtn");
+  const box = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+  };
+  const top = document.querySelector(".top");
+  const btns = top ? [...top.querySelectorAll("button")] : [];
+  const named = btns.map((b) => (b.getAttribute("title") || b.getAttribute("aria-label") || b.textContent || "").trim());
+  const theme = btns.find((b) => /主题|外观|深色|浅色/.test(b.getAttribute("title") || b.getAttribute("aria-label") || ""));
+  const set = btns.find((b) => (b.getAttribute("title") || "") === "设置");
+  const inFoot = [...document.querySelectorAll("button")].filter((b) => /任务中心|设置/.test(b.getAttribute("title") || "") && !b.closest(".top"));
   return {
-    queueBtns: [...document.querySelectorAll('.side-foot button, .rail-foot button')].filter((x) =>
-      /任务中心|队列/.test(x.getAttribute("title") ?? ""),
-    ).length,
-    sibTitle: sib?.getAttribute("title") ?? null,
-    railTitle: rail?.getAttribute("title") ?? null,
-    counts,
+    sideFoot: document.querySelectorAll(".side-foot, .rail-foot, .iconrow").length,
+    queueBtns: btns.filter((b) => /任务中心|队列/.test(b.getAttribute("title") || "")).length,
+    topNamed: named,
+    theme: box(theme),
+    set: box(set),
+    outsideTop: inFoot.length,
   };
 });
-check("S1 左栏无任务中心", nav.queueBtns === 0, JSON.stringify(nav));
+check(
+  "S1 左栏无底栏·设置进顶栏",
+  nav.sideFoot === 0 && nav.queueBtns === 0 && nav.set && nav.theme && nav.set.x > nav.theme.x && nav.outsideTop === 0,
+  JSON.stringify(nav),
+);
 
 /* ---------- S2 顶栏品牌只有字 ---------- */
 const brand = await page.evaluate(() => ({
@@ -103,7 +114,12 @@ const plus = await page.evaluate(() => {
 if (!plus.found) fails.push("[S4] 没找到加入文件按钮");
 else {
   check("S4 加入文件无加号", plus.svgs === 0, JSON.stringify(plus));
-  check("S4b 主按钮没被挤没", plus.mainW >= 48 && !plus.clipped, `mainW=${plus.mainW} addW=${plus.addW} clipped=${plus.clipped}`);
+  // 主按钮文字要完整：曾被右列压扁成「入文」（U-64），所以除了宽度还要比 scrollWidth。
+  check(
+    "S4b 主按钮文字不被压扁",
+    plus.mainW >= 48 && !plus.clipped && plus.text === "加入文件",
+    `mainW=${plus.mainW} addW=${plus.addW} clipped=${plus.clipped} text=${plus.text}`,
+  );
 }
 
 /* ---------- S5 没有字形图标 ---------- */
