@@ -806,3 +806,47 @@ U-27 的层级也在这条线上：带标题组另起一段（24 + 线）、`det
 **回归**：`tsc --noEmit` 0、CSS 大括号 993/993、`verify:ui` 106 PASS / 0 FAIL、`npm run ship` 两段通过、结构戳两段通过。
 
 **仍 open**：无。台账 open 0 / deferred 1（U-19 待稿侧同步队列态中栏宽度）。
+## §19 第二十轮：跟随系统被钉死、验收脚本占前台（1.5.10）
+
+用户报「亮暗主题的跟随系统是失效的」。这一轮不是改观感，是修一条真功能：**系统偏好被应用自己的设置反向钉住**。
+
+### 19.1 机制
+
+`window.set_theme(Some(Light|Dark))` 的语义是「替 Windows 决定这个窗口用哪一档」。而「跟随系统」要求的是相反的：把决定权交回 Windows。原实现把**解析后的结果**传下去，于是三处一起坏：
+
+1. 运行时：窗口明暗被写死，系统再变窗口不跟；
+2. 持久化：这个死值写进 `window-chrome.txt`，下次启动在窗口创建之前就按它预设；
+3. 反馈：`preset_window_config` 预设之后，`prefers-color-scheme` 读到的是上一次的结果而不是当前系统偏好 → 前端「跟随系统」解析出来的还是旧值。
+
+### 19.2 改法（跟随系统当成一等值，不先折算）
+
+| 层 | 改法 |
+|---|---|
+| 前端 `syncTheme` | `theme` 传设置值（`system`/`light`/`dark`），配色仍按解析后的模式取 |
+| Rust `apply()` | `system` → `set_theme(None)`（交回系统）；`light`/`dark` 才 `Some(..)` |
+| Rust `preset_window_config` | `system` 不写 `window.theme`，只设底色，首帧既不闪白也不钉死 |
+| Rust `read_chrome_file` | 接受 `system`，旧文件（light/dark）照旧可读 |
+| `App` 跟随监听 | 保留 `change`；补 `focus` 与 `visibilitychange` 兜底重解——WebView2 在窗口被遮挡/最小化时可能收不到或延迟 change |
+
+### 19.3 读数（官方 CLI 包 1.5.10，`probe19-followsys.mjs` 11/11）
+
+| 断言 | 读数 |
+|---|---|
+| 跟随系统 · 系统浅 | `data-theme=light`，`window-chrome.txt` 第 1 行 `system` |
+| 系统转深 / 浅 / 再深 | `dark` → `light` → `dark`，不重启就地跟随 |
+| 显式浅色（系统为深） | `data-theme=light`，原生 `light` |
+| 显式深色（系统为浅） | `data-theme=dark`，原生 `dark` |
+| 切回跟随系统 | 按当前系统偏好解析，原生回到 `system` |
+
+（系统深浅用 CDP `Emulation.setEmulatedMedia` 伪造，不改用户 Windows 设置；原生一档以落盘记录核对。）
+
+### 19.4 顺带：验收脚本不再占前台（U-71）
+
+`launch-behind.ps1` 原先是「`SW_RESTORE` 还原 + 先睡 `-Wait` 秒再摆位」：前者本身会激活窗口，后者让窗口在屏幕正中亮十几秒。改成 `SW_SHOWNOACTIVATE` + 整窗挪到屏幕外（`-6000,-6000`，显式 1400×880——最小化创建时窗口只有 13×13，只 `NOSIZE` 摆位会把这个错尺寸留在屏幕外）+ 100ms 轮询句柄一出现立刻挪走。脚本自报 `offscreen` / `visibleMs` / `stolen` / `fgKept`。
+
+实测：`rect=-6000,-6000,-4600,-5120 offscreen=True visibleMs=412 stolen=False fgKept=True`。
+
+### 19.5 判据沉淀
+
+- 这一轮修的是「**设置值 vs 解析值**」的界线：凡是要跟随外部状态的设置，传到系统层时必须传设置值，解析只用于渲染。同类问题（跟随系统字号、跟随系统动效偏好）都应照此办理。
+- 验收脚本也算产品的一部分：它必须在**用户不可见**的前提下工作，且用自报读数证明这一点，而不是靠「我以为它没抢前台」。

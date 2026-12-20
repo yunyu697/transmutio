@@ -55,11 +55,12 @@ pub fn preset_window_config<R: tauri::Runtime>(context: &mut tauri::Context<R>) 
         return;
     };
     window.background_color = Some(tauri::utils::config::Color(r, g, b, 255));
-    window.theme = Some(if theme == "light" {
-        Theme::Light
-    } else {
-        Theme::Dark
-    });
+    // 跟随系统时不要在窗口配置里钉明暗：钉了之后首帧到前端接管之前都是错的（U-70）。
+    window.theme = match theme.as_str() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    };
 }
 
 /// 窗口创建后补齐标题栏颜色（配置里只能改底色与明暗）。
@@ -72,13 +73,16 @@ pub fn apply_saved_chrome(app: &tauri::AppHandle) {
 }
 
 fn apply(window: &WebviewWindow, theme: &str, bg: &str, caption: &str) -> Result<(), String> {
+    // "system" = 跟随系统：必须传 None 让 Windows 自己决定。传具体 Light/Dark 等于把
+    // 应用级配色钉死，之后 WebView 的 prefers-color-scheme 也跟着被钉住，「跟随系统」就名存实亡（U-70）。
     let mode = match theme {
-        "light" => Theme::Light,
-        "dark" => Theme::Dark,
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        "system" => None,
         other => return Err(format!("未知主题：{other}")),
     };
     window
-        .set_theme(Some(mode))
+        .set_theme(mode)
         .map_err(|e| format!("设置窗口主题失败：{e}"))?;
     let (r, g, b) = parse_hex(bg)?;
     window
@@ -139,7 +143,7 @@ fn read_chrome_file(path: Option<PathBuf>) -> (String, String, String) {
     let theme = lines.next().unwrap_or_default().to_string();
     let bg = lines.next().unwrap_or_default().to_string();
     let caption = lines.next().unwrap_or_default().to_string();
-    if !matches!(theme.as_str(), "light" | "dark")
+    if !matches!(theme.as_str(), "light" | "dark" | "system")
         || parse_hex(&bg).is_err()
         || parse_hex(&caption).is_err()
     {

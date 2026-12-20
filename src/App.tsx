@@ -118,9 +118,18 @@ export default function App() {
   useEffect(() => {
     if (settings.brightness !== "system" || typeof window.matchMedia !== "function") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => setResolvedDark(syncTheme("system", settings.palette, settings.skin) === "dark");
+    const resync = () => setResolvedDark(syncTheme("system", settings.palette, settings.skin) === "dark");
+    const onChange = () => resync();
     media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
+    // WebView2 在窗口被遮挡/最小化时可能收不到（或延迟）change：回到前台、可见、重新聚焦时各补一次，
+    // 保证「系统切了但应用没动」最多持续到你切回来那一刻（U-70）。
+    window.addEventListener("focus", resync);
+    document.addEventListener("visibilitychange", resync);
+    return () => {
+      media.removeEventListener("change", onChange);
+      window.removeEventListener("focus", resync);
+      document.removeEventListener("visibilitychange", resync);
+    };
   }, [settings.brightness, settings.palette, settings.skin]);
 
   const toggleBrightness = useCallback(() => {

@@ -153,7 +153,9 @@ export function syncTheme(brightness: Brightness, palette: PaletteId, skin: Skin
   // 标题栏跟随皮肤取色：HIG 下窗口底与顶栏同色，避免出现渐变接缝。
   const { bg, bg2 } = skin === "hig" ? higColors[mode] : paletteColors(palette, mode);
   // bg = 页面底色；bg2 = 顶栏渐变起点，用作标题栏颜色，避免内容区与标题栏出现色差线。
-  void invoke("set_window_chrome", { theme: mode, bg, caption: bg2 }).catch(() => {
+  // 明暗要传「设置值」而不是解析结果：「跟随系统」必须原样交给原生层去跟系统，
+  // 传 light/dark 等于替系统做决定，之后系统再变就再也跟不上（U-70）。
+  void invoke("set_window_chrome", { theme: brightness === "system" ? "system" : mode, bg, caption: bg2 }).catch(() => {
     /* 平台不支持标题栏配色时静默回退到 light/dark 标题栏，不影响使用 */
   });
   return mode;
