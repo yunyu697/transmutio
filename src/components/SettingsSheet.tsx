@@ -59,6 +59,12 @@ export function SettingsSheet({
   const [ffmpegPath, setFfmpegPath] = useState(settings.ffmpegPath);
   /** 硬件能力明细默认收起：35 项编码器明细会把下面的设置推到很远，只留摘要。 */
   const [capDetailOpen, setCapDetailOpen] = useState(false);
+  /**
+   * 展开明细时锁住弹窗高度（px）。弹窗高度是内容撑的、又垂直居中，
+   * 展开后整张面板会长高并把顶边往上顶 179px——刚点的那颗按钮跟着跑掉（U-53）。
+   * 锁成展开前的高度，明细在面板内部滚；收起时解除，弹窗回到原来的盒子。
+   */
+  const [lockedH, setLockedH] = useState<number | null>(null);
   /** 系统偏好是否深色：只用于「跟随系统」那行的解析结果，系统切换时跟着变。 */
   const [sysDark, setSysDark] = useState(systemPrefersDark);
   const paneRef = useRef<HTMLDivElement | null>(null);
@@ -138,6 +144,11 @@ export function SettingsSheet({
     openerRef.current = null;
     if (opener && document.contains(opener)) opener.focus();
   }, [open]);
+
+  /* 换组就解除高度锁：别的组有自己的自然高度，留着旧高度会空出一片或挤成滚动条。 */
+  useEffect(() => {
+    setLockedH(null);
+  }, [active]);
 
   /* 打开后把焦点移到内容区，键盘与读屏都从当前组开始，而不是停在触发的按钮上。 */
   useEffect(() => {
@@ -457,7 +468,12 @@ export function SettingsSheet({
                 <button
                   className="btn small ghost"
                   aria-expanded={capDetailOpen}
-                  onClick={() => setCapDetailOpen((value) => !value)}
+                  onClick={() => {
+                    const next = !capDetailOpen;
+                    // 开：先记下当前高度再撑开内容；关：解除锁定，弹窗回到原高。
+                    setLockedH(next ? (modalRef.current?.offsetHeight ?? null) : null);
+                    setCapDetailOpen(next);
+                  }}
                 >
                   <Icon name="chevron-right" size={12} className={capDetailOpen ? "rot90" : undefined} />
                   {capDetailOpen ? "收起明细" : `展开明细（${capDetailCount} 项）`}
@@ -702,6 +718,7 @@ export function SettingsSheet({
         aria-modal="true"
         aria-labelledby="settings-title"
         ref={modalRef}
+        style={lockedH ? { height: `${lockedH}px` } : undefined}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="settings-head">

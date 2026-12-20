@@ -49,6 +49,8 @@ export default function App() {
   const [tasksCollapsed, setTasksCollapsed] = useState(() => settingsStore.get().taskListCollapsed);
   /** 窄窗时任务列表改成覆盖抽屉（宽度不够并排两列，硬排只会把配置栏压成 150px）。 */
   const [tasksOverlay, setTasksOverlay] = useState(false);
+  /** 抽屉本体：焦点陷阱与「关闭归还焦点」都按它算可聚焦集合。 */
+  const tasksDrawerRef = useRef<HTMLDivElement | null>(null);
   /** 窗口是否窄到放不下「配置栏 ≥ 560 + 列表列 ≥ 320」：240 + 560 + 320 = 1120，留一点余量取 1240。 */
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1240px)").matches);
   /** 右侧任务列表的当前行（单选用）。批量动作走独立弹层，不在行内堆按钮。 */
@@ -549,16 +551,54 @@ export default function App() {
    */
   const tasksHidden = phase === "queue" && (tasksCollapsed || narrow);
 
-  /** 抽屉开着时 Esc 收起——和点背板、点右上角关闭同一个出口。 */
+  /**
+   * 抽屉开着时接管 Esc 与 Tab——和点背板、点右上角关闭同一个出口。
+   * 抽屉是模态（role=dialog + 背板），键盘也必须当模态：不接管 Tab 时，
+   * 20 步里有 17 步落到遮罩背后的主界面上（U-54）。打开时把焦点搬进来，
+   * 关闭时（三种出口都汇到这里）还给打开它的那颗胶囊。
+   */
   useEffect(() => {
     if (!tasksOverlay) return;
+    const drawer = tasksDrawerRef.current;
+    if (!drawer) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusables = () =>
+      [...drawer.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )].filter((el) => el.offsetWidth > 0 && el.offsetHeight > 0 && !el.hasAttribute("inert"));
+    // 打开即进场：先落在关闭按钮上（抽屉里第一个可操作项），读屏也好有个落点。
+    (drawer.querySelector<HTMLElement>(".tasks-drawer-close") ?? focusables()[0])?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setTasksOverlay(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setTasksOverlay(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) return;
+      const now = document.activeElement as HTMLElement | null;
+      const at = now ? items.indexOf(now) : -1;
+      if (at === -1) {
+        event.preventDefault();
+        (event.shiftKey ? items[items.length - 1] : items[0]).focus();
+        return;
+      }
+      if (!event.shiftKey && at === items.length - 1) {
+        event.preventDefault();
+        items[0].focus();
+        return;
+      }
+      if (event.shiftKey && at === 0) {
+        event.preventDefault();
+        items[items.length - 1].focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (opener && document.contains(opener)) opener.focus();
+    };
   }, [tasksOverlay]);
 
   /** 列表节点：列里与抽屉里共用同一份元素描述，props 只写一处。 */
@@ -810,7 +850,9 @@ export default function App() {
           <div
             className="drawer tasks-drawer"
             role="dialog"
+            aria-modal="true"
             aria-label="任务列表"
+            ref={tasksDrawerRef}
             onPointerDown={(event) => event.stopPropagation()}
           >
             {/* 抽屉要有可见出口：只靠点背板，用户得先猜这里能点外面。Esc 同样可关。 */}

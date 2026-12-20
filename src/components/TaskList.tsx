@@ -302,7 +302,10 @@ export function TaskList({
                   }}
                   title={`${job.input}\n→ ${job.output}`}
                 >
-                  <span className="tcfg">
+                  {/* 窄列（卡片 ≤560 时首列收到 64）里名字只有约 41px、真长名会截成「H.2…」，
+                      而行 title 只有路径。全名挂在这里，悬停/读屏都还能拿到（U-55）；
+                      列表里仍然只显示色标 + 字母 + 短名，不摊配置内容。 */}
+                  <span className="tcfg" title={`配置 ${cfg.letter} · ${cfg.name}`} aria-label={`配置 ${cfg.letter} · ${cfg.name}`}>
                     <i className={`cd c${cfg.tone}`}>{cfg.letter}</i>
                     <em>{cfg.name}</em>
                   </span>
