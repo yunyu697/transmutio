@@ -565,12 +565,13 @@ export default function App() {
     };
   }, [bootDone, needsSetup, phase, shownMethod?.id]);
 
-  const softEncoders = caps
+  /** 状态栏只报数量（U-76）：以前把六个软编全名串在底栏里，1400 宽下占掉三分之一。
+      名字进 title，选编码器时右栏本来就逐个标了可用与否。 */
+  const softEncoderIds = caps
     ? caps.videoEncoders
         .filter((encoder) => encoder.available && encoder.allowed && !encoder.hardware)
         .map((encoder) => encoder.id)
-        .join(" / ") || "无"
-    : "—";
+    : [];
   const hardEncoders = caps
     ? caps.videoEncoders.filter((encoder) => encoder.available && encoder.allowed && encoder.hardware).length
     : 0;
@@ -937,8 +938,15 @@ export default function App() {
               : " · 构建未知"}
           </span>
         </span>
-        <span>
-          软编：{softEncoders} · 硬编：{hardEncoders} 个可用
+        <span
+          className="stat-enc"
+          title={
+            caps
+              ? `软编 ${softEncoderIds.length} 项：${softEncoderIds.join(" / ") || "无"} · 硬编 ${hardEncoders} 项可用`
+              : "编码能力探测中"
+          }
+        >
+          软编 {softEncoderIds.length || "—"} · 硬编 {hardEncoders}
         </span>
         <span className="spacer" />
         <span>

@@ -1,7 +1,7 @@
 {
   "name": "transmutio",
   "private": true,
-  "version": "1.5.10",
+  "version": "1.6.0",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -52,15 +52,15 @@
     "release:checksums": "node scripts/release-checksums.mjs"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.9.0",
+    "@tauri-apps/plugin-dialog": "^2.4.0",
+    "@tauri-apps/plugin-opener": "^2.5.0",
     "@transmutio/design-tokens": "*",
     "@transmutio/i18n": "*",
     "@transmutio/settings": "*",
     "@transmutio/task-queue": "*",
     "@transmutio/telemetry": "*",
     "@transmutio/updater": "*",
-    "@tauri-apps/api": "^2.9.0",
-    "@tauri-apps/plugin-dialog": "^2.4.0",
-    "@tauri-apps/plugin-opener": "^2.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

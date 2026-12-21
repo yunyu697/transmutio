@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-20T10:37:18.164Z",
-  "head": "02cea89",
-  "yardstick": "4f537238aee72571",
-  "baseline": "22619e002b6b2880147366237f680ed26c51cb231b99a77226af7a2bf3cc6a9d",
+  "sealedAt": "2026-12-21T12:03:40.217Z",
+  "head": "39d6a35",
+  "yardstick": "b1910e3de14f76ea",
+  "baseline": "65485c867582f928958f89944845f98c69fa7ccf28548088fa63957766c2a7f2",
   "inputs": {
     "count": 73,
-    "digest": "3d109a8b629590322f69ee8ce278cd17187b7a3b31594e003a4262e6bcf25a6b",
+    "digest": "73b61a710b31e4db6f0a6132efd67d0e6da4b8d101419107a4f0b7310de0ad9b",
     "files": [
       {
         "path": "index.html",
@@ -14,15 +14,15 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "4a0a06a149c9458b1093602b14b6b9ed709fa33414d34e7cc0f09d91fb212a87"
+        "digest": "73d1588a22b829c75db3b7ea08bec7f3f209069763746d9b89bbf6518c13256c"
       },
       {
         "path": "package.json",
-        "digest": "79d77c6c91ef951959b723c7cd1838902c1a5eb3de4a4998a9e379253128cda9"
+        "digest": "2a605f0e6c58223183668eaf7cd951498544da7aae95e236d610f533fad3ba0d"
       },
       {
         "path": "src/App.tsx",
-        "digest": "25e5dcd1584dc561624b17265911a56d9267d1eae7da3f2ae99da1bd1c586f6f"
+        "digest": "748994ceb8ae298b1ffe54998799f9b76c291c5e3449bab297b50fa178301d20"
       },
       {
         "path": "src/assets.d.ts",
@@ -126,7 +126,7 @@
       },
       {
         "path": "src/components/PresetBlock.tsx",
-        "digest": "98ac1d888b440838bc71d130b8fe54b2679e14a3bbd2c7c3db8cc192fd76a57b"
+        "digest": "39d75a06899f9018896e274776a101bd0fde6f26da0a949d22fce5d6920a26e3"
       },
       {
         "path": "src/components/ResizeFrames.tsx",
@@ -138,7 +138,7 @@
       },
       {
         "path": "src/components/SettingsSheet.tsx",
-        "digest": "856382dc8edbf1c6e9f86e516c31bbce3a7ff2628405e9e40b1a82134c15c913"
+        "digest": "c484c22a41dafb6dae032d6f4367b6575ce4eb05e3176324356e68f7f4a50efc"
       },
       {
         "path": "src/components/SetupWizard.tsx",
@@ -150,7 +150,7 @@
       },
       {
         "path": "src/components/TaskList.tsx",
-        "digest": "3d0bf1c19e26c6d40ff7d2def355619b4456a97dcf6f3b3c68cbf9d99c1ffa87"
+        "digest": "1ccd82dc3af66ce5183409bc5d06703bb047ad32438f2a3a2d2d9456187d53b2"
       },
       {
         "path": "src/components/UpdatePanel.tsx",
@@ -266,7 +266,7 @@
       },
       {
         "path": "src/panels/AudioPanel.tsx",
-        "digest": "65586a6cc39279cefa0df80f38caf0d81c9a97e9d30994400b1460955e229cc2"
+        "digest": "9f1929f65e9eddef083acb3001ed44e754a9d0d0a9868598e29d2ed425dddede"
       },
       {
         "path": "src/panels/CompositePanels.tsx",
@@ -278,15 +278,15 @@
       },
       {
         "path": "src/panels/VideoPanel.tsx",
-        "digest": "cb4861d43f3988c1621da073596f56bf15ae0c24282481b46b38191492f4713b"
+        "digest": "b9a3955a856c605c6e89dae06a306b66c5bc70ac0eb67510cb934b2b9336b682"
       },
       {
         "path": "src/panels/shared.tsx",
-        "digest": "7ccd32c657b788337bbbc590a2070dc0aab858c970c8d65741500d2247a598a6"
+        "digest": "87fc1eeb7ca7d9f893704590b2f236635e60ed16fe9ffd7922feba787a6a4f5f"
       },
       {
         "path": "src/styles.css",
-        "digest": "c231bf2eaaa02a6b08da06ef407e9cec9e45a27c1f1c22ce653eda38a1c9cddb"
+        "digest": "88fd35bcfbd37e673b208d60e04c7dd3d0a6a475d11a2501eeed3e7697919f8f"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -304,9 +304,9 @@
   },
   "reports": {
     "default": {
-      "digest": "37be94c844d26d24d027d9392fecc7d3b5acba6fb9c6ae228fdc5af3bcf790cf",
-      "generatedAt": "2026-12-20T10:25:55.722Z",
-      "judgeStamp": "2026-12-20T10:25:55.718Z",
+      "digest": "e3150128edb226f93f528c3258ac745a12a042ef988fd429731832d8bcff603b",
+      "generatedAt": "2026-12-21T12:02:47.898Z",
+      "judgeStamp": "2026-12-21T12:02:47.893Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -318,9 +318,9 @@
       }
     },
     "skins": {
-      "digest": "b9239faa1ac76e2c75469615a05e0d64c90fc0d03770de72545bda435834097f",
-      "generatedAt": "2026-12-20T10:26:25.606Z",
-      "judgeStamp": "2026-12-20T10:26:25.602Z",
+      "digest": "e4065c8a29010035c255f670d72fe72eda6ccfac5af3ca501d6fe620ddc46a02",
+      "generatedAt": "2026-12-21T12:03:20.082Z",
+      "judgeStamp": "2026-12-21T12:03:20.079Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,

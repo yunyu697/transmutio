@@ -68,6 +68,15 @@ export function PresetBlock({
     input.select();
   }, [edit?.id]);
 
+  /**
+   * 说明行只在有内容时占一行（U-72）。
+   * 以前这里常驻「选一个预设，参数会一次改好，之后仍可手改」——那是操作说明，
+   * 预设 chip 本身已经把这套动作摆齐了；没有选中也没有错误时不渲染，省掉一行空话。
+   */
+  const hintText = edit
+    ? edit.error ?? `改名 ${edit.draft.trim().length}/${SCENE_NAME_MAX} · 回车保存，Esc 取消`
+    : activeScene?.why ?? (scenes.length ? "" : "无预设");
+
   const menuEntries = (scene: Scene): MenuEntry[] => {
     const entries: MenuEntry[] = [];
     if (onRename && isCustom(scene)) {
@@ -196,11 +205,11 @@ export function PresetBlock({
           })}
         </div>
       ) : null}
-      <div className={edit?.error ? "ph bad" : "ph"} id={hintId} aria-live={edit?.error ? "polite" : undefined}>
-        {edit
-          ? edit.error ?? `改名 ${edit.draft.trim().length}/${SCENE_NAME_MAX} · 回车保存，Esc 取消`
-          : activeScene?.why ?? (scenes.length ? "选一个预设，参数会一次改好，之后仍可手改" : "无预设 · 直接调参数")}
-      </div>
+      {hintText ? (
+        <div className={edit?.error ? "ph bad" : "ph"} id={hintId} aria-live={edit?.error ? "polite" : undefined}>
+          {hintText}
+        </div>
+      ) : null}
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} entries={menuEntries(menu.scene)} onClose={() => setMenu(null)} label="预设菜单" />
       ) : null}

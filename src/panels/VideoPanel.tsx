@@ -2242,19 +2242,15 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
         </div>
         <div className="fh">
           {busyCount ? (
-            <>队列还有 {busyCount} 个任务，参数改动只影响之后加入的文件</>
+            <>队列还有 {busyCount} 个任务 · 参数只作用于新加入的文件</>
           ) : estimate ? (
             <>
               每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {formatBytes(estimate.bytes)} · 时长{" "}
               {formatDuration(estimate.duration)}
             </>
           ) : files.length ? (
-            <>已加入 {files.length} 个文件 · 确认预览后点「{startLabel}」</>
-          ) : (
-            // 这里不再复述「拖文件进来 / 点加入文件」——投放区自己已经写了一遍同样的操作（U-07）。
-            // 空态这行只讲一件投放区没讲的事：参数是即时生效的。
-            "参数实时生效，加入前后都能改"
-          )}
+            <>已加入 {files.length} 个文件</>
+          ) : null}
         </div>
       </div>
       {isCheckMethod ? (

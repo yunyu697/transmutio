@@ -1749,15 +1749,21 @@ body.fl-marquee {
    设置弹层里的 .group 仍是卡片，所以只在 .inspector 内覆盖。 */
 /* 场景预设：稿上是 2 列 chips，点一下整套参数换掉；选中用 surface-3，不抢主按钮 */
 .ps-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 按内容取宽、成组靠左（U-76）：以前是 2 列等宽网格，chip 被拉到 265px、和下方
+     「H.264 / HEVC / AV1」分段控件同宽同形，读起来像两个还能打字的框。
+     chip 是标签，宽度跟着自己的字走。 */
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 /* 自建预设的删除 ×：常驻在 chip 右端，不靠 hover 才现身（找不到就没法删） */
 .ps-cell {
   position: relative;
   display: block;
+  /* 一列最多两个：名字长的靠省略号收，不把整行撑满 */
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: calc(50% - 3px);
 }
 .ps-cell.custom .ps {
   padding-right: 26px;
@@ -1785,25 +1791,27 @@ body.fl-marquee {
   color: var(--ds-color-danger);
   background: var(--ds-color-surface-2);
 }
+/* 预设 chip（U-73）：以前是白底 + 1px 描边 + 30px 高，和右栏的 select / 输入框长得一模一样，
+   读起来像「两个可以打字的框」。可点选的东西用底色、不给描边：输入框才需要描边表示可编辑。 */
 .ps {
-  height: 30px;
-  padding: 0 9px;
+  height: 26px;
+  padding: 0 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 6px;
-  width: 100%;
+  width: auto;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border: 1px solid var(--ds-color-line);
+  border: 0;
   border-radius: var(--ds-radius-role-pill);
-  background: var(--ds-color-surface);
+  background: var(--ds-color-surface-2);
   color: var(--ds-color-text-2);
-  font-size: var(--ds-type-role-body);
+  font-size: var(--ds-type-role-caption);
   cursor: pointer;
-  transition: background var(--ds-dur-2) ease, color var(--ds-dur-2) ease, border-color var(--ds-dur-2) ease;
+  transition: background var(--ds-dur-2) ease, color var(--ds-dur-2) ease, box-shadow var(--ds-dur-2) ease;
 }
 /* 稿的 chip 是「场景名 + ≈体积比」两端对齐（.pn / .pv，v12 稿 313–319 行）。 */
 .ps .pn {
@@ -1826,9 +1834,11 @@ body.fl-marquee {
   color: var(--ds-color-text);
 }
 .ps.on {
-  background: var(--ds-color-surface-3);
+  background: color-mix(in srgb, var(--ds-color-accent) 15%, var(--ds-color-surface-2));
   color: var(--ds-color-text);
   font-weight: var(--ds-font-weight-600);
+  /* 选中用一圈 1px 强调描边：底色差在浅色主题下只有几个色阶，光靠底色看不出「当前」 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 46%, transparent);
 }
 .ph {
   font-size: var(--ds-type-role-caption);
@@ -2118,13 +2128,12 @@ input[aria-invalid="true"],
 .bottombar {
   grid-column: 1 / -1;
   display: grid;
-  /* 右列 248–300：主按钮 + 配置胶囊 + 预检三段的自然宽度，低于 248 主按钮文字会被挤掉（实测 137 时「加入文件」整颗消失） */
-  grid-template-columns: minmax(0, 1fr) minmax(248px, 300px);
-  grid-template-areas:
-    "of add"
-    "fh fh";
+  /* 三段一行（U-76）：输出位置（按内容上限 340）· 情境读数（体积估算 / 队列提示）· 动作组。
+     以前 .fh 单独占第二行，空态时那一行是 15px 死白 + 6px 行距，整条底栏 67px 高、看着散。 */
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr) auto;
+  grid-template-areas: "of fh add";
   align-items: center;
-  gap: 6px 10px;
+  column-gap: 12px;
   padding: 7px 12px;
   border-top: 1px solid var(--ds-color-line);
   background: var(--ds-color-surface);
@@ -2265,6 +2274,9 @@ input[aria-invalid="true"],
   gap: 5px;
   padding: 0 10px;
   border-left: 1px solid rgba(255, 255, 255, 0.22);
+  /* 这一段是「这批文件用哪套配置」的状态，不是第二个动作：压一层暗罩把它和主按钮分开，
+     否则整颗胶囊一个色块，读起来像按钮里嵌了另一个按钮（U-73）。 */
+  background: rgba(0, 0, 0, 0.14);
   font-size: var(--ds-type-role-caption);
   white-space: nowrap;
   cursor: default;
@@ -2306,14 +2318,19 @@ input[aria-invalid="true"],
   outline-offset: 1px;
 }
 .bottombar .fh {
+  grid-area: fh;
   margin-top: 0;
   min-width: 0;
-  height: 15px;
+  height: auto;
   font-size: var(--ds-type-role-caption);
   color: var(--ds-color-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* 没有读数时不留空行：底栏只剩「输出位置 + 动作」一条，高度 46px */
+.bottombar .fh:empty {
+  display: none;
 }
 .bottombar .fh b {
   font-weight: 600;
@@ -2360,14 +2377,21 @@ input[aria-invalid="true"],
 .addrow .precheck > svg {
   flex: 0 0 auto;
 }
-/* 空态只留一行操作语（U-66）：以前是一整块虚框「说明墙」，空态时主区被文字占满。 */
+/* 空态只留一行操作语（U-66）：以前是一整块虚框「说明墙」，空态时主区被文字占满。
+   现在把它放在主区正中（U-74）：贴着顶部一行字会让 800×600 的空白看着像没加载完；
+   居中是一块紧凑的「这里现在空着，往这儿放文件」，不是说明墙。 */
 .wb-tip {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin: var(--ds-space-5) var(--ds-space-6);
+  max-width: 460px;
+  /* .wb-main 是 flex column，margin:auto 吃掉剩余空间 → 水平垂直都居中 */
+  margin: auto;
+  padding: 0 var(--ds-space-6);
+  text-align: center;
   color: var(--ds-color-text-muted);
-  font-size: var(--ds-type-role-caption);
+  font-size: var(--ds-type-role-body);
 }
 .wb-tip > svg {
   flex: 0 0 auto;
@@ -2870,6 +2894,13 @@ input[aria-invalid="true"],
   margin: 0;
   font-size: var(--ds-type-role-section);
   font-weight: 600;
+}
+/* 标题与问号同一行（U-76）：以前 ? 是 h2 的兄弟块级元素，自己掉到下一行，
+   读成「外观与语言 / ？」，像漏写的段落。 */
+.settings-pane-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .settings-pane-head p {
   margin: 2px 0 0;
@@ -4245,6 +4276,22 @@ input[aria-invalid="true"],
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* 窄窗（U-74）：状态栏项以前平均分配宽度，1014 宽下六项一起变成「FFmpeg 9.1-full_build-ww…」这种
+   全是省略号的残句——留着的信息一条也读不出。改成按优先级取舍：先丢编码器明细，再丢构建细分，
+   剩下的每项都能读全；被丢的原文还在各自 title 里。 */
+@media (max-width: 1240px) {
+  .statusbar .stat-enc {
+    display: none;
+  }
+  .statusbar .flavor-build {
+    display: none;
+  }
+}
+@media (max-width: 1040px) {
+  .statusbar .flavor-tag {
+    display: none;
+  }
 }
 
 

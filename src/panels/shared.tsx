@@ -591,7 +591,7 @@ export function QualityTierField({
   return (
     <Field
       label={label}
-      tag={`CRF ${crf}`}
+      // 不再挂 `CRF n` 角标：右边那个数字框印的就是同一个值，两处并排只会让人以为它们各管一件事（U-73）。
       hint={`${tier.hint} 当前档位「${tier.name}」对应 CRF ${tier.min}–${tier.max}；数值越小越清晰、体积越大。`}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

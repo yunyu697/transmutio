@@ -282,13 +282,10 @@ export function TaskList({
             </div>
           ))}
           {!visible.length ? (
+            // 空态只留一句状态：以前第二行「左侧选功能、中间定参数，然后加入文件」是操作说明，
+            // 界面自己已经把这条路径摆在那儿了，复述只会让空态看着像文档（U-72）。
             <div className="tasks-empty">
               <b>{tasks.length ? "这个分类下没有任务" : "还没有任务"}</b>
-              <em>
-                {tasks.length
-                  ? "换一个页签看看。"
-                  : "左侧选功能、中间定参数，然后加入文件。"}
-              </em>
             </div>
           ) : (
             visible.map((job, index) => {

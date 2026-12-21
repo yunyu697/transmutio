@@ -610,10 +610,7 @@ function AudioTranscode({
             <>
               粗估体积 <b>{formatBytes(estimate.bytes)}</b> · 时长 {formatDuration(estimate.duration)}
             </>
-          ) : (
-            // 与视频面板同口径：投放区已经说了怎么加文件，这行只说「参数即时生效」（U-07）。
-            "参数实时生效，加入前后都能改"
-          )}
+          ) : null}
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { higColors, paletteIds, palettes, resolveMode } from "@transmutio/design
 import { api, type Capabilities, type FlavorInfo, type ToolsInfo } from "../lib/api";
 import { systemPrefersDark, type Settings } from "../lib/settings";
 import { Icon } from "./Icon";
+import { Help } from "./Help";
 import { Field, Segmented, SwitchRow } from "../panels/shared";
 import { UpdatePanel } from "./UpdatePanel";
 import { applyPreset, collectPreset } from "../lib/presetPrefs";
@@ -13,7 +14,7 @@ import { applyPreset, collectPreset } from "../lib/presetPrefs";
  * 这里按「用户要改什么」拆组，右侧一次只渲染一组，导航列常驻但只占 208px。
  */
 const SECTIONS = [
-  { id: "appearance", label: "外观与语言", icon: "sun", hint: "明暗与配色选完立即生效" },
+  { id: "appearance", label: "外观与语言", icon: "sun", hint: "即时生效" },
   { id: "task", label: "任务与输出", icon: "folder", hint: "并发数、输出目录与批次完成后的动作" },
   { id: "ffmpeg", label: "FFmpeg", icon: "chip", hint: "指定可执行文件位置，并核对探测结果" },
   { id: "caps", label: "硬件能力", icon: "gpu", hint: "本机可用的编码器与解码加速" },
@@ -24,6 +25,16 @@ const SECTIONS = [
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
+
+/**
+ * 每组标题旁的问号文字（U-72）。
+ * 以前「明暗 / 配色」的关系与「界面语言只有简中」是面板下方两段常驻说明，占版面又没人读第二遍；
+ * 现在只在需要时展开，默认界面上只有一个 ?。
+ */
+const SECTION_HELP: Partial<Record<SectionId, string>> = {
+  appearance:
+    "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
+};
 
 export function SettingsSheet({
   open,
@@ -256,10 +267,6 @@ export function SettingsSheet({
             </div>
           </Field>
         </div>
-        <div className="note">
-          明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。
-        </div>
-        <div className="note">界面语言：本版仅提供简体中文。en-US 词典仅为未完成骨架，暂不提供切换。</div>
       </>
     ),
 
@@ -758,7 +765,10 @@ export function SettingsSheet({
             ref={paneRef}
           >
             <div className="settings-pane-head">
-              <h2>{current.label}</h2>
+              <div className="settings-pane-title">
+                <h2>{current.label}</h2>
+                {SECTION_HELP[current.id] ? <Help>{SECTION_HELP[current.id]}</Help> : null}
+              </div>
               <p>{current.hint}</p>
             </div>
             <div className="settings-pane-body">{panes[active]}</div>

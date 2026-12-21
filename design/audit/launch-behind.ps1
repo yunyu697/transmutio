@@ -1,68 +1,105 @@
-# 启动实机包但不抢前台：先最小化创建，再挂到 z 序底、不激活。
-# 用法：pwsh -File design\audit\launch-behind.ps1 -Exe "D:\...\Transmutio GPL_1.5.3_x64-portable.exe"
+# 启动实机包做验收，但窗口从头到尾不出现在桌面、也不抢前台。
+#
+# 用法：pwsh -NoProfile -File design\audit\launch-behind.ps1 -Exe "<包路径>" [-Wait 16]
+#
+# 历史（U-71 / U-75）：
+#   1.0 先睡 -Wait 秒再摆位            → 窗口在屏幕正中亮十几秒
+#   2.0 ShowWindow(SW_RESTORE)          → 这个 API 自带激活，后面再 NOACTIVATE 也救不回来
+#   3.0 100ms 轮询 + 屏幕外摆位          → 挪走之前仍有 3 秒左右可见（MainWindowHandle 要等窗口可见才给值，
+#                                          而那时窗口已经在屏幕正中画出来了）
+#   4.0（本版）EnumWindows 直接按 PID 拿顶层窗口句柄，窗口还没显示就先摆到屏幕外，
+#       再按 50ms 采样真实矩形统计「在屏幕内的可见毫秒数」，结束时报数。
 param(
   [Parameter(Mandatory = $true)][string]$Exe,
-  [int]$Wait = 12
+  [int]$Wait = 16,
+  [int]$Width = 1400,
+  [int]$Height = 880,
+  [switch]$Keep
 )
 
-Add-Type @"
+Add-Type -Language CSharp @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public static class WinZ {
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+public static class WinBehind {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
-  public struct RECT { public int L, T, R, B; }
-  public const int SW_MINIMIZE = 6;
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   public const int SW_SHOWNOACTIVATE = 4;
-  public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
-  public const uint SWP_NOSIZE = 0x0001;
-  public const uint SWP_NOMOVE = 0x0002;
   public const uint SWP_NOACTIVATE = 0x0010;
+  public const uint SWP_NOZORDER = 0x0004;
+  public static List<IntPtr> TopWindows(uint pid) {
+    var list = new List<IntPtr>();
+    EnumWindows((h, p) => {
+      uint wpid; GetWindowThreadProcessId(h, out wpid);
+      if (wpid == pid && GetParent(h) == IntPtr.Zero) list.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
 }
 "@
 
-# 先记下用户此刻的前台窗口，收尾要把它还回前台（DT：SW_RESTORE 会激活，NOACTIVATE 摆位救不回来）。
-$prevFg = [WinZ]::GetForegroundWindow()
+$OFF = -8000            # 屏幕外起始坐标（多屏也只可能出现在负值或 -8000 处）
+$prevFg = [WinBehind]::GetForegroundWindow()
+$screenW = [WinBehind]::GetSystemMetrics(0)
+$screenH = [WinBehind]::GetSystemMetrics(1)
 
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222 --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
-# -WindowStyle Minimized：创建时就不抢焦点，也不会盖住用户正在看的窗口
+
 $launchAt = Get-Date
 $proc = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -WindowStyle Minimized -PassThru
 
-# 以前这里是「先睡 Wait 秒再摆位」——窗口在屏幕正中亮 18 秒，用户当然看得见（U-71）。
-# 改成 100ms 轮询：句柄一出现立刻挪到屏幕外，再去等应用起完。
-$hwnd = [IntPtr]::Zero
+$visibleMs = 0
+$visibleSamples = 0
+$positioned = 0
+$shown = $false
+$hwndMain = [IntPtr]::Zero
+
+# 主循环：每 50ms 拿一次该 PID 的顶层窗口，先摆位再显示，最后统计可见时间。
 while (((Get-Date) - $launchAt).TotalSeconds -lt $Wait) {
-  $p = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
-  if ($p -and $p.MainWindowHandle -ne 0) { $hwnd = $p.MainWindowHandle; break }
-  Start-Sleep -Milliseconds 100
+  foreach ($h in [WinBehind]::TopWindows([uint32]$proc.Id)) {
+    # 先摆位（显式尺寸：最小化创建时窗口还没拿到真实大小，量到过 13×13）
+    [void][WinBehind]::SetWindowPos($h, [IntPtr]::Zero, $OFF, $OFF, $Width, $Height, ([WinBehind]::SWP_NOACTIVATE -bor [WinBehind]::SWP_NOZORDER))
+    $positioned++
+    if ($h -eq $hwndMain -or $hwndMain -eq [IntPtr]::Zero) { $hwndMain = $h }
+    if (-not $shown) {
+      # 摆好位置之后再让它显示：这一步不会有任何一帧出现在屏幕内
+      [void][WinBehind]::ShowWindow($h, [WinBehind]::SW_SHOWNOACTIVATE)
+      $shown = $true
+    }
+    # 采样真实矩形：只要落在屏幕内就算这一帧被看见了
+    $rect = New-Object WinBehind+RECT
+    if ([WinBehind]::GetWindowRect($h, [ref]$rect)) {
+      $intersects = ($rect.L -lt $screenW - 40) -and ($rect.R -gt 40) -and ($rect.T -lt $screenH - 40) -and ($rect.B -gt 40)
+      if ($intersects -and [WinBehind]::IsWindowVisible($h)) {
+        $visibleSamples++
+        $visibleMs += 50
+      }
+    }
+  }
+  Start-Sleep -Milliseconds 50
 }
-if ($hwnd -ne [IntPtr]::Zero) {
-  # 还原成正常尺寸（否则 WebView2 按最小化尺寸排版，截图与几何全废），同时整窗挪到屏幕外：
-  # 「压到 z 序底」仍然会在桌面上露出一块，用户看得见就是打扰（U-71）。
-  [WinZ]::ShowWindow($hwnd, [WinZ]::SW_SHOWNOACTIVATE) | Out-Null
-  # 显式给尺寸：最小化创建时窗口还没拿到真实大小（量到过 13×13），
-  # 只 NOSIZE 摆位会把这个尺寸留在屏幕外，WebView2 按 13px 排版、截图与几何全废。
-  [WinZ]::SetWindowPos($hwnd, [WinZ]::HWND_BOTTOM, -6000, -6000, 1400, 880, [WinZ]::SWP_NOACTIVATE) | Out-Null
-  $visibleMs = [int]((Get-Date) - $launchAt).TotalMilliseconds
-  # 等应用把界面起完（这段时间窗口已经在屏幕外，看得见才怪）
-  Start-Sleep -Seconds ([Math]::Max(2, $Wait - [int]($visibleMs / 1000)))
-  # 万一起窗时还是抢了前台，把用户原来的窗口还回去。
-  $fg = [WinZ]::GetForegroundWindow()
-  $stolen = ($fg -eq $hwnd)
-  if ($stolen) { [WinZ]::SetForegroundWindow($prevFg) | Out-Null; Start-Sleep -Milliseconds 200 }
-  $kept = -not ([WinZ]::GetForegroundWindow() -eq $hwnd)
-  # 再核一次窗口矩形：必须完全在屏幕外，用户才不可能看见。
-  $rect = New-Object WinZ+RECT
-  [void][WinZ]::GetWindowRect($hwnd, [ref]$rect)
-  $off = ($rect.R -le -1000) -or ($rect.B -le -1000) -or ($rect.L -ge 20000)
-  "pid=$($proc.Id) hwnd=$hwnd rect=$($rect.L),$($rect.T),$($rect.R),$($rect.B) offscreen=$off visibleMs=$visibleMs stolen=$stolen fgKept=$kept"
-  if (-not $kept) { "WARN 前台仍未归还，用户窗口可能被压到后面" }
-  if (-not $off) { "WARN 窗口还留在桌面可见区域" }
-  if ($visibleMs -gt 1500) { "WARN 窗口在屏幕内停留 $visibleMs ms，偏久" }
-} else {
-  "pid=$($proc.Id) no-window"
-}
+
+# 收尾：再核一次矩形、把前台还给用户原来的窗口
+$rect = New-Object WinBehind+RECT
+if ($hwndMain -ne [IntPtr]::Zero) { [void][WinBehind]::GetWindowRect($hwndMain, [ref]$rect) }
+$fg = [WinBehind]::GetForegroundWindow()
+$stolen = ($fg -eq $hwndMain)
+if ($stolen) { [void][WinBehind]::SetForegroundWindow($prevFg); Start-Sleep -Milliseconds 200 }
+$kept = -not ([WinBehind]::GetForegroundWindow() -eq $hwndMain)
+$off = ($rect.R -le 0) -or ($rect.L -ge $screenW) -or ($rect.B -le 0)
+
+"pid=$($proc.Id) hwnd=$hwndMain rect=$($rect.L),$($rect.T),$($rect.R),$($rect.B) offscreen=$off visibleMs=$visibleMs visibleSamples=$visibleSamples positioned=$positioned stolen=$stolen fgKept=$kept"
+if (-not $off) { "WARN 窗口停留在屏幕内（rect 与屏幕相交）" }
+if ($visibleMs -gt 0) { "WARN 采样到窗口在屏幕内 $visibleMs ms（$visibleSamples 帧），验收过程被看见了" }
+if (-not $kept) { "WARN 前台没还回去，用户窗口被压到后面" }
