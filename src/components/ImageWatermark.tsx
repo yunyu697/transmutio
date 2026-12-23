@@ -2,6 +2,7 @@ import type { ImageParams, MediaInfo } from "../lib/api";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims } from "../lib/imageGeometry";
+import { pct } from "../lib/measure";
 
 /**
  * 图片加水印的预览目的：不是「水印好不好看」，而是「落在哪、多大、离边有多远」。
@@ -111,7 +112,7 @@ export function ImageWatermark({
                 <span className="iw-dim">
                   {LABEL[anchor] ?? "右下"}
                   {anchor === "custom" ? ` ${wm.x}, ${wm.y}` : ""}
-                  {` · 边距 ${wm.margin} px（短边 ${marginPct.toFixed(1)}%）`}
+                  {` · 边距 ${wm.margin} px（短边 ${pct(marginPct)}）`}
                 </span>
               </div>
 

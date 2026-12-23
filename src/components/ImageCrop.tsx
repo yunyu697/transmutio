@@ -2,6 +2,7 @@ import type { ImageParams, MediaInfo } from "../lib/api";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { cropWindow, imageFinalDims } from "../lib/imageGeometry";
+import { pct as pctText } from "../lib/measure";
 
 /**
  * 图片裁剪的预览目的：不是「裁得好看」，而是「裁掉哪一块、留下多大、会不会被后端拒绝」。
@@ -71,7 +72,7 @@ export function ImageCrop({
           ) : (
             <>
               {rows.length} 张 · 保留面积{" "}
-              {minKept === maxKept ? `${Math.round(minKept)}%` : `${Math.round(minKept)}%–${Math.round(maxKept)}%`}
+              {minKept === maxKept ? pctText(minKept) : `${pctText(minKept)}–${pctText(maxKept)}`}
             </>
           )}
           <br />
@@ -110,7 +111,7 @@ export function ImageCrop({
                   : `越界：x 最多 ${w0 - win.w}、y 最多 ${h0 - win.h}`
               : // 「裁了等于没裁」不进这一行：`.fc-why` 已经写了「左右各裁 0 px、上下各裁 0 px」，
                 // 这一行只留客观结果（保留多少、输出多大）。
-                `保留 ${win.w}×${win.h}（${(kept ?? 0).toFixed(1)}%） · 输出 ${dims.w}×${dims.h}${
+                `保留 ${win.w}×${win.h}（${pctText(kept ?? 0)}） · 输出 ${dims.w}×${dims.h}${
                   dims.factor < 1 ? `（缩到 ${params.maxEdge}）` : ""
                 }`;
           return (

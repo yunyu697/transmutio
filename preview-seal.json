@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-23T12:25:52.757Z",
-  "head": "a74cf11",
-  "yardstick": "0c287af239cdb23f",
-  "baseline": "e075356e3444fcc652864dfa1acd7b420d46e587ccd5aa4a5b4b500ed45ee46d",
+  "sealedAt": "2026-12-23T13:24:47.794Z",
+  "head": "29316a6",
+  "yardstick": "9aded31031f602e4",
+  "baseline": "fedd2fdfa76bdaa793f10fbe483257208a9870625fafbdbb5c2a5a19667ccf18",
   "inputs": {
-    "count": 74,
-    "digest": "e21e36fa40e5e4568b7c973081aacfccf7ad44a10b849d5d1802271510018c0d",
+    "count": 75,
+    "digest": "a9cb26c0e7b0412c8f9e43bd053e556b28f8c54abdcf00c8bc4d765a0be85971",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "d60d45d23949ebef50d3825e0cadfcb618a1729d758fc5c4ba82beeeb6060af0"
+        "digest": "a2e77ca1475ad2d0db4b413ba4fd15e8d89e8c63f6bfcac778fb20102d670177"
       },
       {
         "path": "package.json",
-        "digest": "12bc9711c145c7a751b7cf927959d41c00784841e9fffd71d240f6eb5ef5838e"
+        "digest": "8a7420b30680efc623b43ebc33d991bda5f3f3dd0a06c788fff30e4f0698108d"
       },
       {
         "path": "src/App.tsx",
@@ -54,7 +54,7 @@
       },
       {
         "path": "src/components/CompressBudget.tsx",
-        "digest": "f81f9a7e7ff470471852ce5c2e10b46ecb8016720a6ad2988adf7f1f6127f830"
+        "digest": "9c54afa58eebdafbd6bc4f733242600448097831c4f8ed9c537e26b77992458a"
       },
       {
         "path": "src/components/ContextMenu.tsx",
@@ -106,11 +106,11 @@
       },
       {
         "path": "src/components/ImageCrop.tsx",
-        "digest": "64ecb18c5164acef356dfd54e650aeea9ddf411ffcd0b0601e8a7baa1947aa9f"
+        "digest": "7661e8d4522ba6baba5c1c672c74e60b70a50a4fff64a7ab16a3dae03c83fb36"
       },
       {
         "path": "src/components/ImageWatermark.tsx",
-        "digest": "0da835d88f4ca75b8291cfcccb0e2072a935afba9302b2b916378f5c00b58584"
+        "digest": "33540058695da15066c0484e305ca70803dadb60fa8d56b3d79c6ed73dbbd414"
       },
       {
         "path": "src/components/LoudnessMeter.tsx",
@@ -134,7 +134,7 @@
       },
       {
         "path": "src/components/ResizeFrames.tsx",
-        "digest": "30c21f57aac554cbf2f9e3959dcd74a543d613b47624fbcb4e529cef749194ad"
+        "digest": "e9d0317f829134e5323a6e03ba945c8903abf4bab4ec69ab5cc508e39607afc5"
       },
       {
         "path": "src/components/SeqPlan.tsx",
@@ -158,7 +158,7 @@
       },
       {
         "path": "src/components/UpdatePanel.tsx",
-        "digest": "e8e117e7b3b297a97f94298bfc9867045c1baf25bbb65cd83da56579c8b38dfe"
+        "digest": "5ad2babb72ed3ee4477d7192acefbf39043e0e3ad4b92a1de437a12fd54e7a21"
       },
       {
         "path": "src/lib/api.ts",
@@ -195,6 +195,10 @@
       {
         "path": "src/lib/imageGeometry.ts",
         "digest": "178e5d97663c09549d78faf8f9fac58b6ed54959f7135e43e0796ddf47a63e93"
+      },
+      {
+        "path": "src/lib/measure.ts",
+        "digest": "6ce8ba2fb9fcdf559c374b39d4be65a0b610782b5d19f231d05de795642ec093"
       },
       {
         "path": "src/lib/numberGuard.ts",
@@ -308,9 +312,9 @@
   },
   "reports": {
     "default": {
-      "digest": "d01755405f20811c793c52d4561f2280993f366fbbc28cb340581a9e47c12b9d",
-      "generatedAt": "2026-12-23T12:14:39.351Z",
-      "judgeStamp": "2026-12-23T12:14:39.346Z",
+      "digest": "9217ad8b10781a72514901b79a5572800ac11f898c3187fab46f456330b21da3",
+      "generatedAt": "2026-12-23T13:09:31.967Z",
+      "judgeStamp": "2026-12-23T13:09:31.962Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -322,9 +326,9 @@
       }
     },
     "skins": {
-      "digest": "fb2219b9ded94b219cc748cc8490f1568fa58c375e1e2a28640f6355d8f2ca93",
-      "generatedAt": "2026-12-23T12:15:08.918Z",
-      "judgeStamp": "2026-12-23T12:15:08.912Z",
+      "digest": "3a6bf8031064b512283396f29708ed93813afe31ab4b6d05adf2b33411869c94",
+      "generatedAt": "2026-12-23T13:10:02.010Z",
+      "judgeStamp": "2026-12-23T13:10:02.006Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,

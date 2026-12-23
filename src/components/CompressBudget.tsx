@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { pct as pctText } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageParams, MediaInfo } from "../lib/api";
@@ -65,7 +66,7 @@ export function CompressBudget({
             <>
               {" → "}
               <b>目标 {formatBytes(totalTarget)}</b>
-              {totalPct != null ? `（原体积的 ${totalPct.toFixed(0)}%）` : ""}
+              {totalPct != null ? `（较原体积 ${pctText(totalPct - 100, true)}）` : ""}
             </>
           ) : (
             <> · 固定质量 {c.quality}，体积以编码结果为准</>
@@ -116,7 +117,7 @@ export function CompressBudget({
                   <i style={{ width: `${Math.min(100, Math.max(1, pct))}%` }} />
                 </span>
                 <span className={`cb-pct${pct > 100 ? " over" : ""}`}>
-                  {pct > 100 ? `+${Math.round(pct - 100)}%` : `-${Math.round(100 - pct)}%`}
+                  {pctText(pct - 100, true)}
                 </span>
                 <span className="cb-dst">{formatBytes(target)}</span>
               </>

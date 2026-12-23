@@ -2,6 +2,7 @@ import type { ImageParams, MediaInfo } from "../lib/api";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims, cropWindow } from "../lib/imageGeometry";
+import { mp, pct } from "../lib/measure";
 
 /**
  * 图片缩放的预览目的：不是「画面好不好看」（图片读不到像素，画不出来就不画），
@@ -87,8 +88,8 @@ export function ResizeFrames({
           {totalBefore > 0 && totalAfter > 0 ? (
             <>
               <br />
-              总像素 {(totalBefore / 1e6).toFixed(1)} MP → <b>{(totalAfter / 1e6).toFixed(1)} MP</b>
-              {totalAfter < totalBefore ? `（${Math.round((totalAfter / totalBefore) * 100)}%）` : ""}
+              总像素 {mp(totalBefore)} → <b>{mp(totalAfter)}</b>
+              {totalAfter < totalBefore ? `（${pct((totalAfter / totalBefore - 1) * 100, true)}）` : ""}
             </>
           ) : null}
         </div>
@@ -130,8 +131,8 @@ export function ResizeFrames({
                 <span className="rf-px">
                   {known
                     ? shrinks
-                      ? `${(row.before / 1e6).toFixed(2)} MP → ${(row.after / 1e6).toFixed(2)} MP · ${-Math.round((1 - row.after / row.before) * 100)}%`
-                      : `${(row.before / 1e6).toFixed(2)} MP 不变`
+                      ? `${mp(row.before)} → ${mp(row.after)} · ${pct((row.after / row.before - 1) * 100, true)}`
+                      : `${mp(row.before)} 不变`
                     : "—"}
                 </span>
               </div>
