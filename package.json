@@ -1,14 +1,14 @@
 {
   "name": "transmutio",
   "private": true,
-  "version": "1.6.9",
+  "version": "1.6.10",
   "type": "module",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:colors && tsc --noEmit && vite build",
+    "build": "npm run check:colors && node scripts/check-measure-imports.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "app:dev": "tauri dev",

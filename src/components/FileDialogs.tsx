@@ -3,8 +3,8 @@
  * 只负责展示与输入；磁盘操作由调用方的 controller 完成。
  */
 import { useEffect, useMemo, useState } from "react";
-import { formatBytes, formatDuration } from "@transmutio/design-tokens";
-import { bitrateOfBps, dims, framerate } from "../lib/measure";
+
+import { bitrateOfBps, bytes, dims, dur, framerate } from "../lib/measure";
 import type { BatchRenameResult, MediaInfo } from "../lib/api";
 import { Icon } from "./Icon";
 import { Help } from "./Help";
@@ -46,12 +46,12 @@ export function FilePropertiesDialog({ files, onClose }: { files: MediaInfo[]; o
               <Row label="文件名" value={single.name} />
               <Row label="位置" value={single.path} />
               <Row label="类型" value={`${KIND_LABEL[single.kind]} · ${single.ext || "未知格式"}`} />
-              <Row label="大小" value={formatBytes(single.sizeBytes)} />
+              <Row label="大小" value={bytes(single.sizeBytes)} />
               {single.kind === "image" ? (
                 <Row label="尺寸" value={dims(single.width, single.height)} />
               ) : (
                 <>
-                  <Row label="时长" value={formatDuration(single.durationSec)} />
+                  <Row label="时长" value={dur(single.durationSec)} />
                   <Row
                     label="尺寸"
                     value={dims(single.width, single.height)}
@@ -77,7 +77,7 @@ export function FilePropertiesDialog({ files, onClose }: { files: MediaInfo[]; o
           ) : (
             <>
               <Row label="项目数" value={`${files.length} 个`} />
-              <Row label="总大小" value={formatBytes(total)} />
+              <Row label="总大小" value={bytes(total)} />
               <Row
                 label="类型分布"
                 value={Object.entries(
@@ -94,7 +94,7 @@ export function FilePropertiesDialog({ files, onClose }: { files: MediaInfo[]; o
                 {files.map((file) => (
                   <div className="prop-list-row" role="listitem" key={file.path} title={file.path}>
                     <span>{file.name}</span>
-                    <span className="muted">{formatBytes(file.sizeBytes)}</span>
+                    <span className="muted">{bytes(file.sizeBytes)}</span>
                   </div>
                 ))}
               </div>

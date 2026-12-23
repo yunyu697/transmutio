@@ -1,4 +1,4 @@
-import { formatBytes } from "@transmutio/design-tokens";
+
 import { bytes, dims } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
@@ -136,7 +136,7 @@ export function ExifPlan({
           {rows.length} 张 · {rows.length - blockedRows.length} 张能写
           {blockedRows.length ? `、${blockedRows.length} 张会被拒` : ""}
           <br />
-          源合计 {formatBytes(totalBytes)} · 副本另存，同名自动加 (1)
+          源合计 {bytes(totalBytes)} · 副本另存，同名自动加 (1)
         </div>
       </div>
 

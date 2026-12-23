@@ -15,8 +15,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { formatBytes, formatDuration } from "@transmutio/design-tokens";
-import { dims } from "../lib/measure";
+
+import { bytes, dims, dur } from "../lib/measure";
 import type { MediaInfo } from "../lib/api";
 import { api } from "../lib/api";
 import type { MediaFilesController } from "../panels/shared";
@@ -112,7 +112,7 @@ function typeLabel(file: MediaInfo): string {
 function rangeLabel(file: MediaInfo): string {
   if (file.kind === "image") return dims(file.width, file.height);
   const size = file.width ? ` · ${dims(file.width, file.height)}` : "";
-  return `${formatDuration(file.durationSec)}${size}`;
+  return `${dur(file.durationSec)}${size}`;
 }
 
 export function FileTable({ list, onNotify }: { list: MediaFilesController; onNotify?: Notify }) {
@@ -979,8 +979,8 @@ export function FileTable({ list, onNotify }: { list: MediaFilesController; onNo
             <span className="fl-focus-meta">
               {focusFile.kind === "image"
                 ? `${dims(focusFile.width, focusFile.height)} · ${focusFile.ext}`
-                : `${formatDuration(focusFile.durationSec)} · ${focusFile.ext}`}
-              {` · ${formatBytes(focusFile.sizeBytes)}`}
+                : `${dur(focusFile.durationSec)} · ${focusFile.ext}`}
+              {` · ${bytes(focusFile.sizeBytes)}`}
             </span>
             <span className="fl-focus-index">
               #{focusIndex}/{files.length}
@@ -1080,7 +1080,7 @@ export function FileTable({ list, onNotify }: { list: MediaFilesController; onNo
                     </td>
                     <td className="muted fl-kind">{typeLabel(file)}</td>
                     <td className="muted fl-meta">{rangeLabel(file)}</td>
-                    <td className="muted num">{formatBytes(file.sizeBytes)}</td>
+                    <td className="muted num">{bytes(file.sizeBytes)}</td>
                     <td className={file.error ? "err" : "muted"} title={file.error ?? ""}>
                       {file.error ? file.error.slice(0, 42) : ""}
                     </td>

@@ -8,10 +8,10 @@ import {
   type ToolsPlan,
   type ToolsInfo,
 } from "../lib/api";
-import { formatBytes } from "@transmutio/design-tokens";
 import type { Settings } from "../lib/settings";
 import { Icon } from "./Icon";
 import { Help } from "./Help";
+import { bytes } from "../lib/measure";
 
 const DEFAULT_SOURCE = "https://ffmpeg.org/download.html";
 
@@ -268,7 +268,7 @@ export function SetupWizard({
                   ) : null}
                 </div>
                 <p className="setup-meta">
-                  {ffmpegEntry.buildLabel} · {formatBytes(ffmpegEntry.size)} · SHA-256{" "}
+                  {ffmpegEntry.buildLabel} · {bytes(ffmpegEntry.size)} · SHA-256{" "}
                   {ffmpegEntry.sha256.slice(0, 12)}…
                 </p>
                 {dlProgress ? (
@@ -339,7 +339,7 @@ export function SetupWizard({
               </button>
               {inspection ? (
                 <span className="setup-meta">
-                  {inspection.exists ? formatBytes(inspection.size) : "—"} · {inspection.version || "版本未知"}
+                  {inspection.exists ? bytes(inspection.size) : "—"} · {inspection.version || "版本未知"}
                 </span>
               ) : null}
             </div>

@@ -1,4 +1,4 @@
-import { formatBytes } from "@transmutio/design-tokens";
+
 import { bytes, dims } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
@@ -76,7 +76,7 @@ export function AvifPlan({
           {rows.length} 张 · {rows.length - blockedRows.length} 张能转
           {blockedRows.length ? `、${blockedRows.length} 张会被拦` : ""}
           <br />
-          源合计 {formatBytes(totalBytes)} · 体积以编码结果为准
+          源合计 {bytes(totalBytes)} · 体积以编码结果为准
         </div>
       </div>
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatBytes, formatDuration } from "@transmutio/design-tokens";
+
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
-import { timecode } from "../lib/measure";
+import { bytes, dur, timecode } from "../lib/measure";
 import {
   AudioBitrateField,
   CommandFold,
@@ -1086,7 +1086,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           }
         : undefined,
       note: segments
-        ? `共 ${segments.length} 段 · 最长 ${timecode(longest)} · 切点可拖动微调`
+        ? `共 ${segments.length} 段 · 最长 ${dur(longest)} · 切点可拖动微调`
         : "还没填分段：按「开始-结束」逐行写，切点会立刻画在轨道上",
     };
   }, [editing, isSplit, firstFile, splitText]);
@@ -2246,8 +2246,8 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             <>队列还有 {busyCount} 个任务 · 参数只作用于新加入的文件</>
           ) : estimate ? (
             <>
-              每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {formatBytes(estimate.bytes)} · 时长{" "}
-              {formatDuration(estimate.duration)}
+              每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {bytes(estimate.bytes)} · 时长{" "}
+              {dur(estimate.duration)}
             </>
           ) : files.length ? (
             <>已加入 {files.length} 个文件</>

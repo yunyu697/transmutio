@@ -1,4 +1,4 @@
-import { formatBytes } from "@transmutio/design-tokens";
+
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { bytes } from "../lib/measure";
@@ -99,7 +99,7 @@ export function FormatPlan({
         <div className="cb-sum">
           {rows.length} 张 · {changed} 张换格式{same > 0 ? `、${same} 张同格式重编码` : ""}
           <br />
-          源合计 {formatBytes(totalBytes)} · 体积以编码结果为准
+          源合计 {bytes(totalBytes)} · 体积以编码结果为准
         </div>
       </div>
 

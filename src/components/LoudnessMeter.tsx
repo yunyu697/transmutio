@@ -1,5 +1,5 @@
-import { formatDuration } from "@transmutio/design-tokens";
 import type { MediaInfo } from "../lib/api";
+import { dur } from "../lib/measure";
 
 /**
  * 音量标准化的预览：这里没有「多长」也没有「顺序」，要回答的是「这批素材现在多响、会不会被削」。
@@ -99,7 +99,7 @@ export function LoudnessMeter({
           return (
             <div className="lv-row" key={file.path}>
               <b title={file.path}>{file.name}</b>
-              <span className="lv-dur">{formatDuration(file.durationSec ?? 0)}</span>
+              <span className="lv-dur">{dur(file.durationSec ?? 0)}</span>
               <div className={`lv-track${over ? " over" : ""}${peak == null ? " blind" : ""}`}>
                 {peak != null && peak !== -Infinity ? (
                   <i className="lv-bar" style={{ width: `${pct(after!)}%` }} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatBytes, formatDuration } from "@transmutio/design-tokens";
+
 import { api, type AudioMergeParams, type AudioParams, type AudioTrimParams, type Capabilities, type Job, type MediaInfo } from "../lib/api";
 import {
   AudioBitrateField,
@@ -25,7 +25,7 @@ import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, wavePath, type StageSpec } from "../components/EditStage";
-import { timecode } from "../lib/measure";
+import { bytes, dur, durFamily, timecode } from "../lib/measure";
 import { LoudnessMeter } from "../components/LoudnessMeter";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
@@ -200,7 +200,7 @@ function AudioTranscode({
         path: `speed:${speed}:${Math.round(orig)}`,
         audioOnly: true,
         title: `以第 1 个文件为例 · ${speedLabel(speed)}`,
-        meta: `${timecode(orig)} → ${timecode(next)}`,
+        meta: `${dur(orig)} → ${dur(next)}`,
         hint: "上条原长，下条变速后；波形按块宽压缩，只示意长度",
       },
       tracks: [
@@ -208,18 +208,18 @@ function AudioTranscode({
           name: "原长",
           icon: "wave",
           audio: true,
-          clips: [{ from: 0, to: orig / total, label: `原长 ${timecode(orig)}`, wave }],
+          clips: [{ from: 0, to: orig / total, label: `原长 ${dur(orig)}`, wave }],
         },
         {
           name: "变速后",
           icon: "wave",
           audio: true,
           clips: [
-            { from: 0, to: next / total, label: `${speedLabel(speed)} · ${timecode(next)}`, wave },
+            { from: 0, to: next / total, label: `${speedLabel(speed)} · ${dur(next)}`, wave },
           ],
         },
       ],
-      note: `倍速 ${speedLabel(speed)} · ${timecode(orig)} → ${timecode(next)} · ${
+      note: `倍速 ${speedLabel(speed)} · ${dur(orig)} → ${dur(next)} · ${
         params.keepPitch ? "atempo 链式变速，音高不变" : "重采样变速，音高随速度变化"
       }${usable.length > 1 ? ` · 其余 ${usable.length - 1} 个文件同样处理` : ""}`,
     };
@@ -617,7 +617,7 @@ function AudioTranscode({
         <div className="fh">
           {estimate ? (
             <>
-              粗估体积 <b>{formatBytes(estimate.bytes)}</b> · 时长 {formatDuration(estimate.duration)}
+              粗估体积 <b>{bytes(estimate.bytes)}</b> · 时长 {dur(estimate.duration)}
             </>
           ) : null}
         </div>
@@ -704,7 +704,7 @@ function StageInputs({
               <i className="ord">{index + 1}</i>
               <b title={file.path}>{file.name}</b>
               <span className="dur">
-                {speed && speed !== 1 ? `${timecode(sec)} → ${timecode(sec / speed)}` : formatDuration(sec)}
+                {speed && speed !== 1 ? `${dur(sec)} → ${dur(sec / speed)}` : dur(sec)}
               </span>
               {onRemove ? (
                 <button
@@ -934,7 +934,7 @@ function AudioMergePanel({
           path: `mix:${picks.length}:${Math.round(total)}`,
           audioOnly: true,
           title: `${picks.length} 路同时混合`,
-          meta: `最长一路 ${timecode(total)}`,
+          meta: `最长一路 ${dur(total)}`,
           hint: "每路一条轨 · 看谁先结束、谁盖住谁",
         },
         tracks: picks.map((file) => ({
@@ -953,7 +953,7 @@ function AudioMergePanel({
         })),
         note: `${picks.length} 路同时混合 · 按路数等权衰减防削波 · ${
           params.normalize ? "输出再做 -16 LUFS 响度归一" : "不做响度归一"
-        } · 成片 ${timecode(total)}`,
+        } · 成片 ${dur(total)}`,
       };
     }
 
@@ -976,7 +976,7 @@ function AudioMergePanel({
         path: `merge:${picks.length}:${Math.round(total)}`,
         audioOnly: true,
         title: `${picks.length} 段首尾相接`,
-        meta: `合计 ${timecode(total)}`,
+        meta: `合计 ${dur(total)}`,
         hint: "块宽即时长占比 · 拖动块可改拼接顺序",
       },
       tracks: [{ name: "音频", icon: "wave", audio: true, clips, reorder: true }],
@@ -990,8 +990,8 @@ function AudioMergePanel({
       },
       note:
         picks.length <= 4
-          ? `${picks.length} 段相加 · ${picks.map((file) => timecode(file.durationSec ?? 0)).join(" + ")} = ${timecode(total)}`
-          : `${picks.length} 段相加 · 合计 ${timecode(total)}`,
+          ? `${picks.length} 段相加 · ${picks.map((file) => durFamily(total, file.durationSec ?? 0)).join(" + ")} = ${durFamily(total, total)}`
+          : `${picks.length} 段相加 · 合计 ${dur(total)}`,
     };
   }, [editing, mix, files, waves, params.normalize, move]);
 
@@ -1172,8 +1172,8 @@ function AudioMergePanel({
         <div className="fh">
           {estimate ? (
             <>
-              {mix ? "最长一路" : "总时长"} {formatDuration(estimate.duration)} · 粗估体积{" "}
-              <b style={{ color: "var(--ds-color-text-2)" }}>{formatBytes(estimate.bytes)}</b>
+              {mix ? "最长一路" : "总时长"} {dur(estimate.duration)} · 粗估体积{" "}
+              <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>
               {usable.length ? ` · 已选 ${usable.length} 个文件` : ""}
             </>
           ) : (
@@ -1301,15 +1301,15 @@ function AudioTrimPanel({
 
   const stageSpec = useMemo<StageSpec | null>(() => {
     if (!editing || !previewFile || !previewPath) return null;
-    const dur = previewDur > 0 ? previewDur : Math.max(params.endSec, 30);
-    const from = Math.min(1, Math.max(0, params.startSec / dur));
-    const to = Math.min(1, Math.max(from + 0.005, params.endSec / dur));
+    const stageTotal = previewDur > 0 ? previewDur : Math.max(params.endSec, 30);
+    const from = Math.min(1, Math.max(0, params.startSec / stageTotal));
+    const to = Math.min(1, Math.max(from + 0.005, params.endSec / stageTotal));
     const clipLength = Math.max(0, params.endSec - params.startSec);
     const outOfRange = previewDur > 0 && params.endSec > previewDur + 0.05;
     return {
-      durationSec: dur,
+      durationSec: stageTotal,
       caption: "截取区间",
-      media: { path: previewPath, audioOnly: true, title: previewName, meta: formatDuration(dur) },
+      media: { path: previewPath, audioOnly: true, title: previewName, meta: dur(stageTotal) },
       tracks: [
         {
           name: "音频",
@@ -1320,13 +1320,13 @@ function AudioTrimPanel({
       ],
       selection: { from, to },
       onSelection: (nextFrom, nextTo) => {
-        const startSec = Math.max(0, Math.round(nextFrom * dur * 10) / 10);
-        const endSec = Math.min(dur, Math.round(nextTo * dur * 10) / 10);
+        const startSec = Math.max(0, Math.round(nextFrom * stageTotal * 10) / 10);
+        const endSec = Math.min(stageTotal, Math.round(nextTo * stageTotal * 10) / 10);
         if (endSec > startSec) patch({ startSec, endSec });
       },
       note: outOfRange
-        ? `区间终点超出源时长 ${formatDuration(previewDur)}，入队会被拒绝`
-        : `从 ${timecode(params.startSec)} 截到 ${timecode(params.endSec)} · 共 ${formatDuration(clipLength)}${previewDur > 0 ? ` · 源 ${formatDuration(previewDur)}` : ""}`,
+        ? `区间终点超出源时长 ${dur(previewDur)}，入队会被拒绝`
+        : `从 ${timecode(params.startSec)} 截到 ${timecode(params.endSec)} · 共 ${dur(clipLength)}${previewDur > 0 ? ` · 源 ${dur(previewDur)}` : ""}`,
     };
   }, [editing, previewFile, previewPath, previewDur, previewName, params.startSec, params.endSec, wave]);
 
@@ -1343,7 +1343,7 @@ function AudioTrimPanel({
     const tooLongPick = picks.find((file) => (file.durationSec ?? 0) > 0 && params.endSec > (file.durationSec ?? 0) + 0.05);
     if (tooLongPick) {
       toast(
-        `${tooLongPick.name} 的时长只有 ${formatDuration(tooLongPick.durationSec ?? 0)}，终点不能超过源时长`,
+        `${tooLongPick.name} 的时长只有 ${dur(tooLongPick.durationSec ?? 0)}，终点不能超过源时长`,
         "error",
       );
       return;
@@ -1463,8 +1463,8 @@ function AudioTrimPanel({
               {!rangeOk
                 ? "区间无效：起点必须 ≥ 0 且终点大于起点。"
                 : tooLong
-                  ? `区间超出 ${tooLong.name} 的源时长（${formatDuration(tooLong.durationSec ?? 0)}），入队会被拒绝。`
-                  : `将截取 ${formatDuration(rangeLength)}${usable[0]?.durationSec ? `（${usable[0].name} 源时长 ${formatDuration(usable[0].durationSec)}）` : ""}。`}
+                  ? `区间超出 ${tooLong.name} 的源时长（${dur(tooLong.durationSec ?? 0)}），入队会被拒绝。`
+                  : `将截取 ${dur(rangeLength)}${usable[0]?.durationSec ? `（${usable[0].name} 源时长 ${dur(usable[0].durationSec)}）` : ""}。`}
             </div>
 
             <Group title="其余参数" icon="settings" collapsed count={2}>
@@ -1521,8 +1521,8 @@ function AudioTrimPanel({
         <div className="fh">
           {estimate ? (
             <>
-              {usable.length} 个任务 · 合计时长 {formatDuration(estimate.duration)} · 粗估体积{" "}
-              <b style={{ color: "var(--ds-color-text-2)" }}>{formatBytes(estimate.bytes)}</b>
+              {usable.length} 个任务 · 合计时长 {dur(estimate.duration)} · 粗估体积{" "}
+              <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>
             </>
           ) : (
             "添加文件并填写有效区间后开始"

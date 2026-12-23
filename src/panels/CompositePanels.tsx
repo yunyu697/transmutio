@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatDuration } from "@transmutio/design-tokens";
+
 import { api, type GifParams, type Job, type MediaInfo, type MergeParams, type MuxParams } from "../lib/api";
 import {
   AudioBitrateField,
@@ -18,7 +18,7 @@ import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
-import { dur, framerate, timecode } from "../lib/measure";
+import { dur, durFamily, framerate, timecode } from "../lib/measure";
 import { findMethod } from "../catalog";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -203,7 +203,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
         if (anchorIndex < 0) return;
         move([moving.path], to > from ? anchorIndex + 1 : anchorIndex);
       },
-      note: `${usable.length} 个文件 · 合计 ${timecode(total)} · 拖动块可改拼接顺序`,
+      note: `${usable.length} 个文件 · 合计 ${dur(total)} · 拖动块可改拼接顺序`,
     };
   }, [editing, files, move]);
 
@@ -342,7 +342,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
         <div className="fh">
           {usable.length >= 2 && duration ? (
             <>
-              已选 {usable.length} 个文件 · 合计时长 {formatDuration(duration)} · 顺序即拼接顺序
+              已选 {usable.length} 个文件 · 合计时长 {dur(duration)} · 顺序即拼接顺序
             </>
           ) : (
             "至少选择 2 个文件；文件顺序决定拼接顺序"
@@ -499,15 +499,15 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             name: "音频",
             icon: "wave",
             audio: true,
-            clips: [{ from: 0, to: Math.max(0.02, Math.min(1, ad / vd)), label: `${a.name}${ad ? " · " + timecode(ad) : ""}` }],
+            clips: [{ from: 0, to: Math.max(0.02, Math.min(1, ad / vd)), label: `${a.name}${ad ? " · " + durFamily(vd, ad) : ""}` }],
           }
         : { name: "音频", icon: "wave", audio: true, clips: [], empty: "还没选音频" },
     ];
     const note = !a
-      ? `视频 ${timecode(vd)} · 选好音频后这里按真实时长画出来`
+      ? `视频 ${durFamily(vd, vd)} · 选好音频后这里按真实时长画出来`
       : ad <= vd
-        ? `视频 ${timecode(vd)} · 音频 ${timecode(ad)} → 输出 ${timecode(vd)}，音频不够的 ${timecode(vd - ad)} 静音补齐`
-        : `视频 ${timecode(vd)} · 音频 ${timecode(ad)} → 输出 ${timecode(vd)}，音频多出的 ${timecode(ad - vd)} 被截掉`;
+        ? `视频 ${durFamily(vd, vd)} · 音频 ${durFamily(vd, ad)} → 输出 ${durFamily(vd, vd)}，音频不够的 ${durFamily(vd, vd - ad)} 静音补齐`
+        : `视频 ${durFamily(vd, vd)} · 音频 ${durFamily(vd, ad)} → 输出 ${durFamily(vd, vd)}，音频多出的 ${durFamily(vd, ad - vd)} 被截掉`;
     return {
       durationSec: vd,
       caption: params.mode === "add" ? "追加音轨" : "换掉音轨",
@@ -638,7 +638,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         </div>
         <div className="fh">
           {videoFile ? `视频 ${videoFile.name}` : "未选视频"} · {audioFile ? `音频 ${audioFile.name}` : "未选音频"}
-          {videoFile?.durationSec ? ` · 时长 ${formatDuration(videoFile.durationSec)}` : ""}
+          {videoFile?.durationSec ? ` · 时长 ${dur(videoFile.durationSec)}` : ""}
         </div>
       </div>
     </div>
@@ -903,7 +903,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         </div>
         <div className="fh">
           {usable.length
-            ? `已选 ${usable.length} 个文件 · 源总时长 ${formatDuration(totalDuration)}${perFileDuration ? ` · 每个截取 ${dur(perFileDuration)}` : ""}`
+            ? `已选 ${usable.length} 个文件 · 源总时长 ${dur(totalDuration)}${perFileDuration ? ` · 每个截取 ${dur(perFileDuration)}` : ""}`
             : "把视频拖到窗口任意位置，或点右下「加入文件」"}
         </div>
       </div>

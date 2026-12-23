@@ -1,22 +1,24 @@
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 
 /**
- * 数值的单位与精度只有一处定义（U-87 / U-88 / U-89）。
+ * 数值的单位与精度只有一处定义（U-87 / U-88 / U-89 / U-90）。
  *
  * 之前每个组件各写一套 `(x / 1e6).toFixed(n)` 与 `Math.round(...)%`，
  * 同一个量在表头与行里精度不同（`1.6 MP` vs `1.44 MP`、`-38%` vs `56.3%`），
  * 同一个体积变化还有「原体积的 62%」与「-38%」两种写法。这里收口：
- * - 体积：沿用 `formatBytes`（design-tokens 唯一实现，B 取整、KB 以上一位小数）
+ * - 体积：`bytes`（`formatBytes` 的实际调用点也只在 `bytes` 里面，组件层不许直连 design-tokens）
  * - 像素总量：一律两位小数，表头汇总与行明细同精度
  * - 相对比例：最多一位小数、尾随 `.0` 去掉，符号由 `withSign` 决定
- * - 时长：绝对时长与位置走 `timecode`，短间隔走 `dur`，两处都只有这一个实现
+ * - 时长：**读数**一律走 `dur`（<1 s 毫秒、1–60 s 一位小数秒、≥60 s 自动回时间码），
+ *   `timecode` 只留给位置（时间轴刻度、起点/终点、播放头），组件层不许直连 design-tokens
  * - 尺寸：`dims` 一处拼「宽×高」，不带空格，读不到给 `—`
  * - 码率：`bitrate` 一处换单位（≥1000 kbps 走 Mbps），探测到的 bps 先过 `bitrateOfBps`
  * - 帧率：`framerate` 一处定小数位（最多两位、尾随零去掉）
  * - 未知：全站只写 `—`，不再出现「尺寸未知 / 体积未知 / 时长未知 / 画幅未知」
+ *
+ * 直连 `@transmutio/design-tokens` 的 `formatBytes` / `formatDuration` 由
+ * `scripts/check-measure-imports.mjs` 拦下（发版门禁里跑）。
  */
-
-export { formatBytes };
 
 /** 未知值的唯一写法。 */
 export const UNKNOWN = "—";
@@ -61,16 +63,27 @@ export function framerate(fps?: number | null): string {
 export { formatDuration as timecode };
 
 /**
- * 不足一分钟的短时长（帧间隔、单帧停留、批总时长、截取长度）。
- * 不足 1 秒走整毫秒（`500 ms`），1 秒以上走一位小数（`0.5 s`、`8 s`），满 60 秒回到时间码（`1:05.4`）。
+ * 时长读数：不足 1 秒走整毫秒（`500 ms`），1 秒以上走一位小数（`3.6 s`、`8 s`），
+ * 满 60 秒回到整秒时间码（`1:05`）。未知或非正值与 `bytes` 同口径：0 写 `0 s`。
+ * 位置（时间轴刻度、播放头、区间起止）仍走 `timecode`，两者不要混用。
  */
 export function dur(seconds?: number | null): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return "0 s";
   if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
   const tenths = Math.round(seconds * 10);
-  if (tenths >= 600) return formatDuration(seconds, true);
+  if (tenths >= 600) return formatDuration(seconds);
   const value = tenths / 10;
   return `${Number.isInteger(value) ? value : value.toFixed(1)} s`;
+}
+
+/**
+ * 同一句话里的时长要同族：以这一句的合计（或任一同族参照）决定用哪种写法。
+ * `42 s + 1:08 + 25 s` 这种把两种单位混进一个加法的写法一律不许出现——
+ * 参照 ≥60 秒时整句回到时间码（`0:42 + 1:08 + 0:25 = 2:15`）。
+ */
+export function durFamily(reference: number | null | undefined, seconds?: number | null): string {
+  const ref = reference != null && Number.isFinite(reference) ? reference : 0;
+  return ref >= 60 ? formatDuration(seconds) : dur(seconds);
 }
 
 /** 像素总量，如 `1.44 MP`。未知或非正值给 `—`。 */

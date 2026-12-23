@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatBytes } from "@transmutio/design-tokens";
-import { dims, dur, framerate } from "../lib/measure";
+
+import { bytes, dims, dur, framerate } from "../lib/measure";
 import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
@@ -1109,7 +1109,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
             {results.map((item) => (
               <div key={item.src} className={`note ${item.ok ? "" : "warn"}`} style={{ marginTop: 8 }}>
                 <b>{item.ok ? "OK" : "FAIL"}</b> · {item.src}
-                {item.ok ? <div className="sub">{dims(item.width, item.height)} · {formatBytes(item.bytes)}</div> : null}
+                {item.ok ? <div className="sub">{dims(item.width, item.height)} · {bytes(item.bytes)}</div> : null}
                 {item.output ? <div className="sub">→ {item.output}</div> : null}
                 {item.message ? <div className="sub">{item.message}</div> : null}
               </div>

@@ -1,5 +1,5 @@
-import { formatBytes } from "@transmutio/design-tokens";
-import { dims, pct as pctText, UNKNOWN } from "../lib/measure";
+
+import { UNKNOWN, bytes, dims, pct as pctText } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageParams, MediaInfo } from "../lib/api";
@@ -61,11 +61,11 @@ export function CompressBudget({
           <span>{targetMode ? "按目标体积 · 每张图独立处理" : "按固定质量 · 每张图独立处理"}</span>
         </div>
         <div className="cb-sum">
-          {rows.length} 张 · 源 {formatBytes(totalSrc)}
+          {rows.length} 张 · 源 {bytes(totalSrc)}
           {totalTarget != null ? (
             <>
               {" → "}
-              <b>目标 {formatBytes(totalTarget)}</b>
+              <b>目标 {bytes(totalTarget)}</b>
               {totalPct != null ? `（较原体积 ${pctText(totalPct - 100, true)}）` : ""}
             </>
           ) : (
@@ -105,12 +105,12 @@ export function CompressBudget({
               <span className="cb-why">
                 {targetMode
                   ? png
-                    ? `PNG 单次最高压缩（含调色板），目标是 ${formatBytes(target ?? 0)}`
-                    : `质量 100→下限二分，落在 ${formatBytes(target ?? 0)} 的 ±5% 内即收敛`
+                    ? `PNG 单次最高压缩（含调色板），目标是 ${bytes(target ?? 0)}`
+                    : `质量 100→下限二分，落在 ${bytes(target ?? 0)} 的 ±5% 内即收敛`
                   : `固定质量 ${c.quality} 重编码，体积不预估`}
               </span>
             </div>
-            <span className="cb-src">{formatBytes(src)}</span>
+            <span className="cb-src">{bytes(src)}</span>
             {target != null && pct != null ? (
               <>
                 <span className={`cb-bar${pct > 100 ? " over" : ""}`}>
@@ -119,7 +119,7 @@ export function CompressBudget({
                 <span className={`cb-pct${pct > 100 ? " over" : ""}`}>
                   {pctText(pct - 100, true)}
                 </span>
-                <span className="cb-dst">{formatBytes(target)}</span>
+                <span className="cb-dst">{bytes(target)}</span>
               </>
             ) : (
               <>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
-import { formatBytes, formatDuration } from "@transmutio/design-tokens";
-import { dims, UNKNOWN } from "../lib/measure";
+
+import { UNKNOWN, bytes, dims, dur } from "../lib/measure";
 import type { Job } from "../lib/api";
 import { findMethod } from "../catalog";
 import { cfgOf, methodOf } from "../lib/cfgMark";
@@ -43,21 +43,21 @@ function metaOf(job: Job): string {
     const parts: string[] = [];
     const d = dims(meta.w, meta.h);
     if (d !== UNKNOWN) parts.push(d);
-    else if (job.durationSec) parts.push(formatDuration(job.durationSec));
-    if (meta.size) parts.push(formatBytes(meta.size));
-    else if (job.outputSize) parts.push(formatBytes(job.outputSize));
+    else if (job.durationSec) parts.push(dur(job.durationSec));
+    if (meta.size) parts.push(bytes(meta.size));
+    else if (job.outputSize) parts.push(bytes(job.outputSize));
     if (parts.length) return parts.join(" · ");
   }
   const parts: string[] = [];
-  if (job.durationSec) parts.push(formatDuration(job.durationSec));
-  if (job.status === "done" && job.outputSize) parts.push(formatBytes(job.outputSize));
+  if (job.durationSec) parts.push(dur(job.durationSec));
+  if (job.status === "done" && job.outputSize) parts.push(bytes(job.outputSize));
   else if (job.status === "running" && job.speed) parts.push(job.speed);
   if (!parts.length) parts.push(job.encoderUsed ?? job.kind);
   return parts.join(" · ");
 }
 
 function outputOf(job: Job): string {
-  if (job.status === "done") return job.outputSize ? formatBytes(job.outputSize) : "已输出";
+  if (job.status === "done") return job.outputSize ? bytes(job.outputSize) : "已输出";
   if (job.status === "failed") return "未输出";
   return "—";
 }
@@ -339,7 +339,7 @@ export function TaskList({
                         <em>{pct}%</em>
                       </>
                     ) : job.status === "done" ? (
-                      <em>用时 {job.durationSec ? formatDuration(job.durationSec) : "—"}</em>
+                      <em>用时 {job.durationSec ? dur(job.durationSec) : "—"}</em>
                     ) : (
                       <em>—</em>
                     )}

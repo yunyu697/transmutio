@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatBytes, formatDuration } from "@transmutio/design-tokens";
+
 import { api, type CompressParams, type ImageGifParams, type ImageParams, type Job, type MediaInfo, type WatermarkParams } from "../lib/api";
 import { CompressBudget } from "../components/CompressBudget";
 import { ResizeFrames } from "../components/ResizeFrames";
@@ -26,6 +26,7 @@ import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
+import { bytes, dur } from "../lib/measure";
 
 const DEFAULT_PARAMS: ImageParams = {
   format: "jpg",
@@ -1078,8 +1079,8 @@ export function ImagePanel({
         <div className="fh">
           {totals.count ? (
             <>
-              共 <b>{totals.count}</b> 张 · 源文件 {formatBytes(totals.bytes)}
-              {totals.duration ? ` · 时长 ${formatDuration(totals.duration)}` : ""}
+              共 <b>{totals.count}</b> 张 · 源文件 {bytes(totals.bytes)}
+              {totals.duration ? ` · 时长 ${dur(totals.duration)}` : ""}
               {compressPreview ? " · 确认预算后点「开始压缩」" : ""}
               {resizePreview ? " · 确认画幅后点「开始缩放」" : ""}
               {watermarkPreview ? " · 确认落点后点「开始加水印」" : ""}

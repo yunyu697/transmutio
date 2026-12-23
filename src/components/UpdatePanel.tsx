@@ -2,13 +2,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { listen } from "@tauri-apps/api/event";
 import { api, type PendingUpdate, type UpdateCandidate, type UpdateCheckResult, type UpdateProgress, type UpdateSourceAttempt, type UpdaterInfo } from "../lib/api";
-import { formatBytes } from "../lib/measure";
-
-// U-87：体积只有 formatBytes 一处实现。这里原来自带一套 1024 除法（GB 两位、KB 取整），
-// 与预览卡/任务列表的写法不同源，同一个文件在更新面板与底栏能显示成两个样子。
-function human(bytes: number) {
-  return bytes > 0 ? formatBytes(bytes) : "未知";
-}
+import { bytes } from "../lib/measure";
 
 function Attempts({ attempts }: { attempts: UpdateSourceAttempt[] }) {
   if (!attempts.length) return null;
@@ -152,7 +146,7 @@ export function UpdatePanel({ toast }: { toast: (text: string, kind?: "ok" | "er
           </div>
           <div className="kv">
             <span>包大小</span>
-            <b>{human(candidate.assetSize)}</b>
+            <b>{bytes(candidate.assetSize)}</b>
           </div>
           <div className="kv">
             <span>来源</span>
@@ -182,7 +176,7 @@ export function UpdatePanel({ toast }: { toast: (text: string, kind?: "ok" | "er
           <div className="kv">
             <span>下载进度</span>
             <b>
-              {Math.round(progress.percent)}% · {human(progress.received)} / {human(progress.total)}
+              {Math.round(progress.percent)}% · {bytes(progress.received)} / {bytes(progress.total)}
             </b>
           </div>
           <div style={{ height: 6, background: "var(--border, #333)", borderRadius: 2, overflow: "hidden" }}>
