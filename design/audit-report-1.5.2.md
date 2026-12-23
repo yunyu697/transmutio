@@ -1321,3 +1321,45 @@ U-27 的层级也在这条线上：带标题组另起一段（24 + 线）、`det
 - `EditStage` 的刻度、播放头、`FramesPlan` 的抽帧时间点仍是 `timecode`——它们是**位置**，按判据留在原处。
 - 参数栏「时长」输入框里的原值（`3.63`）是用户输入，不是读数，不进 `dur`。
 - `probe31` 的「截取」屏默认区间（0–30 s）超出 8 s 素材，走的是「超出源时长」分支；正分支（`共 X s · 源 Y s`）由 `probe29` 的截取断言覆盖，两处不重复造素材。
+
+## 31. 第三十二轮：一条跑道被取消，整条发布链停摆（U-91）
+
+### 31.1 现象
+
+三个版本连续卡在同一步，而且卡法与产品无关：
+
+| tag | guard | ui-gate | windows | linux | macOS | release |
+|---|---|---|---|---|---|---|
+| v1.6.8 | success | success | success | success | cancelled（约 9 次） | skipped |
+| v1.6.9 | success | success | success | success | cancelled（第 10 次） | skipped |
+| v1.6.10 | success | success | success | success | cancelled | skipped |
+
+GitHub 的解释只有一句：`Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.` 而 `release` 的 `needs` 是 `[build, ui-gate]`，`build` 是三平台矩阵——矩阵里有一条 cancelled，`needs` 就不成立，`release` 直接 skipped。于是「Windows 和 Linux 的包都躺在制品里」，但一个资产都没发出去，三个版本的发行说明也就一直是孤儿文件。
+
+前两轮把它当偶发，重跑了 3 次（含 `rerun-failed-jobs`），每次都在同一条跑道被取消。这不是重试能解决的问题，是**发布链的形状**问题：一条跑道的容量状态被写进了「发不发」的判据里。
+
+### 31.2 改法
+
+| 位置 | 改前 | 改后 |
+|---|---|---|
+| `release.needs` | `[build, ui-gate]`，`build` 是三平台矩阵 | `build` 矩阵收成 windows / linux，macOS 拆独立作业 |
+| macOS | 矩阵里一员，cancelled 即整条发布作废 | 独立 `build-macos`，`continue-on-error`（不阻断，但结论仍真实） |
+| `release-manifest.mjs` | 少一个平台就 exit 1 | `--partial`：只放过「整平台缺席」，写进 `skipped` 并 exit 0；缺签名照旧 exit 1 |
+| macOS 到货 | 没有路径 | `attach-macos`：等 Release 出现（≤40 min）→ 下回已发布资产 → 与 dmg 合并 → 重算清单与 SHA256SUMS → `--clobber` 上传 |
+| 补发历史欠账 | 只能删 tag 重打 | `workflow_dispatch` 输入 `tag` / `macos_only`，签出输入的那个 tag，provenance 用 `--sha $(git rev-parse HEAD)` |
+
+`--partial` 的边界是这一轮判据的核心：**「整平台缺席」可以发，「有包没签名」不许发**。前者是跑道没来，后者是半成品——把两者混成一条规则，就会在追速度的时候把未签名的包发出去。
+
+### 31.3 判据沉淀
+
+1. **`needs` 里不许放「会因外部容量失败的东西」**：发布门禁只需要「产物齐 + 判据绿」，跑道排队不是判据。谁的产物可以后到，谁就不进 `needs`。
+2. **缺失分两种，规则必须分开写**：缺席（没有这个平台的包）与半成品（有包没签名）在同一个 `if` 里处理，迟早会放过后者。
+3. **重试次数是信号，不是解法**：同一处失败重跑三次仍同形，就该改形状，而不是继续点 rerun。
+4. **门的数量是承诺，改门必须同步四份说法**：`check-preview-gates` 一次点出 15 处（新作业没登记、provenance 换实现、清单加 `--partial`），改完登记簿还要 `--write --note` 盖快照——新增作业不会静默进入门禁清单。
+
+### 31.4 改动清单
+
+- `.github/workflows/release.yml`：`release.needs` 摘掉 macOS；`build` 矩阵收两平台；新增 `build-macos`（continue-on-error）与 `attach-macos`；`on` 增 `workflow_dispatch`（`tag` / `macos_only`）；全部 `GITHUB_REF_NAME` 换成 `env.TAG`；checkout 用 `inputs.tag || github.ref`；provenance 传 `--sha`。
+- `scripts/release-manifest.mjs`：新增 `--partial`，缺席平台进 `skipped` 字段。
+- `scripts/preview-README.md`：`release-gates` 块补 `build-macos`（3 步）与 `attach-macos`（2 步），`guard` 的 provenance 加 `--sha`，`release` 的清单加 `--partial`；口径段落从「14 步」改「19 步」。
+- `preview-gates.json`：`--write --note` 盖新快照（发版 19 步）。
