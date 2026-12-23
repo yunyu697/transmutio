@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-23T03:31:18.239Z",
-  "head": "f806cd5",
+  "sealedAt": "2026-12-23T04:30:14.725Z",
+  "head": "0b29c4b",
   "yardstick": "b1910e3de14f76ea",
   "baseline": "65485c867582f928958f89944845f98c69fa7ccf28548088fa63957766c2a7f2",
   "inputs": {
     "count": 74,
-    "digest": "67c951d589d459e00949b569a83846d177278e0d8652d78b520271bd25deee44",
+    "digest": "fbb410554c2fbf85b67ff78bdeb0445e81076c5dbdb354df8fdac413889d206a",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "86302bfbf250fc8cb4d83ff2d721691d26d1b34ad1087974560460d82a42b515"
+        "digest": "ec33753e41aa337a19fe6d14fb710321fe6faa6cdbe7516079b707546de39249"
       },
       {
         "path": "package.json",
-        "digest": "45a9cc2eb24a00e4158b9b18fd3c183666431c3d8d0823666498dffc93c2869f"
+        "digest": "13491209e6860cdb1c6c7b1116180009bb2426cf4a174366d69bb9adc95b23c7"
       },
       {
         "path": "src/App.tsx",
@@ -198,7 +198,7 @@
       },
       {
         "path": "src/lib/numberGuard.ts",
-        "digest": "01d8c90d060a3d168a4ba53a5f666e2895f3089e529b5da9ed457f32bf0d91a7"
+        "digest": "ad3a46907b0eda4cd6cb720043a5a4d829458ba7fd0452f036204f7d31954a56"
       },
       {
         "path": "src/lib/panelPrefs.ts",
@@ -266,7 +266,7 @@
       },
       {
         "path": "src/panels/AdvancedPanels.tsx",
-        "digest": "5861a970d2096fcb4937c7aac4a7becb32fa3ff8d10bc794a4290ed123a9a88a"
+        "digest": "fb6cf76d8a6714fe9073f13a103cef1243a9dc6e075145f60f89a9267a6c9477"
       },
       {
         "path": "src/panels/AudioPanel.tsx",
@@ -290,7 +290,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "4780a1841eef7b71d86afbe0f57adc58149ad89608160e5d01dae5fa9b5480be"
+        "digest": "68b12e416d8b00c87682779c038ca37a51ec1e494159090b9a6c315de4f22fb3"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -308,9 +308,9 @@
   },
   "reports": {
     "default": {
-      "digest": "57af7263df5a8c70fb81059a2e9ffed764781995f79fcb9ddc822c3a66991835",
-      "generatedAt": "2026-12-23T03:04:23.098Z",
-      "judgeStamp": "2026-12-23T03:04:23.086Z",
+      "digest": "6564b60ccc374e4e4db722555d283fd836271ff9ead5448668a853d6f61b7f93",
+      "generatedAt": "2026-12-23T04:23:34.370Z",
+      "judgeStamp": "2026-12-23T04:23:34.364Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -322,9 +322,9 @@
       }
     },
     "skins": {
-      "digest": "ba3740a1d873291a301fb5291ee235e2ade2978daedcd99e5433673ef0a25c56",
-      "generatedAt": "2026-12-23T03:04:53.207Z",
-      "judgeStamp": "2026-12-23T03:04:53.199Z",
+      "digest": "69af7359382ffe6418fb102b75fe536825aa269c0eb0b1fc7dee3e698e3655fc",
+      "generatedAt": "2026-12-23T04:24:03.669Z",
+      "judgeStamp": "2026-12-23T04:24:03.664Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
