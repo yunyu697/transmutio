@@ -819,10 +819,17 @@ async function assertSettingsModal(page, add) {
         scroll: body.scrollHeight - body.clientHeight,
         clientH: body.clientHeight,
         scrollH: body.scrollHeight,
+        /* 控件数：判据不能拿「正文字数」当「本组有内容」的代理。
+           预设组只剩两颗按钮（说明已收进问号）时正文只有 8 字，但组是有内容的。 */
+        controls: body.querySelectorAll("button, input, select, textarea, .switch, .palette, .kv").length,
       };
     }, { feature: { key: label, words: FEATURE }, labels: LABELS });
     add(`组「${label}」标题同步`, info.h2 === label, `pane 标题=${info.h2}`);
-    add(`组「${label}」本组内容在默认面`, info.featureHit && info.chars > 20, `命中「${FEATURE[label]}」=${info.featureHit}，正文 ${info.chars} 字`);
+    add(
+      `组「${label}」本组内容在默认面`,
+      info.featureHit && (info.chars > 20 || info.controls >= 1),
+      `命中「${FEATURE[label]}」=${info.featureHit}，正文 ${info.chars} 字，控件 ${info.controls} 个`,
+    );
     add(`组「${label}」未混入其它组内容`, info.othersHit.length === 0, info.othersHit.length ? `混入：${info.othersHit.join(" / ")}` : "无");
     add(`组「${label}」无横向溢出`, info.overflowX <= 2, `scrollWidth-clientWidth=${info.overflowX}`);
   }

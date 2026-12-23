@@ -3230,6 +3230,15 @@ input[aria-invalid="true"],
   color: var(--ds-color-text-muted);
 }
 
+/* 引导页的合规说明：只留一行小字 + 问号，原文收进气泡（U-77）。 */
+.setup-compliance {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-type-role-body);
+  color: var(--ds-color-text-muted);
+}
+
 /* 档位控件的「高级」折叠区：未展开时不出现裸 CRF / kbps 数字。 */
 .advanced {
   border: 1px dashed var(--ds-color-line);

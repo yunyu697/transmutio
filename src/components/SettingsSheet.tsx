@@ -34,6 +34,14 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 const SECTION_HELP: Partial<Record<SectionId, string>> = {
   appearance:
     "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
+  task:
+    "每个面板默认「加序号」：同名时生成「文件名 (1).ext」，绝不覆盖已有文件。跳过 / 覆盖需在面板的「输出命名」里显式选择。批次完成后可以自动打开输出目录；关机是系统级动作，需进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 才会真正下发 shutdown /s /t 60，否则只记录不执行。",
+  ffmpeg:
+    "路径留空时按内置搜索顺序自动查找。构建许可必须与发行变体匹配：GPL 版只接受 GPL 构建（含 libx264 / libx265），LGPL 版只接受 LGPL 构建；含 nonfree 组件的构建任何变体都不接受。下载源只影响引导页的取包地址。",
+  license:
+    "GPL 版：allowGpl 编译期固定为 true，设置项与环境变量都不能关闭，只接受 GPL 构建的 FFmpeg。LGPL 发布版：编译期固定拒绝 GPL / nonfree，没有开关；如需 x264 / x265 软件编码请改用 GPL 版。开发版可临时放行，仅用于本机验证，不得随包分发。",
+  preset:
+    "预设包含面板参数、输出命名策略与「批次完成后」动作，不含本机路径、输出目录或凭据。导入时会校验版本、字段白名单与字段类型，非法字段逐条报错，不会被静默忽略。",
 };
 
 export function SettingsSheet({
@@ -354,9 +362,6 @@ export function SettingsSheet({
             </select>
           </Field>
         </div>
-        <div className="note">
-          每个面板默认「加序号」：同名时生成「文件名 (1).ext」，绝不覆盖已有文件。跳过 / 覆盖需在面板的「输出命名」里显式选择。
-        </div>
         {settings.afterAction === "shutdown" ? (
           <div className="note warn">
             关机动作默认被环境变量保护：只有当进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 时才会真正下发 shutdown /s /t 60；否则只记录不执行。
@@ -413,14 +418,20 @@ export function SettingsSheet({
                   {tools.platform} / {tools.arch}（{tools.targetTriple}）
                 </b>
               </div>
-              <div className="note">{tools.searchNote}</div>
+              <div className="kv">
+                <span>搜索</span>
+                <b>{tools.searchNote}</b>
+              </div>
               {tools.build.nonfree ? (
                 <div className="note danger">
                   当前 FFmpeg 含 nonfree 组件，任何变体都不接受，也无法用于分发。
                 </div>
               ) : tools.build.gpl ? (
                 flavor?.id === "gpl" ? (
-                  <div className="note">构建许可：GPL，符合 GPL 版（Transmutio GPL），可用 libx264 / libx265。</div>
+                  <div className="kv">
+                    <span>构建许可</span>
+                    <b>GPL · 可用 libx264 / libx265</b>
+                  </div>
                 ) : (
                   <div className="note danger">
                     GPL 构建：LGPL 版不接受；如需 x264/x265 软件编码，请改用 GPL 版（Transmutio GPL）。
@@ -431,7 +442,10 @@ export function SettingsSheet({
                   当前是 GPL 版：需要 GPL 构建的 FFmpeg（含 libx264 / libx265），LGPL 构建不可用。
                 </div>
               ) : (
-                <div className="note">构建许可：LGPL，可随 LGPL 安装包分发（无 libx264 / libx265）。</div>
+                <div className="kv">
+                  <span>构建许可</span>
+                  <b>LGPL · 无 libx264 / libx265</b>
+                </div>
               )}
               {tools.warnings.map((warning) => (
                 <div key={warning} className="note warn">
@@ -546,9 +560,9 @@ export function SettingsSheet({
               <span>GPL 编码器</span>
               <b>编译期固定：始终允许</b>
             </div>
-            <div className="note">
-              这是 GPL 版（Transmutio GPL）：allowGpl 在编译期固定为 true，设置项或环境变量都不能关闭；
-              只接受 GPL 构建的 FFmpeg（含 libx264 / libx265）。更新通道 {flavor.updateChannel}。
+            <div className="kv">
+              <span>更新通道</span>
+              <b>{flavor.updateChannel}</b>
             </div>
           </>
         ) : flavor?.devOverrideAvailable ? (
@@ -571,9 +585,9 @@ export function SettingsSheet({
               <span>GPL 编码器</span>
               <b>发布版固定拒绝</b>
             </div>
-            <div className="note">
-              这是 LGPL 发布版：编译期固定拒绝 GPL / nonfree 构建，没有可切换的开关。
-              如需 x264 / x265 软件编码，请改用 GPL 版（Transmutio GPL）。更新通道 {flavor?.updateChannel}。
+            <div className="kv">
+              <span>更新通道</span>
+              <b>{flavor?.updateChannel ?? "—"}</b>
             </div>
           </>
         )}
@@ -640,10 +654,6 @@ export function SettingsSheet({
               导入预设
             </button>
           </div>
-        </div>
-        <div className="note">
-          预设包含面板参数、输出命名策略与「批次完成后」动作，不含本机路径、输出目录或凭据。导入时会校验版本、字段白名单与字段类型，
-          非法字段会逐条报错，不会被静默忽略。
         </div>
       </>
     ),

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import type { BatchRenameResult, MediaInfo } from "../lib/api";
 import { Icon } from "./Icon";
+import { Help } from "./Help";
 
 const KIND_LABEL: Record<MediaInfo["kind"], string> = {
   video: "视频",
@@ -186,7 +187,12 @@ export function BulkRenameDialog({
         </header>
         <div className="ds-modal-body">
           <div className="field">
-            <label>命名模板</label>
+            <label>
+              命名模板
+              <Help>
+                占位符：{`{name}`} 原文件名（不含扩展名）、{`{n}`} 序号；扩展名保持不变。
+              </Help>
+            </label>
             <input
               className="input"
               value={template}
@@ -194,9 +200,6 @@ export function BulkRenameDialog({
               placeholder="{name}-{n}"
               autoFocus
             />
-            <div className="note">
-              占位符：{`{name}`} 原文件名（不含扩展名）、{`{n}`} 序号；扩展名保持不变。
-            </div>
           </div>
           <div className="row2">
             <div className="field">

@@ -11,6 +11,7 @@ import {
 import { formatBytes } from "@transmutio/design-tokens";
 import type { Settings } from "../lib/settings";
 import { Icon } from "./Icon";
+import { Help } from "./Help";
 
 const DEFAULT_SOURCE = "https://ffmpeg.org/download.html";
 
@@ -421,20 +422,23 @@ export function SetupWizard({
           ) : null}
         </ol>
 
-        <div className="note">
-          {isGplVariant ? (
-            <>
-              合规说明：GPL 版安装包附带 <code>GPL-2.0.txt</code> / <code>GPL-3.0.txt</code>、
-              <code>THIRD-PARTY-NOTICES-GPL.txt</code> 与源码获取说明。我们<b>不随包分发 FFmpeg 二进制</b>，
-              FFmpeg 由你自行下载并落位；具体见安装目录下的 <code>licenses/</code>。
-            </>
-          ) : (
-            <>
-              合规说明：LGPL 版安装包附带 <code>LGPL-2.1.txt</code> / <code>LGPL-3.0.txt</code>、
-              <code>THIRD-PARTY-NOTICES-LGPL.txt</code> 与源码获取说明。我们<b>不随包分发 FFmpeg 二进制</b>，
-              FFmpeg 由你自行下载并落位；具体见安装目录下的 <code>licenses/</code>。
-            </>
-          )}
+        <div className="setup-compliance">
+          <span>合规与许可</span>
+          <Help>
+            {isGplVariant ? (
+              <>
+                GPL 版安装包附带 <code>GPL-2.0.txt</code> / <code>GPL-3.0.txt</code>、
+                <code>THIRD-PARTY-NOTICES-GPL.txt</code> 与源码获取说明。我们不随包分发 FFmpeg 二进制，
+                FFmpeg 由你自行下载并落位；具体见安装目录下的 <code>licenses/</code>。
+              </>
+            ) : (
+              <>
+                LGPL 版安装包附带 <code>LGPL-2.1.txt</code> / <code>LGPL-3.0.txt</code>、
+                <code>THIRD-PARTY-NOTICES-LGPL.txt</code> 与源码获取说明。我们不随包分发 FFmpeg 二进制，
+                FFmpeg 由你自行下载并落位；具体见安装目录下的 <code>licenses/</code>。
+              </>
+            )}
+          </Help>
         </div>
 
         {error ? <div className="note danger">{error}</div> : null}
