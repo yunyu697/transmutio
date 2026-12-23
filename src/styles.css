@@ -6447,15 +6447,6 @@ input[aria-invalid="true"],
 .sq-check.ng span {
   color: var(--pv-warn-ink);
 }
-.sq-foot {
-  padding: 10px var(--ds-space-5) 12px;
-  font-size: var(--pv-note-size);
-  line-height: var(--pv-note-lh);
-  color: var(--pv-note-ink);
-}
-.sq-foot p + p {
-  margin-top: var(--pv-note-gap);
-}
 
 /* 序列条格数多时不能把卡面撑过主区：flex 列的 min-width:auto 会按 min-content 顶开 */
 .sq {

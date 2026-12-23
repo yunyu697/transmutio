@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@transmutio/design-tokens";
+import { dur } from "../lib/measure";
 import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
@@ -232,13 +233,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
 
   const plan = useMemo(() => seqPlan(files, params), [files, params]);
   const blocked = Boolean(plan?.problems.length);
-  const lenText = plan
-    ? plan.seconds !== null && plan.seconds < 1
-      ? `${Math.round(plan.seconds * 1000)} ms`
-      : plan.seconds !== null && plan.seconds >= 60
-        ? `${Math.floor(plan.seconds / 60)}:${String(Math.round(plan.seconds % 60)).padStart(2, "0")}`
-        : `${plan.seconds?.toFixed(1)} s`
-    : "";
+  const lenText = plan && plan.seconds !== null ? dur(plan.seconds) : "";
 
   return (
     <div className="workbench">

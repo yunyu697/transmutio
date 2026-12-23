@@ -58,7 +58,7 @@ export function seqPlan(files: MediaInfo[], params: SeqParams): SeqPlan | null {
   const fps = rawFps > 0 ? Math.min(SEQ_FPS_MAX, Math.max(SEQ_FPS_MIN, rawFps)) : SEQ_FPS_FALLBACK;
   const fpsRejected = rawFps <= 0 || rawFps > SEQ_FPS_MAX;
   const count = files.length;
-  const perFrameMs = Math.round((1000 / fps) * 10) / 10;
+  const perFrameMs = Math.round(1000 / fps); // 毫秒只写整数（U-88）：一帧 33.3 ms 这种读数没有意义
   const seconds = count / fps;
 
   const problems: string[] = [];

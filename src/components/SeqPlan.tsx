@@ -6,13 +6,8 @@
 
 import type { MediaInfo } from "../lib/api";
 import { seqCells, seqFitInfo, type SeqPlan } from "../lib/seqPlan";
-import { fmtTC } from "./EditStage";
-
-/** 不足一秒的成片按毫秒读（24 张以下很常见），否则写出「0.1 s」等于没写。 */
-function fmtLen(seconds: number): string {
-  if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
-  return seconds < 60 ? `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s` : fmtTC(seconds);
-}
+import { dur } from "../lib/measure";
+import { Help } from "./Help";
 
 export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan }) {
   const { cells, hidden } = seqCells(files);
@@ -22,10 +17,15 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
       <div className="sq-head">
         <div className="sq-title">
           <b>
-            {plan.count} 张 · {fmtLen(plan.seconds ?? 0)}
+            {plan.count} 张 · {dur(plan.seconds ?? 0)}
           </b>
           <span>
-            {plan.fps} fps · 每张 {plan.perFrameMs} ms
+            {plan.fps} fps · 每张 {dur((plan.perFrameMs ?? 0) / 1000)}
+            <Help>
+              每张图出 1 帧：成片时长 = 张数 ÷ 帧率，改帧率只改快慢，不改顺序。
+              顺序由文件名编号决定，和加入清单的顺序无关；编号必须从列表第一张起连续，缺一张后端就会拒单。
+              画幅统一默认「等比缩进 + 居中补黑」；混合比例想铺满就把「多余部分」改成裁切填满——居中裁掉超出部分，不拉伸。
+            </Help>
           </span>
         </div>
         <div className="sq-meta">
@@ -109,12 +109,6 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
             <span>{check.detail}</span>
           </div>
         ))}
-      </div>
-
-      <div className="sq-foot">
-        <p>每张图出 1 帧：成片时长 = 张数 ÷ 帧率，改帧率只改快慢，不改顺序。</p>
-        <p>顺序由文件名编号决定，和加入清单的顺序无关；编号必须从列表第一张起连续，缺一张后端就会拒单。</p>
-        <p>画幅统一默认「等比缩进 + 居中补黑」；混合比例想铺满就把「多余部分」改成裁切填满——居中裁掉超出部分，不拉伸。</p>
       </div>
     </div>
   );

@@ -24,7 +24,8 @@ import {
 import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
-import { EditStage, fmtTC, wavePath, type StageSpec } from "../components/EditStage";
+import { EditStage, wavePath, type StageSpec } from "../components/EditStage";
+import { timecode } from "../lib/measure";
 import { LoudnessMeter } from "../components/LoudnessMeter";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
@@ -199,7 +200,7 @@ function AudioTranscode({
         path: `speed:${speed}:${Math.round(orig)}`,
         audioOnly: true,
         title: `以第 1 个文件为例 · ${speedLabel(speed)}`,
-        meta: `${fmtTC(orig)} → ${fmtTC(next)}`,
+        meta: `${timecode(orig)} → ${timecode(next)}`,
         hint: "上条原长，下条变速后；波形按块宽压缩，只示意长度",
       },
       tracks: [
@@ -207,18 +208,18 @@ function AudioTranscode({
           name: "原长",
           icon: "wave",
           audio: true,
-          clips: [{ from: 0, to: orig / total, label: `原长 ${fmtTC(orig)}`, wave }],
+          clips: [{ from: 0, to: orig / total, label: `原长 ${timecode(orig)}`, wave }],
         },
         {
           name: "变速后",
           icon: "wave",
           audio: true,
           clips: [
-            { from: 0, to: next / total, label: `${speedLabel(speed)} · ${fmtTC(next)}`, wave },
+            { from: 0, to: next / total, label: `${speedLabel(speed)} · ${timecode(next)}`, wave },
           ],
         },
       ],
-      note: `倍速 ${speedLabel(speed)} · ${fmtTC(orig)} → ${fmtTC(next)} · ${
+      note: `倍速 ${speedLabel(speed)} · ${timecode(orig)} → ${timecode(next)} · ${
         params.keepPitch ? "atempo 链式变速，音高不变" : "重采样变速，音高随速度变化"
       }${usable.length > 1 ? ` · 其余 ${usable.length - 1} 个文件同样处理` : ""}`,
     };
@@ -703,7 +704,7 @@ function StageInputs({
               <i className="ord">{index + 1}</i>
               <b title={file.path}>{file.name}</b>
               <span className="dur">
-                {speed && speed !== 1 ? `${fmtTC(sec)} → ${fmtTC(sec / speed)}` : formatDuration(sec)}
+                {speed && speed !== 1 ? `${timecode(sec)} → ${timecode(sec / speed)}` : formatDuration(sec)}
               </span>
               {onRemove ? (
                 <button
@@ -933,7 +934,7 @@ function AudioMergePanel({
           path: `mix:${picks.length}:${Math.round(total)}`,
           audioOnly: true,
           title: `${picks.length} 路同时混合`,
-          meta: `最长一路 ${fmtTC(total)}`,
+          meta: `最长一路 ${timecode(total)}`,
           hint: "每路一条轨 · 看谁先结束、谁盖住谁",
         },
         tracks: picks.map((file) => ({
@@ -952,7 +953,7 @@ function AudioMergePanel({
         })),
         note: `${picks.length} 路同时混合 · 按路数等权衰减防削波 · ${
           params.normalize ? "输出再做 -16 LUFS 响度归一" : "不做响度归一"
-        } · 成片 ${fmtTC(total)}`,
+        } · 成片 ${timecode(total)}`,
       };
     }
 
@@ -975,7 +976,7 @@ function AudioMergePanel({
         path: `merge:${picks.length}:${Math.round(total)}`,
         audioOnly: true,
         title: `${picks.length} 段首尾相接`,
-        meta: `合计 ${fmtTC(total)}`,
+        meta: `合计 ${timecode(total)}`,
         hint: "块宽即时长占比 · 拖动块可改拼接顺序",
       },
       tracks: [{ name: "音频", icon: "wave", audio: true, clips, reorder: true }],
@@ -989,8 +990,8 @@ function AudioMergePanel({
       },
       note:
         picks.length <= 4
-          ? `${picks.length} 段相加 · ${picks.map((file) => fmtTC(file.durationSec ?? 0)).join(" + ")} = ${fmtTC(total)}`
-          : `${picks.length} 段相加 · 合计 ${fmtTC(total)}`,
+          ? `${picks.length} 段相加 · ${picks.map((file) => timecode(file.durationSec ?? 0)).join(" + ")} = ${timecode(total)}`
+          : `${picks.length} 段相加 · 合计 ${timecode(total)}`,
     };
   }, [editing, mix, files, waves, params.normalize, move]);
 
@@ -1325,7 +1326,7 @@ function AudioTrimPanel({
       },
       note: outOfRange
         ? `区间终点超出源时长 ${formatDuration(previewDur)}，入队会被拒绝`
-        : `从 ${fmtTC(params.startSec)} 截到 ${fmtTC(params.endSec)} · 共 ${formatDuration(clipLength)}${previewDur > 0 ? ` · 源 ${formatDuration(previewDur)}` : ""}`,
+        : `从 ${timecode(params.startSec)} 截到 ${timecode(params.endSec)} · 共 ${formatDuration(clipLength)}${previewDur > 0 ? ` · 源 ${formatDuration(previewDur)}` : ""}`,
     };
   }, [editing, previewFile, previewPath, previewDur, previewName, params.startSec, params.endSec, wave]);
 

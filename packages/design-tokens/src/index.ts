@@ -412,14 +412,21 @@ export function formatBytes(bytes: number, fractionDigits = 1): string {
   return `${value.toFixed(idx === 0 ? 0 : fractionDigits)} ${units[idx]}`;
 }
 
-export function formatDuration(seconds?: number | null): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return "—";
-  const s = Math.floor(seconds);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
+/**
+ * 时间码（U-88）：全站唯一实现。整秒读数四舍五入，`tenths` 时保留一位小数。
+ * 不足一小时 `1:05`，超过 `1:02:03`；带小数时小数位固定一位、秒位补零到两位（`0:00.4`）。
+ * 只有「不知道时长」（null / 非数 / 负数）才给 `—`；0 秒写 `0:00`，不冒充未知。
+ */
+export function formatDuration(seconds?: number | null, tenths = false): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "—";
+  const scale = tenths ? 10 : 1;
+  const total = Math.round(seconds * scale);
+  const h = Math.floor(total / (3600 * scale));
+  const m = Math.floor((total % (3600 * scale)) / (60 * scale));
+  const s = total % (60 * scale);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+  const sec = tenths ? `${pad(Math.floor(s / 10))}.${s % 10}` : pad(s);
+  return h > 0 ? `${h}:${pad(m)}:${sec}` : `${m}:${sec}`;
 }
 
 export function formatRelativeTime(ts: number): string {

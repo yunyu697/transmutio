@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { dur } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageGifParams, MediaInfo } from "../lib/api";
@@ -11,15 +12,6 @@ import type { ImageGifParams, MediaInfo } from "../lib/api";
  * 画幅不一致时后加的图会被拉成首图那张画幅，不会留黑边（已用两帧 1920×1080 + 600×600 实测：白帧四角仍是白）。
  */
 
-const seconds = (value: number) => {
-  if (!Number.isFinite(value) || value <= 0) return "0 s";
-  if (value >= 60) {
-    const m = Math.floor(value / 60);
-    const s = value - m * 60;
-    return `${m}:${s.toFixed(1).padStart(4, "0")}`;
-  }
-  return value < 1 ? `${Math.round(value * 1000)} ms` : `${value.toFixed(2)} s`;
-};
 
 const ratioOf = (file: MediaInfo) => {
   const w = file.width ?? 0;
@@ -98,7 +90,7 @@ export function GifFrames({
   };
 
   const loopText =
-    gif.loopCount === 0 ? "循环 0（无限）" : `循环 ${gif.loopCount}（共 ${gif.loopCount + 1} 遍 · ${seconds(total * (gif.loopCount + 1))}）`;
+    gif.loopCount === 0 ? "循环 0（无限）" : `循环 ${gif.loopCount}（共 ${gif.loopCount + 1} 遍 · ${dur(total * (gif.loopCount + 1))}）`;
 
   return (
     <div data-pv="gf" className="pv-stage gf">
@@ -106,11 +98,11 @@ export function GifFrames({
         <div className="cb-title">
           <b>帧序</b>
           <span>
-            {fps} fps · 每帧 {seconds(per)} · 拖动换序
+            {fps} fps · 每帧 {dur(per)} · 拖动换序
           </span>
         </div>
         <div className="cb-sum">
-          {files.length} 帧 · 一遍 {seconds(total)} · {loopText}
+          {files.length} 帧 · 一遍 {dur(total)} · {loopText}
           <br />
           目标宽 {targetWidth || "—"} px{gif.maxWidth > 0 ? "（右栏设定）" : "（首图宽）"}
           {distinct.length === 1 ? ` · 画幅 ${distinct[0]}` : mixed ? "" : " · 画幅未知"}
@@ -156,7 +148,7 @@ export function GifFrames({
               <span className="gf-n">{String(index + 1).padStart(2, "0")}</span>
               <span className="gf-box" style={{ width: box.width, height: box.height }} />
               <span className="gf-name">{file.name}</span>
-              <span className="gf-time">{seconds(per)}</span>
+              <span className="gf-time">{dur(per)}</span>
               {onRemove ? (
                 <button
                   type="button"

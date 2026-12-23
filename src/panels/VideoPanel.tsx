@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
-import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
+import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
+import { timecode } from "../lib/measure";
 import {
   AudioBitrateField,
   CommandFold,
@@ -1085,7 +1086,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           }
         : undefined,
       note: segments
-        ? `共 ${segments.length} 段 · 最长 ${fmtTC(longest)} · 切点可拖动微调`
+        ? `共 ${segments.length} 段 · 最长 ${timecode(longest)} · 切点可拖动微调`
         : "还没填分段：按「开始-结束」逐行写，切点会立刻画在轨道上",
     };
   }, [editing, isSplit, firstFile, splitText]);

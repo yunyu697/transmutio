@@ -17,7 +17,8 @@ import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from 
 import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
-import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
+import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
+import { dur, timecode } from "../lib/measure";
 import { findMethod } from "../catalog";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -202,7 +203,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
         if (anchorIndex < 0) return;
         move([moving.path], to > from ? anchorIndex + 1 : anchorIndex);
       },
-      note: `${usable.length} 个文件 · 合计 ${fmtTC(total)} · 拖动块可改拼接顺序`,
+      note: `${usable.length} 个文件 · 合计 ${timecode(total)} · 拖动块可改拼接顺序`,
     };
   }, [editing, files, move]);
 
@@ -498,15 +499,15 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             name: "音频",
             icon: "wave",
             audio: true,
-            clips: [{ from: 0, to: Math.max(0.02, Math.min(1, ad / vd)), label: `${a.name}${ad ? " · " + fmtTC(ad) : ""}` }],
+            clips: [{ from: 0, to: Math.max(0.02, Math.min(1, ad / vd)), label: `${a.name}${ad ? " · " + timecode(ad) : ""}` }],
           }
         : { name: "音频", icon: "wave", audio: true, clips: [], empty: "还没选音频" },
     ];
     const note = !a
-      ? `视频 ${fmtTC(vd)} · 选好音频后这里按真实时长画出来`
+      ? `视频 ${timecode(vd)} · 选好音频后这里按真实时长画出来`
       : ad <= vd
-        ? `视频 ${fmtTC(vd)} · 音频 ${fmtTC(ad)} → 输出 ${fmtTC(vd)}，音频不够的 ${fmtTC(vd - ad)} 静音补齐`
-        : `视频 ${fmtTC(vd)} · 音频 ${fmtTC(ad)} → 输出 ${fmtTC(vd)}，音频多出的 ${fmtTC(ad - vd)} 被截掉`;
+        ? `视频 ${timecode(vd)} · 音频 ${timecode(ad)} → 输出 ${timecode(vd)}，音频不够的 ${timecode(vd - ad)} 静音补齐`
+        : `视频 ${timecode(vd)} · 音频 ${timecode(ad)} → 输出 ${timecode(vd)}，音频多出的 ${timecode(ad - vd)} 被截掉`;
     return {
       durationSec: vd,
       caption: params.mode === "add" ? "追加音轨" : "换掉音轨",
@@ -747,7 +748,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           durationSec: Math.max(0.1, Math.round((b - a) * 10) / 10),
         }));
       },
-      note: `选区 ${fmtTC(start)}–${fmtTC(end)} · 约 ${Math.round((end - start) * fps)} 帧 @ ${fps} fps · 宽 ${params.width}px`,
+      note: `选区 ${timecode(start)}–${timecode(end)} · 约 ${Math.round((end - start) * fps)} 帧 @ ${fps} fps · 宽 ${params.width}px`,
     };
   }, [editing, firstFile, params.startSec, params.durationSec, params.fps, params.width]);
 
@@ -902,7 +903,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
         </div>
         <div className="fh">
           {usable.length
-            ? `已选 ${usable.length} 个文件 · 源总时长 ${formatDuration(totalDuration)}${perFileDuration ? ` · 每个截取 ${perFileDuration}s` : ""}`
+            ? `已选 ${usable.length} 个文件 · 源总时长 ${formatDuration(totalDuration)}${perFileDuration ? ` · 每个截取 ${dur(perFileDuration)}` : ""}`
             : "把视频拖到窗口任意位置，或点右下「加入文件」"}
         </div>
       </div>

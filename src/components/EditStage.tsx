@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { api } from "../lib/api";
+import { timecode } from "../lib/measure";
 import { Icon } from "./Icon";
 
 /**
@@ -71,15 +72,8 @@ export interface StageSpec {
   onSeek?: (sec: number) => void;
 }
 
-/** 时间码：不足一小时用 m:ss，超过用 h:mm:ss。 */
-export function fmtTC(sec: number): string {
-  const total = Math.max(0, Math.round(sec));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const mm = h ? String(m).padStart(2, "0") : String(m);
-  return `${h ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`;
-}
+/** 时间码只有一处实现（U-88）：`measure.timecode`；这里转发旧名给同文件内的读法。 */
+export { timecode };
 
 /** 取一帧：拖动过程中不取，松手后 debounce 一次，避免拖一次跑几十次 ffmpeg。 */
 function usePreviewFrame(path: string | undefined, sec: number, enabled: boolean) {
@@ -309,7 +303,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
     setCutDrag(null);
   };
 
-  const marks = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, text: fmtTC(t * dur) }));
+  const marks = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ t, text: timecode(t * dur) }));
 
   return (
     <div className={`pv-stage tmedit${spec.media?.audioOnly ? " audio" : ""}`}>
@@ -332,7 +326,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
             {frame.loading ? <span className="pv-wait">正在取帧…</span> : null}
             {frame.error ? <span className="pv-wait err">{frame.error}</span> : null}
             {spec.overlay}
-            {spec.hideTimecode ? null : <span className="pv-tc">{fmtTC(pos * dur)}</span>}
+            {spec.hideTimecode ? null : <span className="pv-tc">{timecode(pos * dur)}</span>}
           </div>
         )}
       </div>
@@ -357,7 +351,7 @@ export function EditStage({ spec }: { spec: StageSpec }) {
               ref={index === 0 ? laneRef : undefined}
               role="slider"
               tabIndex={index === 0 ? 0 : -1}
-              aria-label={`${track.name}轨，播放头 ${fmtTC(pos * dur)}`}
+              aria-label={`${track.name}轨，播放头 ${timecode(pos * dur)}`}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(pos * 100)}

@@ -6,15 +6,7 @@
 import { useEffect, useState } from "react";
 import { api, type MediaInfo } from "../lib/api";
 import type { FramesBatch, FramesPlan } from "../lib/framesPlan";
-import { fmtTC } from "./EditStage";
-
-/** 带一位小数的时间码：抽帧的间隔常常小于 1 秒，整秒读数会让人以为张数算错了。 */
-function fmtSec(sec: number): string {
-  const tenths = Math.max(0, Math.round(sec * 10));
-  const s = Math.floor(tenths / 10);
-  const mm = Math.floor(s / 60);
-  return `${mm}:${String(s % 60).padStart(2, "0")}.${tenths % 10}`;
-}
+import { timecode } from "../lib/measure";
 
 interface Shot {
   url: string | null;
@@ -76,7 +68,7 @@ export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: F
           </b>
           <span>
             {batch && batch.rows.length > 1 ? `抽样 ${file.name} · ` : ""}
-            {file.durationSec ? fmtTC(file.durationSec) : "时长未知"} × {plan.fps} fps
+            {file.durationSec ? timecode(file.durationSec) : "时长未知"} × {plan.fps} fps
             {plan.intervalMs ? ` · 每 ${plan.intervalMs} ms 一帧` : ""}
           </span>
         </div>
@@ -114,7 +106,7 @@ export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: F
               </div>
               <figcaption>
                 <b>#{String(sample.index).padStart(4, "0")}</b>
-                <span>{fmtSec(sample.sec)}</span>
+                <span>{timecode(sample.sec, true)}</span>
               </figcaption>
             </figure>
           );
@@ -131,7 +123,7 @@ export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: F
           <div className="fm-axis">
             <span>0:00</span>
             <span>{`每格 ≈ ${perTick} 帧`}</span>
-            <span>{file.durationSec ? fmtTC(file.durationSec) : "片尾"}</span>
+            <span>{file.durationSec ? timecode(file.durationSec) : "片尾"}</span>
           </div>
         </div>
       ) : (
