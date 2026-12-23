@@ -108,9 +108,7 @@ const FOOT_RULES = {
   ".lv-note": ["font-size", "line-height", "color"],
   ".cb-note": ["font-size", "line-height", "color"],
   ".fm-foot p": ["font-size", "line-height", "color"],
-  ".sq-foot": ["font-size", "line-height", "color"],
   ".fm-foot p + p": ["margin-top"],
-  ".sq-foot p + p": ["margin-top"],
 };
 const TOKEN_OF = {
   "font-size": "--pv-note-size",
@@ -134,7 +132,7 @@ for (const [sel, props] of Object.entries(FOOT_RULES)) {
 const skinHits = [...rules.keys()].filter(
   (sel) =>
     /data-skin/.test(sel) &&
-    [".lv-note", ".cb-note", ".fm-foot", ".sq-foot"].some((cls) => sel.includes(cls)),
+    [".lv-note", ".cb-note", ".fm-foot"].some((cls) => sel.includes(cls)),
 );
 if (!skinHits.length) ok("⑤ 三套皮肤都没有覆盖卡底注脚");
 else ng(`⑤ 皮肤覆盖了注脚：${skinHits.join("、")}——同一张卡换皮就换口径，等于三套说法`);

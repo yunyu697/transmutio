@@ -1223,7 +1223,7 @@ U-27 的层级也在这条线上：带标题组另起一段（24 + 线）、`det
 | 反证 | `MUTATE=1` 往画面上插两条坏读数：`每帧 0.40 s` → 「两位小数」红；`时长 8s` → 「数字与单位贴连」红 |
 | 门禁 | `ship` 两段 0/0（default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0）；接受 3 + 3 处精度漂移（`1.80 s → 1.8 s`、`41.7 ms → 42 ms`）后复跑 0/0；序列卡收说明后另接受 8 + 12 处高度/文案漂移；结构戳两段重跑通过；`verify:ui` 106 PASS / 0 FAIL |
 | 实机 | `pid=27060 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 stolen=True fgKept=True` |
-| 产物 | portable 7,959,552 B `494148d6…` / msi 4,521,984 B `d3771442…` / setup 3,122,307 B `0151d897…`（前两版 `1b6d5bc8…`、`e0ae83be…` 作废） |
+| 产物 | portable 7,959,552 B `60ae4011…` / msi 4,521,984 B `132e0d49…` / setup 3,121,930 B `a9b089ee…`（前两版 `1b6d5bc8…`、`e0ae83be…` 作废） |
 | 截图 | `a-gif-dur.png`、`b-seq-dur.png`、`c-merge-dur.png` |
 
 ### 28.3 判据沉淀

@@ -3259,7 +3259,6 @@ const __SEC_LAP = () => {
         card: box(q(".sq.pv-stage")),
         head: box(q(".sq-head")),
         strip: box(q(".sq-strip")),
-        foot: box(q(".sq-foot")),
         count: q(".sq-title b")?.textContent.trim() ?? null,
         sub: q(".sq-title span")?.textContent.trim() ?? null,
         meta: q(".sq-meta")?.textContent.replace(/\s+/g, " ").trim() ?? null,
@@ -3551,7 +3550,7 @@ const __SEC_LAP = () => {
           warnRole: q(".sq-warn.bad") ? window.__roleOf(cs(".sq-warn.bad").color) : null,
           badBorder: cs(".sq-warn.bad")?.borderColor,
           cells: document.querySelectorAll(".sq-cell").length,
-          noteColor: cs(".sq-foot p")?.color,
+          noteColor: cs(".sq-title .help-q")?.color,
           btnDisabled: q(".bottombar button.main")?.disabled ?? null,
           overflowX: q(".wb-main") ? q(".wb-main").scrollWidth - q(".wb-main").clientWidth : null,
         };
