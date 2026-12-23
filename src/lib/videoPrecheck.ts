@@ -1,4 +1,5 @@
 import type { MediaInfo, VideoParams } from "./api";
+import { bitrate, bitrateOfBps, dims, framerate, UNKNOWN } from "./measure";
 import { CODEC_LABELS, findContainer } from "./formats";
 
 /**
@@ -35,15 +36,6 @@ export interface PrecheckSummary {
   paramLine: string;
 }
 
-function mbps(bps: number | null | undefined): string | null {
-  if (!bps || bps <= 0) return null;
-  const m = bps / 1_000_000;
-  return `${m >= 10 ? m.toFixed(1) : m.toFixed(2).replace(/0$/, "")} Mbps`;
-}
-
-function kbpsLabel(kbps: number): string {
-  return `${(kbps / 1000).toFixed(1).replace(/\.0$/, "")} Mbps`;
-}
 
 function codecLabel(name: string | null | undefined): string {
   if (!name) return "无";
@@ -57,18 +49,18 @@ export function precheckParamLine(params: VideoParams): string {
   const container = spec ? spec.label : params.container.toUpperCase();
   const rate =
     params.rateMode === "bitrate"
-      ? `码率 ${kbpsLabel(params.bitrateKbps)}`
+      ? `码率 ${bitrate(params.bitrateKbps)}`
       : params.rateMode === "source"
         ? "码率跟随源"
         : `质量档 CRF ${params.quality}`;
   const res = params.resolution === "source" ? "分辨率不变" : `缩到 ${params.resolution}p`;
-  const fps = params.fps === "source" ? "帧率不变" : `${params.fps} fps`;
+  const fps = params.fps === "source" ? "帧率不变" : framerate(Number(params.fps));
   const audio =
     params.audioMode === "none" || params.volume?.mute
       ? "丢弃音轨"
       : params.audioRateMode === "source"
         ? "音轨码率跟随源"
-        : `音轨 ${params.audioBitrateKbps} kbps`;
+        : `音轨 ${bitrate(params.audioBitrateKbps)}`;
   return `${container} · ${codecLabel(params.codec)} · ${rate} · ${res} · ${fps} · ${audio}`;
 }
 
@@ -90,15 +82,15 @@ export function precheckVideo(
 
   const sourceParts = [
     file.videoCodec ? codecLabel(file.videoCodec) : "无视频流",
-    srcW && srcH ? `${srcW}×${srcH}` : "尺寸未知",
-    srcFps ? `${Number(srcFps.toFixed(2))} fps` : "帧率未知",
-    mbps(srcV) ?? (file.bitrate ? `总 ${mbps(file.bitrate)}` : "码率未知"),
+    dims(srcW, srcH),
+    framerate(srcFps),
+    srcV ? bitrateOfBps(srcV) : file.bitrate ? `总 ${bitrateOfBps(file.bitrate)}` : UNKNOWN,
   ];
   const audioPart =
     params.audioMode === "none" || params.volume?.mute
       ? "音轨将被丢弃"
       : file.audioCodec
-        ? `${codecLabel(file.audioCodec)} ${mbps(srcA) ?? ""}`.trim()
+        ? `${codecLabel(file.audioCodec)} ${srcA ? bitrateOfBps(srcA) : ""}`.trim()
         : "无音轨";
   sourceParts.push(audioPart);
 
@@ -116,15 +108,15 @@ export function precheckVideo(
     params.rateMode === "quality"
       ? `CRF ${params.quality}（体积以编码结果为准）`
       : targetV
-        ? `码率 ${mbps(targetV)}`
-        : "码率未知",
-    targetH ? (params.resolution === "source" ? `${targetH}p（不缩放）` : `${targetH}p`) : "分辨率未知",
-    targetFps ? `${Number(targetFps.toFixed(2))} fps` : "帧率不变",
+        ? `码率 ${bitrateOfBps(targetV)}`
+        : UNKNOWN,
+    targetH ? (params.resolution === "source" ? `${targetH}p（不缩放）` : `${targetH}p`) : UNKNOWN,
+    targetFps ? framerate(targetFps) : "帧率不变",
   ];
   if (params.audioMode === "none" || params.volume?.mute) targetParts.push("无音轨");
   else if (!file.audioCodec) targetParts.push("无音轨（源没有音轨）");
-  else if (params.audioRateMode === "source") targetParts.push(`音轨跟随源${srcA ? `（${mbps(srcA)}）` : ""}`);
-  else targetParts.push(`音轨 ${params.audioBitrateKbps} kbps`);
+  else if (params.audioRateMode === "source") targetParts.push(`音轨跟随源${srcA ? `（${bitrateOfBps(srcA)}）` : ""}`);
+  else targetParts.push(`音轨 ${bitrate(params.audioBitrateKbps)}`);
 
   // 探针失败：入队后 ffmpeg 连输入都打不开，这是会当场失败的一条。
   if (file.error) {
@@ -145,9 +137,9 @@ export function precheckVideo(
 
   if (params.fps !== "source" && srcFps) {
     if (Number(params.fps) > srcFps + 0.01) {
-      notes.push({ level: "warn", text: `源 ${Number(srcFps.toFixed(2))} fps → 目标 ${params.fps} fps：只会重复帧，不会更流畅` });
+      notes.push({ level: "warn", text: `源 ${framerate(srcFps)} → 目标 ${framerate(Number(params.fps))}：只会重复帧，不会更流畅` });
     } else if (Number(params.fps) < srcFps - 0.01) {
-      notes.push({ level: "info", text: `源 ${Number(srcFps.toFixed(2))} fps → ${params.fps} fps（丢帧）` });
+      notes.push({ level: "info", text: `源 ${framerate(srcFps)} → ${framerate(Number(params.fps))}（丢帧）` });
     }
   }
 
@@ -157,10 +149,10 @@ export function precheckVideo(
     if (targetKbps >= sourceKbps * 0.98) {
       notes.push({
         level: "warn",
-        text: `目标 ${kbpsLabel(targetKbps)} 不低于源 ${kbpsLabel(sourceKbps)}：这样转不会更小`,
+        text: `目标 ${bitrate(targetKbps)} 不低于源 ${bitrate(sourceKbps)}：这样转不会更小`,
       });
     } else {
-      notes.push({ level: "info", text: `码率 ${kbpsLabel(sourceKbps)} → ${kbpsLabel(targetKbps)}` });
+      notes.push({ level: "info", text: `码率 ${bitrate(sourceKbps)} → ${bitrate(targetKbps)}` });
     }
   }
   if (params.rateMode === "source" && !srcV) {

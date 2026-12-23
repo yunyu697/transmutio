@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { bytes, dims } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { AvifParams, MediaInfo } from "../lib/api";
@@ -53,7 +54,7 @@ export function AvifPlan({
   const rows = files.map((file) => {
     const from = imageExt(file.path);
     const verdict = verdictOf(from);
-    const dim = file.width && file.height ? `${file.width}×${file.height}` : "尺寸未知";
+    const dim = dims(file.width, file.height);
     return { file, from, verdict, dim };
   });
 
@@ -107,7 +108,7 @@ export function AvifPlan({
                 {verdict.dir === "bad" ? "" : " · 画面不变、尺寸不变"}
               </span>
               <span className="fp-dim">
-                源 {file.sizeBytes ? formatBytes(file.sizeBytes) : "体积未知"} · {dim} ·{" "}
+                源 {bytes(file.sizeBytes)} · {dim} ·{" "}
                 {verdict.dir === "bad" ? "不进编码" : "透明保留 · EXIF 不保留"}
               </span>
             </div>

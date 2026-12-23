@@ -18,7 +18,7 @@ import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
-import { dur, timecode } from "../lib/measure";
+import { dur, framerate, timecode } from "../lib/measure";
 import { findMethod } from "../catalog";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -748,7 +748,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           durationSec: Math.max(0.1, Math.round((b - a) * 10) / 10),
         }));
       },
-      note: `选区 ${timecode(start)}–${timecode(end)} · 约 ${Math.round((end - start) * fps)} 帧 @ ${fps} fps · 宽 ${params.width}px`,
+      note: `选区 ${timecode(start)}–${timecode(end)} · 约 ${Math.round((end - start) * fps)} 帧 @ ${framerate(fps)} · 宽 ${params.width}px`,
     };
   }, [editing, firstFile, params.startSec, params.durationSec, params.fps, params.width]);
 
@@ -828,7 +828,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
             <Field label="帧率（fps）">
               <select className="select" value={params.fps} onChange={(e) => set("fps", Number(e.target.value))}>
                 {[5, 10, 12, 15, 20, 24, 30].map((fps) => (
-                  <option key={fps} value={fps}>{fps} fps</option>
+                  <option key={fps} value={fps}>{framerate(fps)}</option>
                 ))}
               </select>
             </Field>

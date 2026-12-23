@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
+import { bitrateOfBps, dims, framerate } from "../lib/measure";
 import type { BatchRenameResult, MediaInfo } from "../lib/api";
 import { Icon } from "./Icon";
 import { Help } from "./Help";
@@ -47,22 +48,22 @@ export function FilePropertiesDialog({ files, onClose }: { files: MediaInfo[]; o
               <Row label="类型" value={`${KIND_LABEL[single.kind]} · ${single.ext || "未知格式"}`} />
               <Row label="大小" value={formatBytes(single.sizeBytes)} />
               {single.kind === "image" ? (
-                <Row label="尺寸" value={`${single.width ?? "?"} × ${single.height ?? "?"}`} />
+                <Row label="尺寸" value={dims(single.width, single.height)} />
               ) : (
                 <>
                   <Row label="时长" value={formatDuration(single.durationSec)} />
                   <Row
                     label="尺寸"
-                    value={single.width ? `${single.width} × ${single.height}` : "—"}
+                    value={dims(single.width, single.height)}
                   />
-                  <Row label="帧率" value={single.fps ? `${single.fps.toFixed(2)} fps` : "—"} />
+                  <Row label="帧率" value={framerate(single.fps)} />
                 </>
               )}
               <Row
                 label="编码"
                 value={[single.videoCodec, single.audioCodec].filter(Boolean).join(" / ") || "—"}
               />
-              <Row label="码率" value={single.bitrate ? `${Math.round(single.bitrate / 1000)} kbps` : "—"} />
+              <Row label="码率" value={bitrateOfBps(single.bitrate)} />
               {single.kind !== "video" ? (
                 <Row
                   label="采样"

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { dur } from "../lib/measure";
+import { dur, framerate, UNKNOWN } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageGifParams, MediaInfo } from "../lib/api";
@@ -98,14 +98,14 @@ export function GifFrames({
         <div className="cb-title">
           <b>帧序</b>
           <span>
-            {fps} fps · 每帧 {dur(per)} · 拖动换序
+            {framerate(fps)} · 每帧 {dur(per)} · 拖动换序
           </span>
         </div>
         <div className="cb-sum">
           {files.length} 帧 · 一遍 {dur(total)} · {loopText}
           <br />
           目标宽 {targetWidth || "—"} px{gif.maxWidth > 0 ? "（右栏设定）" : "（首图宽）"}
-          {distinct.length === 1 ? ` · 画幅 ${distinct[0]}` : mixed ? "" : " · 画幅未知"}
+          {distinct.length === 1 ? ` · 画幅 ${distinct[0]}` : mixed ? "" : ` · 画幅 ${UNKNOWN}`}
         </div>
       </div>
 

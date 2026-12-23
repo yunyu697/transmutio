@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { api, type MediaInfo } from "../lib/api";
 import type { FramesBatch, FramesPlan } from "../lib/framesPlan";
-import { timecode } from "../lib/measure";
+import { framerate, timecode } from "../lib/measure";
 
 interface Shot {
   url: string | null;
@@ -68,7 +68,7 @@ export function FramesPlanCard({ file, plan, batch }: { file: MediaInfo; plan: F
           </b>
           <span>
             {batch && batch.rows.length > 1 ? `抽样 ${file.name} · ` : ""}
-            {file.durationSec ? timecode(file.durationSec) : "时长未知"} × {plan.fps} fps
+            {timecode(file.durationSec)} × {framerate(plan.fps)}
             {plan.intervalMs ? ` · 每 ${plan.intervalMs} ms 一帧` : ""}
           </span>
         </div>

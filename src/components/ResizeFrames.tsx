@@ -2,7 +2,7 @@ import type { ImageParams, MediaInfo } from "../lib/api";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims, cropWindow } from "../lib/imageGeometry";
-import { mp, pct } from "../lib/measure";
+import { dims, mp, pct, UNKNOWN } from "../lib/measure";
 
 /**
  * 图片缩放的预览目的：不是「画面好不好看」（图片读不到像素，画不出来就不画），
@@ -80,7 +80,7 @@ export function ResizeFrames({
         <div className="cb-sum">
           {rows.length} 张 ·{" "}
           {unknown === rows.length
-            ? "尺寸未知"
+            ? UNKNOWN
             : shrinkCount === 0
               ? "都不会缩放"
               : `${shrinkCount} 张会缩小${rows.length - shrinkCount > 0 ? `、${rows.length - shrinkCount} 张不变` : ""}`}
@@ -124,7 +124,7 @@ export function ResizeFrames({
 
               <div className="rf-meta">
                 <span className="rf-dim">
-                  {known ? `${row.w0}×${row.h0}` : "未知"}
+                  {known ? dims(row.w0, row.h0) : UNKNOWN}
                   {known && (outW !== row.w0 || outH !== row.h0) ? ` → ${outW}×${outH}` : ""}
                   {known && !shrinks && !cropped && !rotated ? "（原样）" : ""}
                 </span>

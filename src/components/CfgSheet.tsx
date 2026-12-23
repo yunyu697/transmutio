@@ -3,6 +3,7 @@ import type { Job } from "../lib/api";
 import { findMethod } from "../catalog";
 import { cfgOf, methodOf } from "../lib/cfgMark";
 import { sceneLetter, scenesFor, type Scene } from "../lib/scenes";
+import { bitrate, bytes } from "../lib/measure";
 
 /** 一个可选目标配置：某个方法下的一套场景（= 一套参数 + 字母短名）。 */
 export interface CfgOption {
@@ -60,10 +61,10 @@ function briefOf(params: Record<string, unknown>): string {
     items.push(`q${params.quality}`);
   }
   if (params.rateMode === "bitrate" && typeof params.bitrateKbps === "number") {
-    items.push(`${params.bitrateKbps} kbps`);
+    items.push(bitrate(params.bitrateKbps as number));
   }
   if (typeof params.targetBytes === "number") {
-    items.push(`≤${Math.round(params.targetBytes / 1048576)} MB`);
+    items.push(`≤${bytes(params.targetBytes as number)}`);
   }
   const format = pick("format") || pick("container");
   if (format && format !== "source") items.push(format.toUpperCase());

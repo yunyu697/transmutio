@@ -1,4 +1,5 @@
 import type { CollageParams, MediaInfo } from "../lib/api";
+import { UNKNOWN } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 
@@ -36,7 +37,7 @@ function fitOf(file: MediaInfo, cellW: number, cellH: number, mode: string) {
   const w = file.width ?? 0;
   const h = file.height ?? 0;
   if (!w || !h || !cellW || !cellH) {
-    return { boxW: cellW, boxH: cellH, text: "宽高未知 · 按原样塞进格子", overflow: false };
+    return { boxW: cellW, boxH: cellH, text: `${UNKNOWN} · 按原样塞进格子`, overflow: false };
   }
   const imgR = w / h;
   const cellR = cellW / cellH;

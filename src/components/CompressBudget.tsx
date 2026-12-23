@@ -1,5 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
-import { pct as pctText } from "../lib/measure";
+import { dims, pct as pctText, UNKNOWN } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ImageParams, MediaInfo } from "../lib/api";
@@ -98,7 +98,7 @@ export function CompressBudget({
             <div className="cb-name">
               <b title={file.path}>{file.name}</b>
               <span className="cb-dim">
-                {file.width && file.height ? `${file.width}×${file.height}` : "尺寸未知"}
+                {dims(file.width, file.height)}
                 {resized ? ` → ${outW}×${outH}` : ""}
                 {resized ? "（按最长边缩放）" : ""}
               </span>
@@ -123,7 +123,7 @@ export function CompressBudget({
               </>
             ) : (
               <>
-                <span className="cb-unk">体积未知 · 不预估</span>
+                <span className="cb-unk">{UNKNOWN} · 不预估</span>
                 <span className="cb-dst">质量 {c.quality}</span>
               </>
             )}

@@ -1,7 +1,7 @@
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
 
 /**
- * 数值的单位与精度只有一处定义（U-87 / U-88）。
+ * 数值的单位与精度只有一处定义（U-87 / U-88 / U-89）。
  *
  * 之前每个组件各写一套 `(x / 1e6).toFixed(n)` 与 `Math.round(...)%`，
  * 同一个量在表头与行里精度不同（`1.6 MP` vs `1.44 MP`、`-38%` vs `56.3%`），
@@ -10,9 +10,52 @@ import { formatBytes, formatDuration } from "@transmutio/design-tokens";
  * - 像素总量：一律两位小数，表头汇总与行明细同精度
  * - 相对比例：最多一位小数、尾随 `.0` 去掉，符号由 `withSign` 决定
  * - 时长：绝对时长与位置走 `timecode`，短间隔走 `dur`，两处都只有这一个实现
+ * - 尺寸：`dims` 一处拼「宽×高」，不带空格，读不到给 `—`
+ * - 码率：`bitrate` 一处换单位（≥1000 kbps 走 Mbps），探测到的 bps 先过 `bitrateOfBps`
+ * - 帧率：`framerate` 一处定小数位（最多两位、尾随零去掉）
+ * - 未知：全站只写 `—`，不再出现「尺寸未知 / 体积未知 / 时长未知 / 画幅未知」
  */
 
 export { formatBytes };
+
+/** 未知值的唯一写法。 */
+export const UNKNOWN = "—";
+
+/** 体积，未知给 `—`（0 B 仍是 `0 B`）。 */
+export function bytes(value?: number | null): string {
+  if (value == null || !Number.isFinite(value) || value < 0) return UNKNOWN;
+  return formatBytes(value);
+}
+
+/** 尺寸，如 `1920×1080`；任一边读不到给 `—`。 */
+export function dims(w?: number | null, h?: number | null): string {
+  if (!w || !h || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return UNKNOWN;
+  return `${Math.round(w)}×${Math.round(h)}`;
+}
+
+/**
+ * 码率，输入 kbps：`6.8 Mbps`、`320 kbps`。
+ * ≥1000 kbps 换成 Mbps 并留一位小数（尾随 `.0` 去掉），否则整数 kbps —— 换单位只在这里做。
+ */
+export function bitrate(kbps?: number | null): string {
+  if (kbps == null || !Number.isFinite(kbps) || kbps <= 0) return UNKNOWN;
+  if (kbps < 1000) return `${Math.round(kbps)} kbps`;
+  const mbps = kbps / 1000;
+  return `${Number.isInteger(mbps) ? mbps : mbps.toFixed(1)} Mbps`;
+}
+
+/** 探测到的源码率（bps）转同一写法：先取整到 kbps，再走 `bitrate`。 */
+export function bitrateOfBps(bps?: number | null): string {
+  if (bps == null || !Number.isFinite(bps) || bps <= 0) return UNKNOWN;
+  return bitrate(Math.round(bps / 1000));
+}
+
+/** 帧率，如 `30 fps`、`29.97 fps`；最多两位小数、尾随零去掉，读不到给 `—`。 */
+export function framerate(fps?: number | null): string {
+  if (fps == null || !Number.isFinite(fps) || fps <= 0) return UNKNOWN;
+  const rounded = Math.round(fps * 100) / 100;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(2).replace(/0$/, "")} fps`;
+}
 
 /** 时间码，如 `1:05`、`1:02:03`；`tenths` 时 `1:05.4`。未知或非正值给 `—`。 */
 export { formatDuration as timecode };

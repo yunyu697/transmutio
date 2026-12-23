@@ -1,4 +1,5 @@
 import { formatBytes } from "@transmutio/design-tokens";
+import { bytes, dims } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import type { ExifFields, ExifSnapshotResult, MediaInfo } from "../lib/api";
@@ -202,8 +203,8 @@ export function ExifPlan({
                 {ok ? " · 副本 → 同名文件，源图不动" : ""}
               </span>
               <span className="fp-dim">
-                源 {file.sizeBytes ? formatBytes(file.sizeBytes) : "体积未知"} ·{" "}
-                {file.width && file.height ? `${file.width}×${file.height}` : "尺寸未知"} ·{" "}
+                源 {bytes(file.sizeBytes)} ·{" "}
+                {dims(file.width, file.height)} ·{" "}
                 {!ok
                   ? "不进写入"
                   : snap?.error

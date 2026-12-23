@@ -16,6 +16,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
+import { dims } from "../lib/measure";
 import type { MediaInfo } from "../lib/api";
 import { api } from "../lib/api";
 import type { MediaFilesController } from "../panels/shared";
@@ -109,8 +110,8 @@ function typeLabel(file: MediaInfo): string {
 }
 
 function rangeLabel(file: MediaInfo): string {
-  if (file.kind === "image") return `${file.width ?? "?"}×${file.height ?? "?"}`;
-  const size = file.width ? ` · ${file.width}×${file.height}` : "";
+  if (file.kind === "image") return dims(file.width, file.height);
+  const size = file.width ? ` · ${dims(file.width, file.height)}` : "";
   return `${formatDuration(file.durationSec)}${size}`;
 }
 
@@ -977,7 +978,7 @@ export function FileTable({ list, onNotify }: { list: MediaFilesController; onNo
             <span className="fl-focus-path">{focusFile.path}</span>
             <span className="fl-focus-meta">
               {focusFile.kind === "image"
-                ? `${focusFile.width ?? "?"}×${focusFile.height ?? "?"} · ${focusFile.ext}`
+                ? `${dims(focusFile.width, focusFile.height)} · ${focusFile.ext}`
                 : `${formatDuration(focusFile.durationSec)} · ${focusFile.ext}`}
               {` · ${formatBytes(focusFile.sizeBytes)}`}
             </span>

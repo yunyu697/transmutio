@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@transmutio/design-tokens";
-import { dur } from "../lib/measure";
+import { dims, dur, framerate } from "../lib/measure";
 import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
@@ -359,14 +359,14 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
             ? "按文件名编号成片，加入图片后核对前缀、编号与张数"
             : blocked
               ? "序列读不通：按上面红条改文件名或尺寸策略，否则后端会直接拒单"
-              : `${plan.count} 张 · ${lenText} · ${plan.target ? `${plan.target.w}×${plan.target.h}` : "画幅待定"} · 看过校验再点开始`
+              : `${plan.count} 张 · ${lenText} · ${plan.target ? dims(plan.target.w, plan.target.h) : "画幅待定"} · 看过校验再点开始`
         }
         staged={{
           count: files.length,
           label: "开始成片",
           title: blocked
             ? "序列校验没通过：后端会拒单，先按提示改"
-            : `开始成片：${plan?.count ?? 0} 张 · ${lenText} · ${plan?.fps ?? 24} fps · 写进输出目录`,
+            : `开始成片：${plan?.count ?? 0} 张 · ${lenText} · ${framerate(plan?.fps ?? 24)} · 写进输出目录`,
           disabled: blocked,
           onStart: () => void start(),
         }}
@@ -1109,7 +1109,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
             {results.map((item) => (
               <div key={item.src} className={`note ${item.ok ? "" : "warn"}`} style={{ marginTop: 8 }}>
                 <b>{item.ok ? "OK" : "FAIL"}</b> · {item.src}
-                {item.ok ? <div className="sub">{item.width}×{item.height} · {formatBytes(item.bytes)}</div> : null}
+                {item.ok ? <div className="sub">{dims(item.width, item.height)} · {formatBytes(item.bytes)}</div> : null}
                 {item.output ? <div className="sub">→ {item.output}</div> : null}
                 {item.message ? <div className="sub">{item.message}</div> : null}
               </div>

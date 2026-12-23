@@ -6,7 +6,7 @@
 
 import type { MediaInfo } from "../lib/api";
 import { seqCells, seqFitInfo, type SeqPlan } from "../lib/seqPlan";
-import { dur } from "../lib/measure";
+import { dims, dur, framerate } from "../lib/measure";
 import { Help } from "./Help";
 
 export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan }) {
@@ -20,7 +20,7 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
             {plan.count} 张 · {dur(plan.seconds ?? 0)}
           </b>
           <span>
-            {plan.fps} fps · 每张 {dur((plan.perFrameMs ?? 0) / 1000)}
+            {framerate(plan.fps)} · 每张 {dur((plan.perFrameMs ?? 0) / 1000)}
             <Help>
               每张图出 1 帧：成片时长 = 张数 ÷ 帧率，改帧率只改快慢，不改顺序。
               顺序由文件名编号决定，和加入清单的顺序无关；编号必须从列表第一张起连续，缺一张后端就会拒单。
@@ -30,7 +30,7 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
         </div>
         <div className="sq-meta">
           <span>
-            {plan.target ? `输出 ${plan.target.w}×${plan.target.h}` : "输出画幅待定"}
+            {plan.target ? `输出 ${dims(plan.target.w, plan.target.h)}` : "输出画幅待定"}
             {plan.padded ? (plan.fit === "crop" ? " · 多余部分裁掉" : " · 不足的补黑边") : ""}
           </span>
           <span className="sq-name">
@@ -93,7 +93,7 @@ export function SeqPlanCard({ files, plan }: { files: MediaInfo[]; plan: SeqPlan
                 <span>{Number.isFinite(cell.no) ? String(cell.no).padStart(plan.digits ?? 4, "0") : "—"}</span>
               </div>
               <figcaption>
-                {cell.file.width && cell.file.height ? `${cell.file.width}×${cell.file.height}` : "尺寸未知"}
+                {dims(cell.file.width, cell.file.height)}
               </figcaption>
             </figure>
           );

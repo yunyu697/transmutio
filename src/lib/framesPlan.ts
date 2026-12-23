@@ -4,6 +4,7 @@
  */
 
 import type { FramesParams, MediaInfo } from "./api";
+import { framerate } from "./measure";
 
 /** 后端 `validate_frames` 的硬范围：1..60，越界直接拒单。 */
 export const FRAMES_FPS_MIN = 1;
@@ -137,7 +138,7 @@ export function planFrames(
     warnings.push(`每秒帧数只接受 ${FRAMES_FPS_MIN}–${FRAMES_FPS_MAX} 的整数，当前填的是 ${rawFps}：入队会被后端拒绝，预览先按 ${fps} 算。`);
   }
   if (file.fps && fps > file.fps) {
-    warnings.push(`每秒 ${fps} 帧超过源片 ${Math.round(file.fps)} fps：同一帧会被重复写多次，多出来的是一堆重复图。`);
+    warnings.push(`每秒 ${fps} 帧超过源片 ${framerate(file.fps)}：同一帧会被重复写多次，多出来的是一堆重复图。`);
   }
   if (width > 0 && file.width && width > file.width) {
     warnings.push(`目标宽 ${Math.round(width)} 大于源宽 ${file.width}：只是插值放大，不会多出细节。`);

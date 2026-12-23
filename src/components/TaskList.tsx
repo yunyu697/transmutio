@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { formatBytes, formatDuration } from "@transmutio/design-tokens";
+import { dims, UNKNOWN } from "../lib/measure";
 import type { Job } from "../lib/api";
 import { findMethod } from "../catalog";
 import { cfgOf, methodOf } from "../lib/cfgMark";
@@ -40,7 +41,8 @@ function metaOf(job: Job): string {
     | undefined;
   if (meta) {
     const parts: string[] = [];
-    if (meta.w && meta.h) parts.push(`${meta.w}×${meta.h}`);
+    const d = dims(meta.w, meta.h);
+    if (d !== UNKNOWN) parts.push(d);
     else if (job.durationSec) parts.push(formatDuration(job.durationSec));
     if (meta.size) parts.push(formatBytes(meta.size));
     else if (job.outputSize) parts.push(formatBytes(job.outputSize));

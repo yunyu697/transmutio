@@ -1,6 +1,7 @@
 import { formatBytes } from "@transmutio/design-tokens";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
+import { bytes } from "../lib/measure";
 import { imageFinalDims } from "../lib/imageGeometry";
 import type { ImageParams, MediaInfo } from "../lib/api";
 
@@ -128,7 +129,7 @@ export function FormatPlan({
                 {from === target ? " · 格式没变" : ""}
               </span>
               <span className="fp-dim">
-                源 {file.sizeBytes ? formatBytes(file.sizeBytes) : "体积未知"} · {alphaNote} · {qualityNote}
+                源 {bytes(file.sizeBytes)} · {alphaNote} · {qualityNote}
                 {outNote ? ` · ${outNote}` : ""}
               </span>
             </div>
