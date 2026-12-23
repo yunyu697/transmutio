@@ -917,7 +917,9 @@ export default function App() {
           {ffmpegReady ? `FFmpeg ${tools?.ffmpegVersion ?? "已就绪"}` : "未找到 FFmpeg"}
         </span>
         <span
-          className={`flavor-tag ${flavor?.id === "gpl" ? "gpl" : ""}`}
+          // GPL / LGPL 是变体名，不是告警：常态一律中性胶囊，只有「缺 x264/x265」或 nonfree
+          // 这种真限制才在结论那一段上警告色（U-82）。
+          className="flavor-tag"
           // 完整构建串只放 title 里（悬停可查），常驻只留「有没有 x264/x265」——
           // 原样印出来是「Transmutio GPL · GPL · FFmpeg 构建：GPL（含 libx264/libx265）」，GPL 说三遍（U-08）。
           title={
@@ -931,7 +933,13 @@ export default function App() {
           {flavor ? flavor.productName : "变体未知"}
           <span
             className="flavor-build"
-            style={tools?.build.nonfree ? { color: "var(--ds-color-warn)" } : undefined}
+            // 「缺 x264/x265」（LGPL 构建）与 nonfree 都是真限制，warning 只落在这段结论上，
+            // 不染整颗胶囊（U-82）。
+            style={
+              tools && (tools.build.nonfree || !tools.build.gpl)
+                ? { color: "var(--ds-color-warn)" }
+                : undefined
+            }
           >
             {tools
               ? ` · ${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "x264/x265 可用" : "x264/x265 缺失"}`

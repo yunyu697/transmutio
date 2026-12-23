@@ -23,6 +23,7 @@ import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from 
 import { findMethod } from "../catalog";
 import { WATERMARK_DEFAULTS, normalizeWatermark, pickWatermarkImage } from "../lib/watermark";
 import { Icon } from "../components/Icon";
+import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 
@@ -492,6 +493,14 @@ export function ImagePanel({
             />
           </div>
         ) : null}
+        {files.length ? null : (
+          // 图片方法空态此前主区一片空白：预览卡只在有文件时才有，说明又已退到问号（U-81）。
+          <EmptyHint
+            icon="image"
+            text={EMPTY_TEXT}
+            help="加进图片后这里按当前参数排预览：转换看目标格式与体积去向，压缩看省下多少，缩放与裁剪看画幅，加水印看落点，GIF 看帧序与体积。"
+          />
+        )}
       </div>
 
       <aside className="inspector">

@@ -22,6 +22,7 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
+import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, fmtTC, wavePath, type StageSpec } from "../components/EditStage";
 import { LoudnessMeter } from "../components/LoudnessMeter";
@@ -358,6 +359,13 @@ function AudioTranscode({
             wave={speedPreview}
           />
         ) : null}
+        {stageSpec || volumePreview || (editing && usable.length) ? null : (
+          <EmptyHint
+            icon="audio"
+            text={EMPTY_TEXT}
+            help="加进音频后：变速给「原长 → 变速后」两条轨，音量给一根电平尺（多响、会不会被削），其余方法按列表逐个处理、可逐行撤掉。"
+          />
+        )}
       </div>
 
       <aside className="inspector">
@@ -1081,6 +1089,13 @@ function AudioMergePanel({
             onRemove={remove}
           />
         ) : null}
+        {stageSpec || (editing && usable.length) ? null : (
+          <EmptyHint
+            icon="wave"
+            text={EMPTY_TEXT}
+            help={mix ? "加进两路以上后按各路的相对长度画轨，可以逐路撤掉；顺序不影响混音结果。" : "加进文件后按拼接顺序画轨，可以拖动换序、逐行撤掉。"}
+          />
+        )}
       </div>
 
       <aside className="inspector">
@@ -1392,7 +1407,13 @@ function AudioTrimPanel({
           <div className="wb-stage">
             <EditStage spec={stageSpec} />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="scissors"
+            text={EMPTY_TEXT}
+            help="加进音频后按截取区间在轨上标出入点与出点，改了秒数立即重画。"
+          />
+        )}
       </div>
 
       <aside className="inspector">

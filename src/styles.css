@@ -2726,10 +2726,7 @@ input[aria-invalid="true"],
   color: var(--ds-color-text-2);
   background: var(--ds-color-surface-2);
 }
-.flavor-tag.gpl {
-  border-color: var(--ds-color-warn);
-  color: var(--ds-color-warn-ink);
-}
+/* 变体名不是告警：常态胶囊一律中性，警告色只落在结论段（缺 x264/x265 / nonfree）。 */
 .flavor-build {
   margin-left: var(--ds-space-1);
   color: var(--ds-color-text-muted);

@@ -5,6 +5,7 @@ import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from 
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Help } from "../components/Help";
 import { Icon } from "../components/Icon";
+import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
@@ -648,7 +649,13 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
           <div className="wb-stage budget">
             <CollageLayout files={files} params={params} onRemove={remove} />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="grid"
+            text={EMPTY_TEXT}
+            help="加进图片后按当前行列排版，画布尺寸与每张缩略都在版上；拖动可换位置，行尾能逐张撤掉。"
+          />
+        )}
       </div>
       <aside className="inspector">
         <div className="inspector-body">
@@ -914,7 +921,13 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               onReopen={() => setResults(null)}
             />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="info"
+            text={EMPTY_TEXT}
+            help="加进图片后每张一行，可看原值 → 新值对照、逐张撤掉；只写副本，源文件的元数据不动。"
+          />
+        )}
         {results ? (
           <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
             {results.map((item) => (
@@ -1091,7 +1104,13 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
           <div className="wb-stage budget">
             <AvifPlan files={files} params={prefs} onRemove={dropOne} />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="image"
+            text={EMPTY_TEXT}
+            help="加进图片后逐张给出目标体积与画质档位下的预估；只写副本，源文件不动。"
+          />
+        )}
         {results ? (
           <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
             {results.map((item) => (

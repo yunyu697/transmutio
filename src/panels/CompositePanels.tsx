@@ -15,6 +15,7 @@ import {
 } from "./shared";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { Icon } from "../components/Icon";
+import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, fmtTC, type StageSpec, type StageTrack } from "../components/EditStage";
 import { findMethod } from "../catalog";
@@ -220,7 +221,13 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
           <div className="wb-stage" data-pv="vmrg">
             <EditStage spec={stageSpec} />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="merge"
+            text={EMPTY_TEXT}
+            help="加进两段以上后按拼接顺序画轨，可以拖动换序、逐行撤掉；只有顺序会改变结果，参数对全批一致。"
+          />
+        )}
       </div>
 
       <aside className="inspector">
@@ -525,7 +532,13 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           <div className="wb-stage" data-pv="vmux">
             <EditStage spec={stageSpec} />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="mux"
+            text="先拖进一个视频，再拖进一条音轨"
+            help="两个入口都在右下「加入文件」：先选视频，再选音频。放进来后这里显示画面轨与音轨，能看时长对齐、能各自撤掉。"
+          />
+        )}
       </div>
 
       <aside className="inspector">
@@ -788,7 +801,13 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           <div className="wb-stage" data-pv="vgif">
             <EditStage spec={stageSpec} />
           </div>
-        ) : null}
+        ) : (
+          <EmptyHint
+            icon="gif"
+            text={EMPTY_TEXT}
+            help="加进视频后按截取区间画轨；帧率、画幅与抖动会影响成片体积，参数栏会给出预估。"
+          />
+        )}
       </div>
 
       <aside className="inspector">
