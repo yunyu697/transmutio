@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
 import { bytes, dur, timecode } from "../lib/measure";
+import { gate } from "../lib/runGate";
 import {
   AudioBitrateField,
   CommandFold,
@@ -726,7 +727,6 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     isSubtitle && params.subtitle.enabled && params.subtitle.mode === "hard" && params.speed !== 1;
   const subtitleBurnBlocked =
     isSubtitle && params.subtitle.enabled && params.subtitle.mode === "hard" && subtitleBurnUnavailable;
-  const subtitleBlocked = subtitleSoftContainerBad || subtitleSpeedConflict || subtitleBurnBlocked;
 
   const codecCaps = useMemo(
     () => (caps ? caps.videoEncoders.filter((e) => e.codec === params.codec) : []),
@@ -735,6 +735,51 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
   const containerSpec = findContainer(params.container) ?? VIDEO_CONTAINERS[0];
   const availableCodecs = useMemo(() => containerCodecs(caps, params.container), [caps, params.container]);
   const probeNotice = formatProbeNotice(ffmpegReady, caps);
+  // U-92：能不能开始只算一次。没文件时按钮身份是「加入文件」，不算阻塞；
+  // 有文件之后，任何一条不成立都直接让按钮不可点，并把同一句话放到 title 与底栏那一行。
+  const blocker = useMemo(() => {
+    if (!files.length) return null;
+    const segments = isSplit ? parseSegments(splitText) : null;
+    return gate(
+      !ffmpegReady && "未找到 ffmpeg：去设置里指一条可用的路径",
+      isSplit && !segments && "分段写成逐行「开始-结束」，例如 0-30",
+      isWatermark &&
+        params.watermark.enabled &&
+        params.watermark.mode === "text" &&
+        !params.watermark.text.trim() &&
+        "文字水印已开启：先在右栏填水印文字",
+      isWatermark &&
+        params.watermark.enabled &&
+        params.watermark.mode === "text" &&
+        !params.watermark.fontPath.trim() &&
+        "文字水印要用字体：先在右栏选一个 ttf / otf / ttc",
+      isWatermark &&
+        params.watermark.enabled &&
+        params.watermark.mode !== "text" &&
+        !params.watermark.path.trim() &&
+        "水印已开启：先在右栏选水印图片",
+      isSubtitle &&
+        params.subtitle.enabled &&
+        !params.subtitle.path.trim() &&
+        "字幕已开启：先选 srt / ass / ssa / vtt 文件",
+      subtitleSoftContainerBad && `${containerSpec.label} 不承载内嵌字幕轨：改 MP4 / MKV / MOV，或把字幕改成烧录`,
+      subtitleSpeedConflict && "变速时不能烧录字幕：改内嵌字幕，或把倍速设回 1",
+      subtitleBurnBlocked && "当前 FFmpeg 没有 libass：改内嵌字幕，或换带 libass 的 FFmpeg",
+    );
+  }, [
+    files.length,
+    ffmpegReady,
+    isSplit,
+    splitText,
+    isWatermark,
+    isSubtitle,
+    params.watermark,
+    params.subtitle,
+    containerSpec.label,
+    subtitleSoftContainerBad,
+    subtitleSpeedConflict,
+    subtitleBurnBlocked,
+  ]);
   const codecOptions = useMemo(
     () =>
       containerSpec.codecs.map((codec) => {
@@ -836,55 +881,9 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
   const start = async (extra?: MediaInfo[]) => {
     // 「加入文件」时新文件刚进 state，闭包里的 files 还是旧的，所以允许把这一批直接传进来。
     const list = extra && extra.length ? extra : files;
-    if (!list.length) {
-      toast("请先添加至少一个视频文件", "error");
-      return;
-    }
-    if (!ffmpegReady) {
-      toast("未找到 ffmpeg，无法开始转换", "error");
-      return;
-    }
+    // 前置条件已经在按钮与底栏那一行说完（U-92），这里只做兜底，不再弹 toast。
+    if (!list.length || blocker) return;
     const segments = isSplit ? parseSegments(splitText) : null;
-    if (isSplit && !segments) {
-      toast("分段格式应为逐行「开始-结束」（秒），例如 0-30；开始时间 ≥ 0 且结束必须大于开始", "error");
-      return;
-    }
-    if (isWatermark && params.watermark.enabled) {
-      if (params.watermark.mode === "text") {
-        if (!params.watermark.text.trim()) {
-          toast("文字水印已开启，请填写水印文字", "error");
-          return;
-        }
-        if (!params.watermark.fontPath.trim()) {
-          toast("文字水印已开启，请先选择字体文件（ttf / otf / ttc）", "error");
-          return;
-        }
-      } else if (!params.watermark.path.trim()) {
-        toast("水印已开启，请先选择水印图片（png / jpg / jpeg / webp）", "error");
-        return;
-      }
-    }
-    if (isSubtitle && params.subtitle.enabled) {
-      if (!params.subtitle.path.trim()) {
-        toast("字幕已开启，请先选择字幕文件（srt / ass / ssa / vtt）", "error");
-        return;
-      }
-      if (subtitleSoftContainerBad) {
-        toast(
-          `容器 ${containerSpec.label} 不承载内嵌字幕轨，请改 MP4/MKV/MOV 或改用烧录`,
-          "error",
-        );
-        return;
-      }
-      if (subtitleSpeedConflict) {
-        toast("变速时不能烧录字幕：请改为内嵌字幕，或把倍速设回 1", "error");
-        return;
-      }
-      if (subtitleBurnBlocked) {
-        toast("当前 FFmpeg 未包含 libass，无法烧录字幕：请改用内嵌字幕，或安装带 libass 的 FFmpeg", "error");
-        return;
-      }
-    }
     setStarting(true);
     try {
       // 水印 / 字幕关闭时不携带对应字段，保持与原逻辑完全一致。
@@ -2196,18 +2195,8 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             <button
               className="main"
               onClick={files.length ? () => void start() : addFiles}
-              disabled={starting || busy || subtitleBlocked}
-              title={
-                subtitleSoftContainerBad
-                  ? `容器 ${containerSpec.label} 不承载内嵌字幕轨，请改 MP4/MKV/MOV 或改用烧录`
-                  : subtitleSpeedConflict
-                    ? "变速时不能烧录字幕"
-                    : subtitleBurnBlocked
-                      ? "当前 FFmpeg 未包含 libass，无法烧录字幕"
-                      : files.length
-                        ? `按当前参数处理 ${files.length} 个文件`
-                        : "选择文件后先放进清单"
-              }
+              disabled={starting || busy || Boolean(blocker)}
+              title={blocker ?? (files.length ? `按当前参数处理 ${files.length} 个文件` : "选择文件后先放进清单")}
             >
               {files.length ? <Icon name="play" size={13} /> : null}
               {starting ? "正在入队…" : files.length ? startLabel : "加入文件"}
@@ -2242,7 +2231,9 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           ) : null}
         </div>
         <div className="fh">
-          {busyCount ? (
+          {blocker ? (
+            <span className="fh-stop">{blocker}</span>
+          ) : busyCount ? (
             <>队列还有 {busyCount} 个任务 · 参数只作用于新加入的文件</>
           ) : estimate ? (
             <>

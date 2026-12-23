@@ -2345,6 +2345,14 @@ input[aria-invalid="true"],
   font-weight: 600;
   color: var(--ds-color-text-2);
 }
+/* U-92：不能开始时，底栏这一行换成原因本身。平时它报估算，此刻报「缺什么、去哪补」；
+   文字用警告色（--ds-color-warn-ink 已经是能当文字用的那一支），单行省略，不撑高底栏。 */
+.bottombar .fh-stop {
+  color: var(--ds-color-warn-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* 主胶囊 + 「预检」（只有校验类方法才有这一个次级入口） */
 .addrow {
   display: flex;

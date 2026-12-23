@@ -1377,3 +1377,44 @@ GitHub 的解释只有一句：`Due to capacity constraints, jobs targeting macO
 第一次补发还踩到一条自错：`release` 作业按 tag 签出，于是跑的是 tag 里那份旧 `release-manifest.mjs`（那时还没有 `--partial`），v1.6.9 的 release 作业以 `缺少平台安装包：lgpl:darwin-aarch64` exit 1 —— 判据本身没问题，是「工具跟错了树」。改成「产物跟 tag、工具跟分支」后，三条全部通过。这条写进了 DT-1730 的第 5 条。
 
 **已知残余（未修，记录在案）**：`continue-on-error` 只覆盖 `failure`，不覆盖 `cancelled`——macOS 作业被系统取消时，整条 run 的结论仍是 `failure`（v1.6.10 与 v1.6.9 的 run 都是 `failure / macos=cancelled`，v1.6.8 是 `success / macos=success`）。Release 与资产不受影响，但这意味着「标签页上一个红勾」不再等于「这一版没发出去」：判断依据要看 `release` 与 `attach-macos` 两个作业，而不是 run 的总体结论。是否消掉这个红勾（例如把 macOS 改成按仓库变量开启的作业）留待下一轮决定。
+## 32. 第三十三轮：点了才报错，不如点之前就说（U-92）
+
+### 32.1 现象
+
+全仓 `start()` 里有一类守卫，形状都一样：按钮亮着，按下去才依次判条件，命中就 `toast(..., "error")` 返回。
+
+| 分区 | 前置守卫条数 | 代表 |
+|---|---|---|
+| 视频 | 10 | 「请先添加至少一个视频文件」「未找到 ffmpeg」「分段格式应为逐行…」「文字水印已开启，请填写水印文字」「字幕已开启，请先选择字幕文件」 |
+| 音频 | 8 | 「音频合并至少需要 2 个音频文件」「截取区间无效」「未找到 ffmpeg」 |
+| 图片 | 6 | 「图片转 GIF 至少需要 2 张图片」「GIF 帧率必须在 1–30 之间」「水印已开启，请先选择水印图片」 |
+| 合成 | 6 | 「合并至少需要 2 个视频文件」「请选择要使用的音频文件」 |
+| 高级 | 9 | 「请先添加图片序列」「写不了 EXIF」「转不了 AVIF」 |
+
+三个后果叠在一起：**按钮看不出能不能点**（`disabled` 只判 `busy / starting / 某个 blocked`）；**原因只在 toast 里活 3 秒**，消失后底栏又回去报「已加入 1 个文件」；**同一句话说得比需要的多**（「分段格式应为逐行「开始-结束」（秒），例如 0-30；开始时间 ≥ 0 且结束必须大于开始」）。
+
+### 32.2 改法
+
+| 位置 | 改前 | 改后 |
+|---|---|---|
+| 新 `src/lib/runGate.ts` | 无 | `gate(...reasons)` 取第一个不成立的原因，类型 `Gate = string \| null` |
+| `VideoPanel` | 10 条守卫散在 `start()` 里，逐条 toast | 一个 `blocker`（`useMemo`）算一次，覆盖 ffmpeg 路径 / 分段格式 / 文字水印缺字 / 缺字体 / 图片水印缺图 / 字幕缺文件 / 容器不承载内嵌轨 / 变速不能烧录 / 缺 libass；没文件时不算阻塞（那时按钮身份是「加入文件」） |
+| 主按钮 | `disabled={starting \|\| busy \|\| subtitleBlocked}`，`title` 一条分支串 | `disabled={starting \|\| busy \|\| Boolean(blocker)}`，`title={blocker ?? 处理 N 个文件}` |
+| 底栏那一行（`.fh`） | 只报估算 / 已加入 N 个文件 | 有 `blocker` 时换成原因（`.fh-stop`，`--ds-color-warn-ink`、单行省略），没有就照旧报估算 |
+| `start()` | 10 条前置 toast | `if (!list.length \|\| blocker) return;` 兜底，不再弹 toast；入队被后端拒绝仍 toast |
+
+### 32.3 判据沉淀
+
+1. **能不能开始只算一次**：前置条件算出的原因是一个字符串，按钮的 `disabled` / `title` 与底栏那一行共用它，不许各算各的。
+2. **点了不让点**：不可点时点击不产生 toast、队列不涨；toast 只留给运行时失败（后端拒单）。
+3. **原因写「怎么做」**：一句话给出补哪个字段、去哪补（「字幕已开启：先选 srt / ass / ssa / vtt 文件」），不复述判据本身。
+
+### 32.4 读数
+
+- `probe32-gate.mjs` 12/12 PASS（无文件时按钮是「加入文件」且可点 / 分段写坏 → disabled + title + 底栏同口径 / 写对 → 回到「开始分割」/ 点不可点按钮队列不涨且不 toast / 字幕开启未选文件 → 阻塞），`MUTATE=1` 时把 `disabled` 摘掉、把底栏原因清空 → 2 条变红（exit 1）。
+- 机侧（官方 CLI 包 1.7.0，`launch-behind.ps1`）：`pid=82988 hwnd=3670812 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=307 stolen=False fgKept=True`。
+- 实测色：禁用主按钮底 `color(srgb 0.043 0.165 0.336)`、字 `rgba(255,255,255,0.6)`；可用态底 `color(srgb 0 0.200941 0.42)`；底栏原因 `#8F5600`（`--ds-color-warn-ink`），底栏字 `rgb(80,101,131)`。
+
+### 32.5 没做的
+
+音频（8）、图片（6）、合成（6）、高级（9）四个分区仍是「点了才 toast」，切换器与 `.fh` 行也只在视频分区接了 `blocker`；下一轮按同一条判据搬完，台账 U-92 的延后理由里写着这条。
