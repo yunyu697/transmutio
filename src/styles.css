@@ -5065,15 +5065,22 @@ input[aria-invalid="true"],
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.85);
 }
+/* 预览卡的告警行（U-84）：.cb-warn / .rf-warn / .fp-warn / .fm-warn / .sq-warn / .fc-warn
+   六处曾各写一套字（字号 10 / 10.5 / 11 三种、行高 1.45 与 1.55、圆角 6 与 card 两种）——
+   同一句「这次会失败」在六个面板长得不一样。字与色只从这一条出去：
+   各面板保留自己的 margin / padding / 背景（位置与重量不同），不再各自定字。 */
+.cb-warn, .rf-warn, .fp-warn, .fm-warn, .sq-warn, .fc-warn {
+  font-size: var(--ds-type-role-caption);
+  line-height: 1.55;
+  color: var(--pv-warn-ink);
+  border-radius: var(--ds-radius-role-card);
+}
+
 .cb-warn {
   margin: 10px var(--ds-space-5) 0;
   padding: 8px 10px;
   border: var(--ds-border-hairline) solid var(--pv-warn-line);
-  border-radius: var(--ds-radius-role-card);
   background: var(--pv-warn-fill);
-  font-size: 11px;
-  line-height: 1.55;
-  color: var(--pv-warn-ink);
 }
 .cb-note {
   padding: 10px var(--ds-space-5) 12px;
@@ -5188,11 +5195,7 @@ input[aria-invalid="true"],
   margin: 8px var(--ds-space-5) 0;
   padding: 8px 10px;
   border: var(--ds-border-hairline) solid var(--pv-warn-line);
-  border-radius: var(--ds-radius-role-card);
   background: var(--pv-warn-fill-soft);
-  font-size: 10.5px;
-  line-height: 1.55;
-  color: var(--pv-warn-ink);
 }
 
 /* 图片加水印「水印落点」 */
@@ -5397,9 +5400,6 @@ input[aria-invalid="true"],
 .fc-warn {
   display: block;
   margin-top: 3px;
-  font-size: 10px;
-  line-height: 1.45;
-  color: var(--pv-warn-ink);
 }
 .fc-frame {
   position: relative;
@@ -5454,11 +5454,7 @@ input[aria-invalid="true"],
   margin: 10px var(--ds-space-5) 0;
   padding: 8px 10px;
   border: var(--ds-border-hairline) solid var(--pv-warn-line);
-  border-radius: var(--ds-radius-role-card);
   background: var(--pv-warn-fill-soft);
-  font-size: 10.5px;
-  line-height: 1.55;
-  color: var(--pv-warn-ink);
 }
 .fp .cb-sum {
   text-align: right;
@@ -6167,14 +6163,10 @@ input[aria-invalid="true"],
   margin: 10px var(--ds-space-5) 0;
   padding: 7px 10px;
   border: var(--ds-border-hairline) solid var(--pv-warn-line);
-  border-radius: var(--ds-radius-role-card);
   background: var(--pv-warn-fill-soft);
 }
 .fm-warn p {
   margin: 0;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: var(--pv-warn-ink);
 }
 .fm-warn p + p {
   margin-top: 4px;
@@ -6344,11 +6336,7 @@ input[aria-invalid="true"],
   margin: 0 var(--ds-space-5) 8px;
   padding: 7px 10px;
   border: var(--ds-border-hairline) solid var(--pv-warn-line);
-  border-radius: 6px;
   background: var(--pv-warn-fill);
-  font-size: 10.5px;
-  line-height: 1.55;
-  color: var(--pv-warn-ink);
 }
 .sq-warn.bad {
   border-color: var(--pv-danger-line);

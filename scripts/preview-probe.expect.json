@@ -1408,7 +1408,7 @@
         "sum": "3 帧 · 一遍 300 ms · 循环 0（无限）目标宽 3840 px（首图宽）",
         "gf": [
           847,
-          236
+          237
         ],
         "warn": [
           "画幅不一致（16:9 / 9:16 / 4:3）：后端会按首帧画幅统一，后加的图是被拉伸到这张画幅，不是留黑边。 想保持比例，先在这批图上用「裁剪」或「缩放」统一。"
@@ -1471,13 +1471,13 @@
         ]
       },
       "GIF 卡适配": {
-        "gfH": 281,
-        "scrollH": 279,
-        "clientH": 279,
+        "gfH": 282,
+        "scrollH": 280,
+        "clientH": 280,
         "clipped": false,
         "helpIn": {
-          "qBottom": 408,
-          "gfBottom": 409,
+          "qBottom": 410,
+          "gfBottom": 411,
           "inside": true
         }
       },
@@ -2443,7 +2443,7 @@
         "blank": null,
         "card": [
           765,
-          327
+          328
         ],
         "head": [
           763,
@@ -2591,7 +2591,7 @@
       "序列 1 张": {
         "card": [
           765,
-          464
+          467
         ],
         "strip": [
           763,
@@ -2606,7 +2606,7 @@
         "room": {
           "stage": [
             797,
-            488
+            491
           ],
           "gapBelow": 12,
           "gapRight": 16,
@@ -2617,7 +2617,7 @@
       "序列 2 张": {
         "card": [
           765,
-          438
+          439
         ],
         "strip": [
           763,
@@ -2636,7 +2636,7 @@
         "room": {
           "stage": [
             797,
-            462
+            463
           ],
           "gapBelow": 12,
           "gapRight": 16,
@@ -2865,7 +2865,7 @@
         "skin": "hig",
         "card": [
           765,
-          365
+          367
         ],
         "rows": 2,
         "warnBorder": "color(srgb 1 0.572549 0.188235 / 0.45)",
@@ -2924,7 +2924,7 @@
         "skin": "hig",
         "card": [
           765,
-          374
+          375
         ],
         "cardBg": "rgb(10, 12, 11)",
         "shotBorder": "rgba(255, 255, 255, 0.1)",
@@ -2985,7 +2985,7 @@
         "skin": "brand",
         "card": [
           765,
-          397
+          398
         ],
         "rows": 2,
         "warnBorder": "color(srgb 0.960784 0.647059 0.141176 / 0.45)",
@@ -3044,7 +3044,7 @@
         "skin": "brand",
         "card": [
           765,
-          388
+          390
         ],
         "cardBg": "rgb(10, 12, 11)",
         "shotBorder": "rgba(255, 255, 255, 0.1)",
@@ -4516,7 +4516,7 @@
         "sum": "3 帧 · 一遍 300 ms · 循环 0（无限）目标宽 3840 px（首图宽）",
         "gf": [
           847,
-          236
+          237
         ],
         "warn": [
           "画幅不一致（16:9 / 9:16 / 4:3）：后端会按首帧画幅统一，后加的图是被拉伸到这张画幅，不是留黑边。 想保持比例，先在这批图上用「裁剪」或「缩放」统一。"
@@ -4579,13 +4579,13 @@
         ]
       },
       "GIF 卡适配": {
-        "gfH": 281,
-        "scrollH": 279,
-        "clientH": 279,
+        "gfH": 282,
+        "scrollH": 280,
+        "clientH": 280,
         "clipped": false,
         "helpIn": {
-          "qBottom": 408,
-          "gfBottom": 409,
+          "qBottom": 410,
+          "gfBottom": 411,
           "inside": true
         }
       },
@@ -5551,7 +5551,7 @@
         "blank": null,
         "card": [
           765,
-          327
+          328
         ],
         "head": [
           763,
@@ -5699,7 +5699,7 @@
       "序列 1 张": {
         "card": [
           765,
-          464
+          467
         ],
         "strip": [
           763,
@@ -5714,7 +5714,7 @@
         "room": {
           "stage": [
             797,
-            488
+            491
           ],
           "gapBelow": 12,
           "gapRight": 16,
@@ -5725,7 +5725,7 @@
       "序列 2 张": {
         "card": [
           765,
-          438
+          439
         ],
         "strip": [
           763,
@@ -5744,7 +5744,7 @@
         "room": {
           "stage": [
             797,
-            462
+            463
           ],
           "gapBelow": 12,
           "gapRight": 16,
@@ -5978,7 +5978,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-21T11:53:20.245Z",
+  "updatedAt": "2026-12-23T07:46:31.269Z",
   "env": {
     "default": {
       "platform": "win32-x64",
@@ -6010,43 +6010,6 @@
     }
   },
   "history": [
-    {
-      "at": "2026-12-08T13:17:32.752Z",
-      "mode": "skins",
-      "via": "accept",
-      "head": "14efee6",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "158",
-        "node": "22.23.2"
-      },
-      "changeCount": 2,
-      "changes": [
-        "皮肤 序列裁切 hig.seg[1][2]  \"rgb(30, 30, 30)\" → \"rgb(70, 70, 70)\"",
-        "皮肤 序列裁切 brand.seg[1][2]  \"rgb(18, 26, 36)\" → \"rgb(30, 41, 55)\""
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
-    {
-      "at": "2026-12-09T04:14:06.852Z",
-      "mode": "default",
-      "via": "accept",
-      "head": "5ce666c",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "158",
-        "node": "22.23.2"
-      },
-      "changeCount": 1,
-      "changes": [
-        "卡片注册.cards  长度 13 → 16"
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
     {
       "at": "2026-12-09T04:14:07.232Z",
       "mode": "skins",
@@ -6679,6 +6642,66 @@
         "皮肤 brand.svg[1]  822 → 843",
         "皮肤 EXIF brand.btn[0]  1128 → 1251",
         "皮肤 EXIF brand.btn[1]  812 → 833"
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
+    },
+    {
+      "at": "2026-12-23T07:43:25.479Z",
+      "mode": "default",
+      "via": "accept",
+      "head": "03aa5db",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "22.23.2"
+      },
+      "changeCount": 11,
+      "changes": [
+        "GIF 默认 10fps.gf[1]  236 → 237",
+        "GIF 卡适配.gfH  281 → 282",
+        "GIF 卡适配.scrollH  279 → 280",
+        "GIF 卡适配.clientH  279 → 280",
+        "GIF 卡适配.helpIn.qBottom  408 → 410",
+        "GIF 卡适配.helpIn.gfBottom  409 → 411",
+        "序列默认.card[1]  327 → 328",
+        "序列 1 张.card[1]  464 → 467",
+        "序列 1 张.room.stage[1]  488 → 491",
+        "序列 2 张.card[1]  438 → 439",
+        "序列 2 张.room.stage[1]  462 → 463"
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
+    },
+    {
+      "at": "2026-12-23T07:46:31.269Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "03aa5db",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "22.23.2"
+      },
+      "changeCount": 15,
+      "changes": [
+        "GIF 默认 10fps.gf[1]  236 → 237",
+        "GIF 卡适配.gfH  281 → 282",
+        "GIF 卡适配.scrollH  279 → 280",
+        "GIF 卡适配.clientH  279 → 280",
+        "GIF 卡适配.helpIn.qBottom  408 → 410",
+        "GIF 卡适配.helpIn.gfBottom  409 → 411",
+        "序列默认.card[1]  327 → 328",
+        "序列 1 张.card[1]  464 → 467",
+        "序列 1 张.room.stage[1]  488 → 491",
+        "序列 2 张.card[1]  438 → 439",
+        "序列 2 张.room.stage[1]  462 → 463",
+        "皮肤 EXIF hig.card[1]  365 → 367",
+        "皮肤 序列 hig.card[1]  374 → 375",
+        "皮肤 EXIF brand.card[1]  397 → 398",
+        "皮肤 序列 brand.card[1]  388 → 390"
       ],
       "envForced": false,
       "envDiff": null,
