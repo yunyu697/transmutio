@@ -117,9 +117,8 @@ export function GifFrames({
         </div>
       </div>
 
-      {files.length < 2 ? (
-        <div className="fp-warn">图片转 GIF 至少要 2 张：现在只有 {files.length} 张，按钮会停在「加入文件」。</div>
-      ) : null}
+      {/* U-86：表头已经给出帧数、按钮自己写着「加入文件」，警告只说还差几张 */}
+      {files.length < 2 ? <div className="fp-warn">还差 {2 - files.length} 张才能成片。</div> : null}
       {mixed ? (
         <div className="fp-warn">
           画幅不一致（{distinct.join(" / ")}）：后端会按首帧画幅统一，后加的图是被拉伸到这张画幅，不是留黑边。
@@ -131,8 +130,9 @@ export function GifFrames({
           目标宽 {gif.maxWidth} 比首图 {firstWidth} 还宽：这一步只是放大，画面会变糊、体积会明显变大。
         </div>
       ) : null}
+      {/* U-86：缺什么表头已经写了（「目标宽 — px（首图宽）」+「画幅未知」），这里只给出口 */}
       {first && firstWidth === 0 ? (
-        <div className="fp-warn">读不到首图宽度：后端会拒绝这次任务。请先在右栏填「最大宽度」。</div>
+        <div className="fp-warn">先在右栏填「最大宽度」，否则后端会拒绝。</div>
       ) : null}
 
       <div className="gf-strip" ref={stripRef}>

@@ -102,7 +102,9 @@ export function AvifPlan({
               <b title={file.path}>{file.name}</b>
               <span className="fp-why">
                 {name(from)} → AVIF
-                {verdict.dir === "bad" ? " · 这一张不会产出文件" : " · 画面不变、尺寸不变"}
+                {/* 被拦的结果由 `.fp-dim` 的「不进编码」说一次（U-86：行内两行分工，
+                    这一行说方向与画面，那一行说结果），卡级警告已经按文件名列过谁能转 */}
+                {verdict.dir === "bad" ? "" : " · 画面不变、尺寸不变"}
               </span>
               <span className="fp-dim">
                 源 {file.sizeBytes ? formatBytes(file.sizeBytes) : "体积未知"} · {dim} ·{" "}

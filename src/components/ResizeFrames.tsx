@@ -106,10 +106,12 @@ export function ResizeFrames({
                   {!known
                     ? "读不到尺寸，无法推算缩放"
                     : !edge
-                      ? "上限是「保持原尺寸」：不缩放，只重编码格式与质量"
+                      ? // U-86：「不缩放」表头与 `.rf-dim` 的「（原样）」各说过一次，行内只说设定
+                        "上限是「保持原尺寸」"
                       : shrinks
                         ? `长边 ${Math.max(row.w, row.h)} 超上限 ${edge}，等比 ×${factor.toFixed(2)}${cropped ? "（先裁剪）" : ""}${rotated ? "（先旋转）" : ""}`
-                        : `长边 ${Math.max(row.w, row.h)} 未超上限 ${edge}，不缩放`}
+                        : // U-86：「不缩放」由表头说一次，行内只给这一行自己的数字
+                        `长边 ${Math.max(row.w, row.h)} 未超上限 ${edge}`}
                 </span>
               </div>
 
@@ -152,16 +154,15 @@ export function ResizeFrames({
         })}
       </ul>
 
+      {/* U-86：「都不会缩放」「上限保持原尺寸」表头已经写过，这一条只说调到多少才会缩 */}
       {edge && rows.length > 0 && shrinkCount === 0 && unknown < rows.length ? (
         <div className="rf-warn">
-          上限 {edge} 没有小过这批图的最长边：这次不会缩放任何一张，只按格式与质量重编码。
-          想真的变小，就把最长边调到比它们更小的值。
+          上限 {edge} 没有小过这批图的最长边：把最长边调到比它更小的值才会缩。
         </div>
       ) : null}
+      {/* U-86：这一屏不缩的事表头与行内都写过了，这一条只留出口 */}
       {!edge ? (
-        <div className="rf-warn">
-          最长边是「保持原尺寸」：所有图都不缩放，只做格式与质量重编码。要缩尺寸请在右栏「尺寸」里选一个上限。
-        </div>
+        <div className="rf-warn">要缩尺寸就在右栏「尺寸」里选一个上限。</div>
       ) : null}
 
       <Help>

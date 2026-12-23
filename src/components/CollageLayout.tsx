@@ -117,10 +117,10 @@ export function CollageLayout({
         </div>
       </div>
 
+      {/* U-86：放不下几张、网格多大，表头的「（N 张放不下）」已经写了；这里只说后果与两个出口 */}
       {over > 0 ? (
         <div className="fp-warn">
-          网格 {cols}×{rows} 最多放 {capacity} 张，现在 {files.length} 张：后端会直接拒绝这次任务。
-          把「行数」改到能放下（至少 {Math.ceil(files.length / cols)} 行），或先移出 {over} 张。
+          放不下的 {over} 张后端会直接拒绝整批：把「行数」改到 ≥ {Math.ceil(files.length / cols)}，或先移出 {over} 张。
         </div>
       ) : null}
       {broken ? (

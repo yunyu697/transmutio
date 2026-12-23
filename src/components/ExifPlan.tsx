@@ -197,8 +197,9 @@ export function ExifPlan({
             <div className="fp-name">
               <b title={file.path}>{file.name}</b>
               <span className="fp-why">
-                {LABEL[ext] ?? (ext ? ext.toUpperCase() : "未知格式")} ·{" "}
-                {ok ? "副本 → 同名文件，源图不动" : "这一张不会产出副本"}
+                {LABEL[ext] ?? (ext ? ext.toUpperCase() : "未知格式")}
+                {/* 能不能写由 `.fp-dim` 的「不进写入」说一次（U-86）；这一行只说格式与落盘方式 */}
+                {ok ? " · 副本 → 同名文件，源图不动" : ""}
               </span>
               <span className="fp-dim">
                 源 {file.sizeBytes ? formatBytes(file.sizeBytes) : "体积未知"} ·{" "}
