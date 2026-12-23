@@ -1375,3 +1375,5 @@ GitHub 的解释只有一句：`Due to capacity constraints, jobs targeting macO
 | v1.6.8 | success | success | success | success | **success** | success | **success** | 27（含 4 个 dmg/sig） | win + darwin + linux（无 `skipped`） |
 
 第一次补发还踩到一条自错：`release` 作业按 tag 签出，于是跑的是 tag 里那份旧 `release-manifest.mjs`（那时还没有 `--partial`），v1.6.9 的 release 作业以 `缺少平台安装包：lgpl:darwin-aarch64` exit 1 —— 判据本身没问题，是「工具跟错了树」。改成「产物跟 tag、工具跟分支」后，三条全部通过。这条写进了 DT-1730 的第 5 条。
+
+**已知残余（未修，记录在案）**：`continue-on-error` 只覆盖 `failure`，不覆盖 `cancelled`——macOS 作业被系统取消时，整条 run 的结论仍是 `failure`（v1.6.10 与 v1.6.9 的 run 都是 `failure / macos=cancelled`，v1.6.8 是 `success / macos=success`）。Release 与资产不受影响，但这意味着「标签页上一个红勾」不再等于「这一版没发出去」：判断依据要看 `release` 与 `attach-macos` 两个作业，而不是 run 的总体结论。是否消掉这个红勾（例如把 macOS 改成按仓库变量开启的作业）留待下一轮决定。
