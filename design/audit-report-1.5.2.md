@@ -1363,3 +1363,15 @@ GitHub 的解释只有一句：`Due to capacity constraints, jobs targeting macO
 - `scripts/release-manifest.mjs`：新增 `--partial`，缺席平台进 `skipped` 字段。
 - `scripts/preview-README.md`：`release-gates` 块补 `build-macos`（3 步）与 `attach-macos`（2 步），`guard` 的 provenance 加 `--sha`，`release` 的清单加 `--partial`；口径段落从「14 步」改「19 步」。
 - `preview-gates.json`：`--write --note` 盖新快照（发版 19 步）。
+
+### 31.5 补发结果（同一天验完两种路径）
+
+三轮 `workflow_dispatch` 全部走完，`--partial` 与 `attach-macos` 各被验证一次：
+
+| tag | guard | ui-gate | windows | linux | macOS | release | attach | 资产 | 清单平台 |
+|---|---|---|---|---|---|---|---|---|---|
+| v1.6.10 | success | success | success | success | queued→skipped | success | skipped | 23 | win + linux（`skipped: darwin`） |
+| v1.6.9 | success | success | success | success | cancelled | success | skipped | 23 | win + linux（`skipped: darwin`） |
+| v1.6.8 | success | success | success | success | **success** | success | **success** | 27（含 4 个 dmg/sig） | win + darwin + linux（无 `skipped`） |
+
+第一次补发还踩到一条自错：`release` 作业按 tag 签出，于是跑的是 tag 里那份旧 `release-manifest.mjs`（那时还没有 `--partial`），v1.6.9 的 release 作业以 `缺少平台安装包：lgpl:darwin-aarch64` exit 1 —— 判据本身没问题，是「工具跟错了树」。改成「产物跟 tag、工具跟分支」后，三条全部通过。这条写进了 DT-1730 的第 5 条。
