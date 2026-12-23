@@ -597,11 +597,9 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
     if (!picks.length) return toast("请先添加图片", "error");
     if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
-    if (picks.length > params.cols * rows) {
-      return toast(`当前网格 ${params.cols}x${rows} 最多放 ${params.cols * rows} 张，已超出`, "error");
-    }
-    if (!colorOk) return toast(`底色「${params.background}」不是合法的 #RRGGBB`, "error");
-    if (!cellOk) return toast("拼图单元格的宽高必须大于 0", "error");
+    // 版式放不下 / 底色非法 / 单元格为 0：这三条已经写在主区那行 `.fp-warn` 与按钮 title 上，
+    // 按钮本身也是 disabled，同一句话不再从 Toast 里说第二遍（U-83）。
+    if (blocked) return;
     setStarting(true);
     try {
       const paths = picks.map((file) => file.path);

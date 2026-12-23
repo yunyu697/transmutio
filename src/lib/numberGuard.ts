@@ -61,17 +61,28 @@ function fieldLabel(el: HTMLInputElement): string {
   return text || "这个数字";
 }
 
+/**
+ * 越界要说人话，不能只换个红边框：`title` 只在鼠标停住时出现，键盘用户和「不知道自己错在哪」的人拿不到。
+ * 所以在所属 `.field` 上挂一行 `data-issue`，由 CSS 的 `::after` 画成字段下方那一行提示（U-83）。
+ * 一个字段只有这一种提示形状：边框 + 一行字 + title（悬停补充），不再往别处（Toast/主区）复制同一句话。
+ */
 function markInvalid(el: HTMLInputElement, invalid: boolean, text = "") {
+  const field = el.closest(".field");
   if (invalid) {
     el.setAttribute("aria-invalid", "true");
     el.dataset.numInvalid = "1";
     // 记下原 title，别把控件本来的说明永久覆盖掉。
     if (el.dataset[TITLE_KEY] == null) el.dataset[TITLE_KEY] = el.getAttribute("title") ?? "";
     el.title = text ? `只能填 ${text}` : el.title;
+    if (field) {
+      if (text) field.setAttribute("data-num-issue", `只能填 ${text}`);
+      else field.removeAttribute("data-num-issue");
+    }
     return;
   }
   if (el.getAttribute("aria-invalid") === "true") el.removeAttribute("aria-invalid");
   delete el.dataset.numInvalid;
+  field?.removeAttribute("data-num-issue");
   const original = el.dataset[TITLE_KEY];
   if (original != null) {
     if (original) el.title = original;
@@ -89,6 +100,14 @@ function writeThrough(el: HTMLInputElement, value: number) {
   el.value = String(value);
 }
 
+/** 受控输入把越界值夹回边界时用：不是错误，是「你的值被换成了什么」。 */
+function markClamped(el: HTMLInputElement, value: number, text: string) {
+  if (el.getAttribute("aria-invalid") === "true") el.removeAttribute("aria-invalid");
+  delete el.dataset.numInvalid;
+  const field = el.closest(".field");
+  if (field && text) field.setAttribute("data-num-issue", `已按 ${value} 采用（只能填 ${text}）`);
+}
+
 /** 编辑中：只做标记，不动用户正在敲的字。 */
 export function guardNumberInput(event: { target: EventTarget | null }) {
   const el = numberTarget(event);
@@ -101,6 +120,15 @@ export function guardNumberInput(event: { target: EventTarget | null }) {
   const { min, max } = boundsOf(el);
   const bad = outOfRange(value, min, max);
   markInvalid(el, bad, bad ? rangeText(min, max) : "");
+  if (!bad) return;
+  // 面板的 onChange 常常自己 clamp（CRF 填 999 → state 变 34，且不再触发 input 事件），
+  // 于是这一帧还是「越界红」，下一帧字段已经显示 34：不复查就会出现「值合法、旁边却说只能填 16–34」
+  // 的假红。等这一帧过去按**当前值**重判，夹回时说「已按 N 采用」（U-83）。
+  requestAnimationFrame(() => {
+    const next = el.valueAsNumber;
+    if (!Number.isFinite(next) || outOfRange(next, min, max)) return;
+    markClamped(el, next, rangeText(min, max));
+  });
 }
 
 /** 失焦：夹回边界并说明原因；值本来就在范围内就只是清标记。 */

@@ -1864,6 +1864,14 @@ input[aria-invalid="true"],
   border-color: var(--ds-color-danger);
   box-shadow: inset 0 0 0 1px var(--ds-color-danger);
 }
+/* 越界的**文字**（U-83）：.field 是列向 flex，所以在字段下方长出一行，收在同一个形状里——
+   边框 + 这一行 + title 三件套，别再把同一句「只能填 0–34」抄到主区和 Toast。只在越界时存在。 */
+.field[data-num-issue]::after {
+  content: attr(data-num-issue);
+  font-size: var(--ds-type-role-caption);
+  color: var(--ds-color-danger);
+  line-height: 1.35;
+}
 
 /* 参数栏（U-26/U-27）：间距按「关系」取数，分组靠结构线分层。
    组标题↔首字段 8（control，标题就是该组字段的标签层）
