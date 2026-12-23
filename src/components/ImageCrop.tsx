@@ -95,17 +95,24 @@ export function ImageCrop({
           const visH = win ? Math.max(0, Math.min(win.h, h0 - win.y)) : h0;
           const ww = Math.max(2, Math.round(visW * scale));
           const wh = Math.max(2, Math.round(visH * scale));
-          const warn = !win
-            ? "读不到尺寸，无法推算裁剪窗"
+          // 一行的状态只有一处出口（U-85）：越界以前在这行说三遍——`.fc-why` 报矩形、`.fc-dim` 报「越界」、
+          // `.fc-warn` 再整句复述并重复"后端会拒绝"（整批的后果已由表头 `.cb-sum` 说过）。
+          // 现在 `.fc-dim` 是唯一的行内状态行：说结果，越界时说**改多少才落得下**。
+          const bad = !!win?.invalid;
+          const dim = !win
+            ? "输出未知"
             : win.invalid
-              ? params.cropMode === "custom"
-                ? win.w <= 0 || win.h <= 0
-                  ? "宽或高为 0：后端会直接拒绝"
-                  : `矩形 ${win.w}×${win.h} @ (${win.x}, ${win.y}) 超出源图 ${w0}×${h0}：后端会直接拒绝`
-                : "裁剪窗无效"
-              : win.full && params.cropMode !== "none"
-                ? "矩形等于整张图：裁了等于没裁"
-                : null;
+              ? win.w <= 0 || win.h <= 0
+                ? "宽或高为 0"
+                : win.w > w0 || win.h > h0
+                  // 尺寸就超了：「x 最多…」这种说法在这个分支会算成 0，等于什么都没说
+                  ? `宽高超过源图 ${w0}×${h0}`
+                  : `越界：x 最多 ${w0 - win.w}、y 最多 ${h0 - win.h}`
+              : // 「裁了等于没裁」不进这一行：`.fc-why` 已经写了「左右各裁 0 px、上下各裁 0 px」，
+                // 这一行只留客观结果（保留多少、输出多大）。
+                `保留 ${win.w}×${win.h}（${(kept ?? 0).toFixed(1)}%） · 输出 ${dims.w}×${dims.h}${
+                  dims.factor < 1 ? `（缩到 ${params.maxEdge}）` : ""
+                }`;
           return (
             <li key={file.path} className="fc-row">
               <div className="fc-name">
@@ -119,16 +126,7 @@ export function ImageCrop({
                         ? `居中内接 ${params.cropRatio} · 左右各裁 ${sideCut} px、上下各裁 ${vertCut} px`
                         : `x ${win.x}, y ${win.y} · ${win.w}×${win.h} px`}
                 </span>
-                <span className="fc-dim">
-                  {!win
-                    ? "输出未知"
-                    : win.invalid
-                      ? `保留 ${win.w}×${win.h} 越界 · 输出 —`
-                      : `保留 ${win.w}×${win.h}（${(kept ?? 0).toFixed(1)}%） · 输出 ${dims.w}×${dims.h}${
-                          dims.factor < 1 ? `（缩到 ${params.maxEdge}）` : ""
-                        }`}
-                </span>
-                {warn ? <span className="fc-warn">{warn}</span> : null}
+                <span className={`fc-dim${bad ? " bad" : ""}`}>{dim}</span>
               </div>
 
               <div className="fc-frame" style={{ width: fw, height: fh }}>

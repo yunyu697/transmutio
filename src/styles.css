@@ -5065,11 +5065,12 @@ input[aria-invalid="true"],
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.85);
 }
-/* 预览卡的告警行（U-84）：.cb-warn / .rf-warn / .fp-warn / .fm-warn / .sq-warn / .fc-warn
-   六处曾各写一套字（字号 10 / 10.5 / 11 三种、行高 1.45 与 1.55、圆角 6 与 card 两种）——
-   同一句「这次会失败」在六个面板长得不一样。字与色只从这一条出去：
-   各面板保留自己的 margin / padding / 背景（位置与重量不同），不再各自定字。 */
-.cb-warn, .rf-warn, .fp-warn, .fm-warn, .sq-warn, .fc-warn {
+/* 预览卡的告警行（U-84）：.cb-warn / .rf-warn / .fp-warn / .fm-warn / .sq-warn
+   五处曾各写一套字（字号 10 / 10.5 / 11 三种、行高 1.45 与 1.55、圆角 6 与 card 两种）——
+   同一句「这次会失败」在几个面板长得不一样。字与色只从这一条出去：
+   各面板保留自己的 margin / padding / 背景（位置与重量不同），不再各自定字。
+   裁剪卡的 `.fc-warn` 已在 U-85 里并进 `.fc-dim`（一行只留一处状态出口），故不在此列。 */
+.cb-warn, .rf-warn, .fp-warn, .fm-warn, .sq-warn {
   font-size: var(--ds-type-role-caption);
   line-height: 1.55;
   color: var(--pv-warn-ink);
@@ -5393,13 +5394,13 @@ input[aria-invalid="true"],
 .fc-dim {
   display: block;
   margin-top: 2px;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.38);
+  font-size: var(--ds-type-role-caption);
+  color: rgba(255, 255, 255, 0.52);
   font-variant-numeric: tabular-nums;
 }
-.fc-warn {
-  display: block;
-  margin-top: 3px;
+/* 行内状态只有这一行（U-85）：越界 / 整张图 用告警字色，不再另起一行长句 */
+.fc-dim.bad {
+  color: var(--pv-warn-ink);
 }
 .fc-frame {
   position: relative;

@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-23T08:50:59.231Z",
-  "head": "0226af4",
-  "yardstick": "b07469028f6a6a9f",
-  "baseline": "73adbfd76f601500d4a26d37a99971dd4b9373609eca6c62294f237fea22a4c2",
+  "sealedAt": "2026-12-23T10:39:46.629Z",
+  "head": "647ad92",
+  "yardstick": "acabb41c670f3a31",
+  "baseline": "355778dc709b81171a5caccb4ebafc51a4a650900f58f075c189c8f79e291c40",
   "inputs": {
     "count": 74,
-    "digest": "ff1b8eae79428799b3c5cd1677e719789ccf761d3af6b5b6de41f567d1b82e08",
+    "digest": "1aa7a3bc902a74ed00b718d22e02d20cd000bccac9a553a49753c1eed8e2043f",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "7fa42911b1575b246fbc14e9c84db79105089c947327d8930002a7fb467519b4"
+        "digest": "b1fee5d10c4cc295600e2a2cdfe2a54633891ef2d16143b3d229cc38790243b5"
       },
       {
         "path": "package.json",
-        "digest": "bd2eb06a3043383697c0c71223bb4954f9b7dd9f431ea5a38bde0ed496876d02"
+        "digest": "731de4c09c31d121b11c2473cc9b7af8c3651ac4d79a8122212640e7cb3334a2"
       },
       {
         "path": "src/App.tsx",
@@ -106,7 +106,7 @@
       },
       {
         "path": "src/components/ImageCrop.tsx",
-        "digest": "242b07642b033769461e313ee9de39f9ef82345aa7d6e2c9ff4e6bf61505fd1f"
+        "digest": "64ecb18c5164acef356dfd54e650aeea9ddf411ffcd0b0601e8a7baa1947aa9f"
       },
       {
         "path": "src/components/ImageWatermark.tsx",
@@ -290,7 +290,7 @@
       },
       {
         "path": "src/styles.css",
-        "digest": "e928949de5b599d742e36c3fbe03e1ea5f6594baa7e2ab203f9cfaf4f65f89c7"
+        "digest": "7e3d556c636751a4f27dcc74b6ba78055133011c9f7ea6b3633a374e3b61397a"
       },
       {
         "path": "src/styles/design-system-tokens.css",
@@ -308,9 +308,9 @@
   },
   "reports": {
     "default": {
-      "digest": "9ee0792182b2c6cbcba8636de7003b0e7c076394805c6ce1c8eec4f0d9501212",
-      "generatedAt": "2026-12-23T07:49:01.375Z",
-      "judgeStamp": "2026-12-23T07:49:01.371Z",
+      "digest": "3c654814440591c8969e689cfdd3dabd0d8e3cf54a93f4e2bd9e0895e28d110a",
+      "generatedAt": "2026-12-23T10:33:48.606Z",
+      "judgeStamp": "2026-12-23T10:33:48.601Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -322,9 +322,9 @@
       }
     },
     "skins": {
-      "digest": "60a68c624d297a0659fe81ca3a843865eac305da593db06cec640a8beb2ef22c",
-      "generatedAt": "2026-12-23T07:49:32.896Z",
-      "judgeStamp": "2026-12-23T07:49:32.890Z",
+      "digest": "e2e253234ca3cf57b2dce6935b72cc56737ee688d3c116b47a3bf93e857e263d",
+      "generatedAt": "2026-12-23T10:34:18.818Z",
+      "judgeStamp": "2026-12-23T10:34:18.812Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
