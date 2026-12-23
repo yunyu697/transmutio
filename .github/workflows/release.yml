@@ -3,9 +3,31 @@ name: Release（CI 出包，三平台）
 # 唯一发布路径：推送 v* 标签即由 CI 构建三平台安装包、生成 SHA256SUMS 并创建 Release。
 # 不再手工上传同名附件（手工 Release 与工作流并存会出现两个 Release 或附件被覆盖）。
 # 安装包不包含 FFmpeg 二进制；正文必须如实写「未签名」。
+#
+# 2026-12-24 起：macOS 不再卡住整条发布链。
+# v1.6.8 / v1.6.9 / v1.6.10 连续三次都是 Windows、Linux、ui-gate、guard 全绿，
+# 只因为 `build (macos-latest)` 被 GitHub 以「arm64 跑道容量」取消（同一注解约 10 次），
+# `release` 因为 needs 里含 macOS 一律 skipped —— 三个版本至今没有任何 Release 资产。
+# 现在的口径：
+#   · `release` 只等 windows / linux 两段构建 + ui-gate，到货即发；
+#   · 清单用 `release-manifest.mjs --partial`，缺席的平台写进 `skipped`，不写进平台表；
+#   · macOS 段照旧跑（continue-on-error，不阻断），真跑绿了由 `attach-macos` 把 dmg
+#     补进同一条 Release 并重算清单与校验和；
+#   · 迟到也没关系：`workflow_dispatch` 传 tag 就能只补 macOS（macos_only）。
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag（如 v1.6.10）；手动触发时必填"
+        required: true
+        type: string
+      macos_only:
+        description: "只补 macOS 资产（Release 已存在时用，不重建两平台）"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -13,8 +35,13 @@ permissions:
   checks: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
+
+env:
+  # 所有步骤只认这一个 tag：push 时是 ref_name，手动触发时是输入。
+  TAG: ${{ inputs.tag || github.ref_name }}
+  MACOS_ONLY: ${{ inputs.macos_only == true }}
 
 jobs:
   # 版本闸门：tag 必须等于版本文件，段位 ≤10，alpha 序号单调递增且不带前导零。
@@ -22,8 +49,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # alpha 序号要跟历史 tag 比较，必须取全量 tag（默认浅克隆拿不到）。
+      # 手动触发时签出的是输入的那个 tag，不是分支头 —— 否则校验的是别的版本的树。
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
           fetch-tags: true
       - uses: actions/setup-node@v4
@@ -32,7 +61,7 @@ jobs:
       - name: 版本规则自测（反例必须被拦）
         run: node scripts/version-rules-test.mjs
       - name: tag 与版本文件一致
-        run: node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
+        run: node scripts/check-version.mjs --tag "$TAG"
       # tag 可以打在一个从没走过 CI 的提交上（本地打 tag 直接 push、或在分支上打 tag）。
       # 下面五步不启浏览器、不编 Rust、不需要 npm ci（都是纯静态读文件），合计约 3 s，
       # 用来确保「这一版发出去的时候，判据清单、文档承诺、封印与源码至少是自洽的」。
@@ -49,10 +78,11 @@ jobs:
       # 上面五步只证明「这个提交的判据自洽」，证明不了「这个提交被量过」——几何判据只在
       # 本机报告里（samples/ 是 gitignore 的）。所以再问一次 GitHub：这个 sha 的三条作业绿过没有。
       # 判不了（无 token / 还在跑 / 没有记录）一律 19，不放行。
+      # 手动触发时 GITHUB_SHA 是分支头，必须改成签出来的那个提交。
       - name: 发版来历（这个提交必须有一个绿过的 CI）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/check-release-provenance.mjs
+        run: node scripts/check-release-provenance.mjs --sha "$(git rev-parse HEAD)"
 
   # 界面判据：引导页三场景的结构断言（居中对齐、按钮不溢出、弹窗无残留）。
   # 与 build 并行，不放进 guard —— guard 要保持"秒级、只读文件"，一旦塞进浏览器，
@@ -60,9 +90,12 @@ jobs:
   # 这里失败 = Release 不发布（release 同时 needs 这个和 build）。
   ui-gate:
     needs: guard
+    if: ${{ inputs.macos_only != true }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -89,16 +122,14 @@ jobs:
             samples/setup-ui-*.png
           if-no-files-found: warn
 
+  # Windows / Linux：发布只需要这两段。macOS 挪到下面独立的 build-macos，不参与 needs。
   build:
     needs: guard
+    if: ${{ inputs.macos_only != true }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # macOS 排第一个：它的 runner 池最紧张，v1.5.1 曾排队 15 分钟被取消。
-          # 提前投递让它在其他两个平台编译时并行排队，而不是等前两个跑完才开始排。
-          - os: macos-latest
-            platform: macos
           - os: windows-latest
             platform: windows
           - os: ubuntu-22.04
@@ -106,13 +137,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        if: matrix.platform != 'macos'
         with:
           workspaces: src-tauri -> target
       - name: 安装 Linux 系统依赖
@@ -129,41 +161,28 @@ jobs:
         shell: bash
         run: |
           # 两个变体共用 src-tauri/target/release，后构建的会把同目录的可执行文件顶掉；
-          # 校验一律取 build-flavor 归档到 dist-artifacts 的那份副本（macOS 是 .app 内的二进制）。
+          # 校验一律取 build-flavor 归档到 dist-artifacts 的那份副本。
           case "${{ matrix.platform }}" in
             windows)
               BIN="$(ls dist-artifacts/lgpl/*portable.exe | head -1)"
               GBIN="$(ls dist-artifacts/gpl/*portable.exe | head -1)" ;;
-            macos)
-              # build-flavor 每次构建前都 rmSync(bundle)：后一个变体构建时，前一个的 .app 已被删掉。
-              # 1.5.0 / 1.5.1 前几次发布都栽在这里——校验时 target 里已经找不到 .app，不是在猜名字。
-              # 与 windows 同口径：校验取 dist-artifacts 里归档的便携副本，macOS 上就是 .app 内的主程序。
-              BIN="$(ls dist-artifacts/lgpl/*-portable | head -1)"
-              GBIN="$(ls dist-artifacts/gpl/*-portable | head -1)"
-              test -f "$BIN" || { echo "找不到 lgpl 便携副本"; ls -la dist-artifacts/lgpl || true; exit 1; }
-              test -f "$GBIN" || { echo "找不到 gpl 便携副本"; ls -la dist-artifacts/gpl || true; exit 1; }
-              chmod +x "$BIN" "$GBIN"
-              echo "macOS 校验对象：$BIN / $GBIN" ;;
             *) BIN="src-tauri/target/release/Transmutio"; GBIN="src-tauri/target/release/Transmutio GPL" ;;
           esac
-          node scripts/check-version.mjs --tag "$GITHUB_REF_NAME" --skip-alpha-sequence --binary "$BIN"
-          node scripts/check-version.mjs --tag "$GITHUB_REF_NAME" --skip-alpha-sequence --binary "$GBIN"
+          node scripts/check-version.mjs --tag "$TAG" --skip-alpha-sequence --binary "$BIN"
+          node scripts/check-version.mjs --tag "$TAG" --skip-alpha-sequence --binary "$GBIN"
       - name: 生成 SHA256SUMS
         run: node scripts/release-checksums.mjs
       # 真实转码冒烟：不启窗口，直接驱动与应用同一份任务核心 + 系统 ffmpeg。
       # 失败不阻断出包（安装包本身已由上面的构建与 --version 校验把关），但结果会进日志与制品。
-      - name: 安装 ffmpeg（macOS）
-        if: matrix.platform == 'macos'
-        run: command -v ffmpeg >/dev/null || brew install ffmpeg
-      - name: 真实转码冒烟（Linux / macOS，无窗口）
-        if: matrix.platform != 'windows'
+      - name: 真实转码冒烟（Linux，无窗口）
+        if: matrix.platform == 'linux'
         continue-on-error: true
         shell: bash
         run: |
           ffmpeg -version | head -1
           cargo run --manifest-path src-tauri/Cargo.toml --features dev-tools --bin headless-check -- "samples/core-e2e-${{ matrix.platform }}.json"
       - name: 上传真实转码报告
-        if: always() && matrix.platform != 'windows'
+        if: always() && matrix.platform == 'linux'
         uses: actions/upload-artifact@v4
         with:
           name: core-e2e-${{ matrix.platform }}-report
@@ -179,12 +198,77 @@ jobs:
             dist-artifacts/SHA256SUMS
           if-no-files-found: error
 
+  # macOS：照旧跑（这条跑道容量最紧，越早投递越好），但失败不拖别人下水。
+  # continue-on-error 只影响本作业的结论，`needs.build-macos.result` 仍是真实的 success/failure，
+  # attach-macos 据此决定补不补。
+  build-macos:
+    needs: guard
+    continue-on-error: true
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: 构建 LGPL 变体
+        run: npm run build:lgpl
+      - name: 构建 GPL 变体
+        run: npm run build:gpl
+      - name: 校验产物 --version 与 tag 一致
+        shell: bash
+        run: |
+          # build-flavor 每次构建前都 rmSync(bundle)：后一个变体构建时，前一个的 .app 已被删掉。
+          # 1.5.0 / 1.5.1 前几次发布都栽在这里——校验取 dist-artifacts 里归档的便携副本。
+          BIN="$(ls dist-artifacts/lgpl/*-portable | head -1)"
+          GBIN="$(ls dist-artifacts/gpl/*-portable | head -1)"
+          test -f "$BIN" || { echo "找不到 lgpl 便携副本"; ls -la dist-artifacts/lgpl || true; exit 1; }
+          test -f "$GBIN" || { echo "找不到 gpl 便携副本"; ls -la dist-artifacts/gpl || true; exit 1; }
+          chmod +x "$BIN" "$GBIN"
+          echo "macOS 校验对象：$BIN / $GBIN"
+          node scripts/check-version.mjs --tag "$TAG" --skip-alpha-sequence --binary "$BIN"
+          node scripts/check-version.mjs --tag "$TAG" --skip-alpha-sequence --binary "$GBIN"
+      - name: 生成 SHA256SUMS
+        run: node scripts/release-checksums.mjs
+      - name: 安装 ffmpeg（macOS）
+        run: command -v ffmpeg >/dev/null || brew install ffmpeg
+      - name: 真实转码冒烟（macOS，无窗口）
+        continue-on-error: true
+        shell: bash
+        run: |
+          ffmpeg -version | head -1
+          cargo run --manifest-path src-tauri/Cargo.toml --features dev-tools --bin headless-check -- "samples/core-e2e-macos.json"
+      - name: 上传真实转码报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-e2e-macos-report
+          path: samples/core-e2e-macos.json
+          if-no-files-found: warn
+      - name: 上传本平台产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-macos
+          path: |
+            dist-artifacts/lgpl/*
+            dist-artifacts/gpl/*
+            dist-artifacts/SHA256SUMS
+          if-no-files-found: error
+
   release:
     # UI 判据没绿就不发布：出包绿只证明编得过，证不了点击落点是对的。
+    # 不再 needs macOS：一条跑道被取消，不该让另外两个平台的包压着不发。
     needs: [build, ui-gate]
+    if: ${{ inputs.macos_only != true }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -210,25 +294,26 @@ jobs:
           # 不走命令行参数，避免密钥出现在进程参数与日志里。
           for f in dist-flat/*.msi dist-flat/*.exe dist-flat/*.dmg dist-flat/*.deb dist-flat/*.AppImage; do
             echo "signing $f"
-            npx --yes @tauri-apps/cli@2 signer sign --app-version "${GITHUB_REF_NAME#v}" "$f"
+            npx --yes @tauri-apps/cli@2 signer sign --app-version "${TAG#v}" "$f"
           done
           # 每个安装包都必须有 .sig，缺失即失败（不做"未签名照发"的降级）。
           for f in dist-flat/*.msi dist-flat/*.exe dist-flat/*.dmg dist-flat/*.deb dist-flat/*.AppImage; do
             test -f "$f.sig" || { echo "缺少签名：$f.sig"; exit 1; }
           done
       - name: 生成 updater 清单（latest.json / latest-gpl.json，含签名）
-        # 清单里的 signature 直接取 .sig 内容；缺签名或缺平台包时该步骤失败。
-        run: node scripts/release-manifest.mjs --flat dist-flat --tag "$GITHUB_REF_NAME"
+        # --partial：macOS 缺席也出清单（缺席平台写进 skipped），到货后由 attach-macos 重算。
+        run: node scripts/release-manifest.mjs --flat dist-flat --tag "$TAG" --partial
       - name: 合并三平台 SHA256SUMS（文件名按 GitHub 资产名归一，含 .sig）
-        run: node scripts/release-checksums.mjs --flat dist-flat --normalize-names dist-release/SHA256SUMS
+        run: node scripts/release-checksums.mjs --flat dist-flat --normalize-names dist-flat/SHA256SUMS
       - name: 确认本版本 Release 说明存在
-        run: test -f "release-notes/${GITHUB_REF_NAME}.md" || { echo "缺少 release-notes/${GITHUB_REF_NAME}.md"; exit 1; }
+        run: test -f "release-notes/${TAG}.md" || { echo "缺少 release-notes/${TAG}.md"; exit 1; }
       - name: 创建 / 更新 Release
         uses: softprops/action-gh-release@v2
         with:
-          prerelease: ${{ contains(github.ref_name, '-alpha') }}
-          name: Transmutio ${{ github.ref_name }}
-          body_path: release-notes/${{ github.ref_name }}.md
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-alpha') }}
+          name: Transmutio ${{ inputs.tag || github.ref_name }}
+          body_path: release-notes/${{ inputs.tag || github.ref_name }}.md
           files: |
             dist-flat/*.msi
             dist-flat/*.exe
@@ -238,5 +323,69 @@ jobs:
             dist-flat/*.sig
             dist-flat/latest.json
             dist-flat/latest-gpl.json
-            dist-release/SHA256SUMS
-          fail_on_unmatched_files: true
+            dist-flat/SHA256SUMS
+          fail_on_unmatched_files: false
+
+  # macOS 到货后补进同一条 Release：先等发布出现（最多 40 分钟），再把已发布资产下载下来，
+  # 和 macOS 的 dmg 放一起重算清单与校验和，然后以资产覆盖方式上传。
+  # 只在 macOS 真跑绿时执行；被取消就什么都不做——不伪造、不补空壳。
+  attach-macos:
+    needs: [build-macos]
+    if: ${{ always() && needs.build-macos.result == 'success' && inputs.macos_only != true }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 等 Release 出现（同一次推送里 release 作业先跑完）
+        shell: bash
+        run: |
+          for i in $(seq 1 80); do
+            if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+              echo "Release $TAG 已存在（第 $i 次探测）"; exit 0
+            fi
+            echo "第 $i 次：Release 还没出现，30 s 后再看"; sleep 30
+          done
+          echo "40 分钟内没等到 Release $TAG，放弃补发（发布链本身可能红着）"; exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: installers-macos
+          path: dist-mac
+      - name: 取回已发布资产
+        run: |
+          mkdir -p dist-flat
+          gh release download "$TAG" --dir dist-flat --pattern '*'
+      - name: 并入 macOS 安装包
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for f in dist-mac/*/*.dmg dist-mac/*.dmg; do mv "$f" dist-flat/; done
+          ls -la dist-flat | head -40
+      - name: 给 dmg 出签名（配置了私钥 secret 才执行）
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for f in dist-flat/*.dmg; do
+            if [ -f "$f.sig" ]; then continue; fi
+            npx --yes @tauri-apps/cli@2 signer sign --app-version "${TAG#v}" "$f"
+            test -f "$f.sig" || { echo "缺少签名：$f.sig"; exit 1; }
+          done
+      - name: 重算清单（这次三平台齐全）与校验和
+        run: |
+          node scripts/release-manifest.mjs --flat dist-flat --tag "$TAG"
+          node scripts/release-checksums.mjs --flat dist-flat --normalize-names dist-flat/SHA256SUMS
+      - name: 以资产覆盖方式补进 Release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" dist-flat/*.dmg dist-flat/*.dmg.sig dist-flat/latest.json dist-flat/latest-gpl.json dist-flat/SHA256SUMS --clobber
+          gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join("  ")'

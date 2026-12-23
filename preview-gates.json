@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-09T05:22:06.997Z",
+  "updatedAt": "2026-12-23T22:51:49.531Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -50,7 +50,7 @@
       "check-preview-docs.mjs",
       "check-preview-gates.mjs",
       "preview-seal.mjs --portable",
-      "check-release-provenance.mjs"
+      "check-release-provenance.mjs --sha"
     ],
     "ui-gate": [
       "setup-ui-check.mjs"
@@ -60,7 +60,16 @@
       "check-version.mjs --tag --skip-alpha-sequence --binary",
       "release-checksums.mjs"
     ],
+    "build-macos": [
+      "check-version.mjs --tag --skip-alpha-sequence --binary",
+      "check-version.mjs --tag --skip-alpha-sequence --binary",
+      "release-checksums.mjs"
+    ],
     "release": [
+      "release-manifest.mjs --flat --tag --partial",
+      "release-checksums.mjs --flat --normalize-names"
+    ],
+    "attach-macos": [
       "release-manifest.mjs --flat --tag",
       "release-checksums.mjs --flat --normalize-names"
     ]
@@ -76,7 +85,9 @@
     "releaseSteps.guard": 8,
     "releaseSteps.ui-gate": 1,
     "releaseSteps.build": 3,
-    "releaseSteps.release": 2
+    "releaseSteps.build-macos": 3,
+    "releaseSteps.release": 2,
+    "releaseSteps.attach-macos": 2
   },
   "history": [
     {
@@ -161,6 +172,12 @@
       "at": "2026-12-09T05:22:06.823Z",
       "head": "d13db80",
       "note": "1.5.2 版本号与发行说明",
+      "gates": 14
+    },
+    {
+      "at": "2026-12-23T22:51:49.406Z",
+      "head": "fb771e8",
+      "note": "发版链摘掉 macOS：build-macos 独立作业 3 步、attach-macos 2 步、guard 的 provenance 加 --sha、release 清单加 --partial",
       "gates": 14
     }
   ]
