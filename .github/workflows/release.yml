@@ -266,9 +266,14 @@ jobs:
     if: ${{ inputs.macos_only != true }}
     runs-on: ubuntu-latest
     steps:
+      # 这里的签出**故意不跟 tag**：安装包来自 tag 那棵树（build 作业负责签出 tag），
+      # 但生成清单、校验和、拼接正文的是「工具」，必须用当前分支这一版。
+      # 2026-12-24 实测：跟 tag 签出会让补发 v1.6.9 时跑的是 tag 里的旧 release-manifest.mjs
+      # （那时还没有 --partial），于是「macOS 缺席」又被判成 exit 1，补发照样卡死。
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -306,7 +311,17 @@ jobs:
       - name: 合并三平台 SHA256SUMS（文件名按 GitHub 资产名归一，含 .sig）
         run: node scripts/release-checksums.mjs --flat dist-flat --normalize-names dist-flat/SHA256SUMS
       - name: 确认本版本 Release 说明存在
-        run: test -f "release-notes/${TAG}.md" || { echo "缺少 release-notes/${TAG}.md"; exit 1; }
+        # 说明文件按 tag 取：分支上的已入库版通常也有，但补发老版本时以 tag 里那份为准。
+        shell: bash
+        run: |
+          mkdir -p release-notes
+          if [ -f "release-notes/${TAG}.md" ]; then
+            echo "用分支上的 release-notes/${TAG}.md"
+          else
+            git show "${TAG}:release-notes/${TAG}.md" > "release-notes/${TAG}.md" \
+              || { echo "缺少 release-notes/${TAG}.md（分支与 tag 里都没有）"; exit 1; }
+            echo "用 tag 里的 release-notes/${TAG}.md"
+          fi
       - name: 创建 / 更新 Release
         uses: softprops/action-gh-release@v2
         with:
@@ -336,9 +351,11 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      # 同 release：工具跟分支这一版，不跟 tag。
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
       - uses: actions/setup-node@v4
         with:
           node-version: 20
