@@ -1418,3 +1418,10 @@ GitHub 的解释只有一句：`Due to capacity constraints, jobs targeting macO
 ### 32.5 没做的
 
 音频（8）、图片（6）、合成（6）、高级（9）四个分区仍是「点了才 toast」，切换器与 `.fh` 行也只在视频分区接了 `blocker`；下一轮按同一条判据搬完，台账 U-92 的延后理由里写着这条。
+### 32.6 补记：CI 抓到的第 33 条断言
+
+推 tag 后 `release` 的 `guard` 立刻拦下，理由两条都对：这个提交还没有绿过的 CI，且 `frontend` 结论是 failure。红在格式静态断言 `视频面板阻止容器不兼容与变速 + 烧录`（31/32）：它按字面匹配「**请改 MP4/MKV/MOV 或改用烧录**」这句旧文案，并找 `disabled={…}` 里含 `subtitleBlocked` 的那颗按钮——U-92 之后这三条约束并进了 `blocker`，句子也改写成「改 MP4 / MKV / MOV，或把字幕改成烧录」。
+
+改法不是把断言删了，是让它跟着判据走：现在断言两件事——主按钮的 `disabled` 里必须有 `blocker`，且 `blocker` 里必须含 `SUBTITLE_SOFT_CONTAINERS` / `subtitleSoftContainerBad` / `subtitleSpeedConflict` / 「不承载内嵌字幕轨」/ 新文案 / 「变速时不能烧录字幕」六个 token，本地 32/32 通过。顺带把 tag 撤了重打（`v1.7.0` 撤远端 + 本地删除，等这一提交的 CI 绿了再重新打）。
+
+教训写在坑台账：**按字面匹配 UI 文案的断言，改文案那一刻就该一起改**，而且文案 token 越具体越脆；能断言结构（谁吃谁）就别断言措辞。
