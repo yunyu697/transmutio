@@ -11,9 +11,10 @@ name: Release（CI 出包，三平台）
 # 现在的口径：
 #   · `release` 只等 windows / linux 两段构建 + ui-gate，到货即发；
 #   · 清单用 `release-manifest.mjs --partial`，缺席的平台写进 `skipped`，不写进平台表；
-#   · macOS 段照旧跑（continue-on-error，不阻断），真跑绿了由 `attach-macos` 把 dmg
-#     补进同一条 Release 并重算清单与校验和；
-#   · 迟到也没关系：`workflow_dispatch` 传 tag 就能只补 macOS（macos_only）。
+#   · macOS 段默认不跑（见 build-macos 的 if）：那条 arm64 跑道长期没容量，投递后能排几小时，
+#     而一条 run 要所有作业都出结论才结束 —— 于是每个 tag 的 run 永远停在 pending。
+#     要 dmg 时用 `workflow_dispatch` 传 `macos_only=true`，或把仓库变量 `BUILD_MACOS` 设为 true；
+#     真跑绿了由 `attach-macos` 把 dmg 补进同一条 Release 并重算清单与校验和。
 on:
   push:
     tags: ["v*"]
@@ -198,11 +199,15 @@ jobs:
             dist-artifacts/SHA256SUMS
           if-no-files-found: error
 
-  # macOS：照旧跑（这条跑道容量最紧，越早投递越好），但失败不拖别人下水。
-  # continue-on-error 只影响本作业的结论，`needs.build-macos.result` 仍是真实的 success/failure，
-  # attach-macos 据此决定补不补。
+  # macOS：默认不投递。这条 arm64 跑道长期没有容量，作业投出去只是排队，
+  # 而 run 要等所有作业都出结论才结束 —— 结果是每个 tag 的 run 永远 pending、
+  # 页面上一片「排队中」，看不出这版到底发没发。要 dmg 就显式点：
+  # 仓库变量 BUILD_MACOS=true，或 workflow_dispatch 传 macos_only=true。
+  # continue-on-error 仍保留：真跑起来被取消/失败也不拖别的作业，
+  # `needs.build-macos.result` 是真实结论，attach-macos 据此决定补不补。
   build-macos:
     needs: guard
+    if: ${{ inputs.macos_only == true || vars.BUILD_MACOS == 'true' }}
     continue-on-error: true
     runs-on: macos-latest
     steps:
