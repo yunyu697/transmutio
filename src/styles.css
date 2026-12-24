@@ -2471,6 +2471,11 @@ input[aria-invalid="true"],
   opacity: 1;
   box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }
+/* 上方放不下时向下展开：引导页的问号贴着视口顶，向上展开会被裁掉半截（U-95）。 */
+.help.drop .help-body {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
 
 /* 校验类方法主区不画画面：写清为什么不画、去哪看 */
 .wb-blank {
@@ -3121,7 +3126,10 @@ input[aria-invalid="true"],
   padding: var(--ds-space-7) var(--ds-space-8);
   display: flex;
   justify-content: center;
+  /* 卡片垂直居中：引导页只有一张卡，靠上排会在下方留一大片空（U-95）。
+     `safe` 兜住矮窗：内容比视口高时退回 flex-start，不会把标题挤到视口外（无空间时居中等于切头）。 */
   align-items: flex-start;
+  align-items: safe center;
 }
 .setup-card {
   width: min(760px, 100%);
@@ -3138,15 +3146,14 @@ input[aria-invalid="true"],
   gap: var(--ds-space-5);
   align-items: flex-start;
 }
-.setup-head h1 {
-  font-size: var(--ds-type-role-page);
-  margin: 0 0 var(--ds-space-3);
+.setup-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
 }
-.setup-head p {
+.setup-title h1 {
+  font-size: var(--ds-type-role-page);
   margin: 0;
-  font-size: var(--ds-type-role-body);
-  line-height: var(--ds-leading-loose);
-  color: var(--ds-color-text-2);
 }
 .setup-ico {
   width: var(--ds-control-h-xl);
@@ -3238,10 +3245,6 @@ input[aria-invalid="true"],
   align-items: center;
   border-top: 1px solid var(--ds-color-line);
   padding-top: var(--ds-space-5);
-}
-.setup-foot .sub {
-  font-size: var(--ds-type-role-body);
-  color: var(--ds-color-text-muted);
 }
 
 /* 引导页的合规说明：只留一行小字 + 问号，原文收进气泡（U-77）。 */

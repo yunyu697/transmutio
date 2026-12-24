@@ -1515,3 +1515,52 @@ CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disable
 ### 34.6 补记
 
 探针第 6 条「改回自动查找后不再弹错」在反证轮被上一步那条还没消失的 toast 读成 FAIL——这不是产品问题，是探针读得太早。改成先等 5.2 s 再判、且 `count()` 为 0 时按「无 toast」处理，两个轮次都干净。改 TSX 时还踩了一次 PowerShell：双引号里的 `${…}` 会被展开成空串，`.Replace` 静默不命中，带模板字符串的替换一律改用单引号传参。
+
+## 35. 第三十六轮：引导页只给出口，不给说明书（U-95）
+
+### 35.1 现象（1.7.2 实机取证：剥掉 PATH 里的 ffmpeg）
+
+把 `Transmutio GPL_1.7.2_x64-portable.exe` 复制到 `%TEMP%\nofmpeg172\`，PATH 只留 `C:\Windows\system32;C:\Windows`，屏幕外起包——整屏确实被引导页接管（`.bottombar` 0、任务列表 0），U-94 的结论成立。但这一屏自己有三处问题：
+
+| # | 看到什么 | 为什么会这样 |
+| --- | --- | --- |
+| 1 | 卡头两段变体说明、三步各一段解释、底部「不自动下载 · 不代替你接受许可 · 不引入 nonfree 编码器」，一屏全是字 | 引导页是 U-77~U-80 之前写的，说明文字没收进问号 |
+| 2 | 底部压着一条红框「初始化失败：未找到 ffmpeg，无法探测编码能力」 | `bootTools` 把 `probeCapabilities` 的失败与 `resolveTools` 的失败放在同一个 catch 里，而没 ffmpeg 时前者必然失败 |
+| 3 | 状态栏印「未找到 FFmpeg / Transmutio GPL · x264/x265 缺失 / 软编 — · 硬编 0 / 运行 0 · 排队 0」 | 状态栏没按相位分支，引导页上照旧渲染工作台才有意义的读数 |
+
+### 35.2 判据
+
+- **能走到的一屏里，出口必须一眼可见，解释只在问号里**：引导页要回答的只有「现在缺什么、有哪四条路」，产品承诺与校验细节进 `?`。
+- **状态栏只报这一屏真有的东西**：没 ffmpeg 就没有编码能力、也没有队列，不印占位读数。
+- **浮层不能出视口**：问号气泡贴到视口顶时必须改向下展开，而不是被切半截。
+
+### 35.3 改法
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/components/SetupWizard.tsx` | 卡头、三步、开发覆盖各段说明收进 `Help`；步骤 2 只留一行「选标注 GPL 的构建：Windows 用 full 或 release。」（61 字 → 37 字）；删掉底部三连承诺 |
+| `src/components/Help.tsx` | 打开时用 `useLayoutEffect` 量上方空间，不够就加 `.drop` |
+| `src/styles.css` | `.setup` 先 `flex-start` 再 `align-items: safe center`（居中但矮窗退回贴顶）；新增 `.setup-title` 把问号摆到标题同一行；删 `.setup-head p` / `.setup-foot .sub`；新增 `.help.drop .help-body` |
+| `src/App.tsx` | `probeCapabilities` 单独 try，本机无 ffmpeg 时只 `logger.warn`，有 ffmpeg 却失败才往上抛；引导态状态栏不渲染变体胶囊 / 编码能力 / 队列三段 |
+| `scripts/setup-ui-check.mjs` | 在 `assertSetupLayout` 里加「引导页只留出口不留说明书」（常驻段落 ≤1 且 ≤60 字，元信息行不算）；nonfree 那条从「状态栏印 nonfree」改成「nonfree 结论有明确出口 + 状态栏不印空的编码与队列」；GPL 说明改读 `.setup-head .help-body` |
+
+### 35.4 读数
+
+- `npm run build` 通过（check:colors 197 条、check-measure-imports、tsc 0）；`formats-check` 32/32。
+- `npm run verify:ui`：106 PASS / 0 FAIL → **110 PASS / 0 FAIL**。
+- `npm run ship`：两段 0/0（default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0），无漂移；结构戳两段通过。
+- 实机（官方 CLI 包 1.7.3，屏幕外）：无 ffmpeg 那次 `pid=94088 hwnd=15664236 offscreen=True visibleMs=0 visibleSamples=0 positioned=371 stolen=False fgKept=True`；正常态那次 `pid=60116 hwnd=9569678 visibleMs=0 fgKept=True`。
+- `probe35-setup.mjs`：20/20 PASS；`MUTATE=1` 注回「软编 — · 硬编 0」与 73 字说明段 → 2 条 FAIL（3 / 4，exit 1）。
+- 同包正常态回归 5/5：`.setup` 为 0、底栏在、状态栏 `FFmpeg 9.1-full_build-www.gyan.dev · Transmutio GPL · x264/x265 可用 · 软编 6 · 硬编 2 · 并发 4`、0 条 toast。
+- 读数：引导页常驻段落仅 1 条 37 字；5 个问号（卡头 + 三步 + 合规）；气泡 320×73、top 128 / bottom 201（视口 845）；卡片居中上 176 / 下 176。
+
+### 35.5 没做的
+
+- 没给引导页加「先看看界面」的跳过后门：没 ffmpeg 时主区所有转换都做不了，进去只会看到一片灰按钮——那是 U-94 刚删掉的那类假出口。
+- 没改引导页的三条出口本身（内置下载 / 打开下载页 / 选择本地文件），也没动下载清单与校验逻辑。
+
+### 35.6 补记（自错）
+
+1. 第一版把 `.setup` 直接写成 `align-items: center`。在 1400×880 被系统压到 405 px CSS 高的视口里，卡片比容器高 88 px，居中把标题和底部同时挤到视口外（截图上下各 −44）。改成 `align-items: flex-start; align-items: safe center;`——无空间时自动退回贴顶。
+2. 问号气泡默认向上展开（`.help-body { bottom: calc(100% + 6px) }`）。引导页卡头贴着视口顶，点开后气泡飞出屏幕，截图上只剩半截，探针也因此新增「气泡完整在视口内」这条断言；修法是 `Help` 打开时量上方空间，不足加 `.drop`。
+3. 探针第一版用 `page.locator(".setup-head .help-q").click()` 收起气泡，被展开的气泡自身挡住（`intercepts pointer events`）——改用 `Escape`（`Help` 本来就监听 Esc）。

@@ -185,7 +185,7 @@ export function SetupWizard({
           <div className="setup-ico">
             <Icon name="film" size={20} />
           </div>
-          <div>
+          <div className="setup-title">
             <h1>
               {isGplVariant
                 ? found
@@ -195,7 +195,7 @@ export function SetupWizard({
                   ? "当前 FFmpeg 不符合 LGPL 许可路线"
                   : "第一次使用：先准备 FFmpeg"}
             </h1>
-            <p>
+            <Help>
               {isGplVariant ? (
                 <>
                   转换由 FFmpeg 子进程完成。这是 <b>GPL 版</b>（{flavor?.productName ?? "Transmutio GPL"}），
@@ -208,7 +208,7 @@ export function SetupWizard({
                   组件，也不会在后台静默下载可执行文件。
                 </>
               )}
-            </p>
+            </Help>
           </div>
         </div>
 
@@ -232,12 +232,14 @@ export function SetupWizard({
 
         <ol className="setup-steps">
           <li>
-            <b>{isGplVariant ? "自动下载 GPL 构建（可选）" : "自动下载 LGPL 构建（可选）"}</b>
-            <p>
-              只从内置清单里登记的包下载：官方发布 + 多个加速镜像，失败按顺序回退并显示当前来源。
-              无论哪个来源，落盘前都按<b>内置 SHA-256</b> 校验，镜像给的文件一律不采信；
-              校验不通过会直接拒绝，不会留下半个文件。
-            </p>
+            <b>
+              {isGplVariant ? "自动下载 GPL 构建（可选）" : "自动下载 LGPL 构建（可选）"}
+              <Help>
+                只从内置清单里登记的包下载：官方发布 + 多个加速镜像，失败按顺序回退并显示当前来源。
+                无论哪个来源，落盘前都按<b>内置 SHA-256</b> 校验，镜像给的文件一律不采信；
+                校验不通过会直接拒绝，不会留下半个文件。
+              </Help>
+            </b>
             {ffmpegEntry ? (
               <>
                 <div className="setup-row">
@@ -298,19 +300,22 @@ export function SetupWizard({
           </li>
 
           <li>
-            <b>{isGplVariant ? "获取 GPL 构建" : "获取 LGPL 构建"}</b>
+            <b>
+              {isGplVariant ? "获取 GPL 构建" : "获取 LGPL 构建"}
+              <Help>
+                下载源可修改，并会保存在本机设置里。Linux 用发行版提供的 ffmpeg 通常够用
+                （GPL 版要求 GPL 构建）；macOS 需自行确认构建选项。
+              </Help>
+            </b>
             <p>
+              选标注 <b>{isGplVariant ? "GPL" : "LGPL"}</b> 的构建：
               {isGplVariant ? (
                 <>
-                  打开下载页后请选择明确标注 <b>GPL</b> 的构建（Windows 推荐 gyan.dev 的
-                  <code>full</code> 或 <code>release</code> 构建，含 libx264 / libx265；Linux 用发行版的
-                  ffmpeg 通常已是 GPL；macOS 需自行确认构建选项）。下载源可修改并会保存在本机设置里。
+                  Windows 用 <code>full</code> 或 <code>release</code>。
                 </>
               ) : (
                 <>
-                  打开下载页后请选择明确标注 <b>LGPL</b> 的构建（Windows 可选 BtbN 的
-                  <code>-lgpl</code> 资产；Linux 用发行版提供的 ffmpeg；macOS 需自行确认构建选项）。
-                  下载源可修改并会保存在本机设置里。
+                  Windows 用 <code>-lgpl</code> 资产。
                 </>
               )}
             </p>
@@ -328,10 +333,12 @@ export function SetupWizard({
           </li>
 
           <li>
-            <b>选择已下载的 ffmpeg 可执行文件</b>
-            <p>
-              只读取版本、构建配置、哈希与编码器列表来判断许可与可用性；不会执行转换，也不会修改源文件。
-            </p>
+            <b>
+              选择已下载的 ffmpeg 可执行文件
+              <Help>
+                只读取版本、构建配置、哈希与编码器列表来判断许可与可用性；不会执行转换，也不会修改源文件。
+              </Help>
+            </b>
             <div className="setup-row">
               <button className="btn primary" onClick={() => void pick()} disabled={busy !== null}>
                 <Icon name="plus" size={14} />
@@ -411,10 +418,12 @@ export function SetupWizard({
 
           {found && gplBlocked && !isGplVariant && (flavor?.devOverrideAvailable ?? true) ? (
             <li>
-              <b>本机已有构建，仅作开发使用</b>
-              <p>
-                继续使用 {found.path} 会引入 GPL 组件。该选择只影响本机，不会被写入分发配置。
-              </p>
+              <b>
+                本机已有构建，仅作开发使用
+                <Help>
+                  继续使用 {found.path} 会引入 GPL 组件。该选择只影响本机，不会被写入分发配置。
+                </Help>
+              </b>
               <button className="btn" onClick={onDevOverride}>
                 仅本机开发：允许 GPL
               </button>
@@ -447,9 +456,6 @@ export function SetupWizard({
           <button className="btn ghost" onClick={onReprobe} disabled={probing || busy !== null}>
             重新检测
           </button>
-          <span className="sub">
-            不自动下载 · 不代替你接受许可 · 不引入 nonfree 编码器
-          </span>
         </div>
       </section>
     </main>

@@ -315,6 +315,11 @@ async function assertSetupLayout(page, add) {
       card: card ? { w: Math.round(box(card).width), x: Math.round(box(card).x) } : null,
       stackedCount: stacked.length,
       stacked,
+      // 引导页只留出口，不留说明书（U-95）：常驻段落至多一条短句，其余都该收进问号。
+      prose: [...document.querySelectorAll(".setup-head p, .setup-steps p")].map((el) => ({
+        where: el.closest("li") ? "step" : "head",
+        chars: (el.textContent || "").trim().length,
+      })),
     };
   });
 
@@ -341,6 +346,11 @@ async function assertSetupLayout(page, add) {
     "没有逐字竖排的文字块",
     layout.stackedCount === 0,
     layout.stackedCount ? `发现 ${layout.stackedCount} 处：${JSON.stringify(layout.stacked)}` : "0 处",
+  );
+  add(
+    "引导页只留出口不留说明书",
+    layout.prose.length <= 1 && layout.prose.every((p) => p.chars <= 60),
+    layout.prose.length ? `常驻段落 ${JSON.stringify(layout.prose)}` : "0 段常驻说明",
   );
 }
 
@@ -480,11 +490,15 @@ async function scenarioNonfree(browser, origin, results) {
   add("GPL 默认拒绝提示", innerNote.includes("GPL"), innerNote);
 
   add("提供仅本机开发的显式开关", (await count(page, ".setup-steps li:has-text('仅本机开发：允许 GPL')")) === 1, "开发覆盖入口存在");
+  // 引导页接管时状态栏只留 ffmpeg 状态与版本（U-95）：nonfree 的结论由引导页黄条给出，
+  // 状态栏不再印「Transmutio · nonfree」和空的编码/队列读数。
   const status = await text(page, ".statusbar");
+  const reason = await text(page, ".setup-card > .note");
+  add("nonfree 结论有明确出口", reason.includes("nonfree"), reason.replace(/\s+/g, " ").slice(0, 90));
   add(
-    "状态栏标注 nonfree 构建",
-    status.includes("Transmutio · nonfree"),
-    status.replace(/\s+/g, " ").slice(0, 100),
+    "引导页状态栏不印空的编码与队列",
+    !status.includes("软编") && !status.includes("排队") && !status.includes("Transmutio ·"),
+    `状态栏 ${status.replace(/\s+/g, " ").slice(0, 80)}`,
   );
 
   const installed = await page.evaluate(() =>
@@ -519,7 +533,8 @@ async function scenarioGplVariant(browser, origin, results) {
   const title = await text(page, ".setup-head h1");
   add("GPL 版标题文案", title === "第一次使用：先准备 GPL 构建的 FFmpeg", title);
   await assertSetupLayout(page, add);
-  const intro = await text(page, ".setup-head p");
+  // 卡头那段说明收进了问号（U-95）：文本仍在 DOM 里，探针读气泡内容而不是常驻段落。
+  const intro = await text(page, ".setup-head .help-body");
   add("GPL 版说明文案", intro.includes("GPL 版") && intro.includes("libx264"), intro.replace(/\s+/g, " ").slice(0, 100));
   const placeholder = await page.locator(".setup-steps > li:nth-child(2) .setup-row input").getAttribute("placeholder");
   add("GPL 版默认下载源指向 gyan.dev", placeholder === "https://www.gyan.dev/ffmpeg/builds/", `placeholder=${placeholder}`);

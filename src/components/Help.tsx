@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export interface HelpProps {
   /** 气泡里说什么。只放「为什么」「边界」「后端会怎样」这类解释，不放操作步骤。 */
@@ -19,8 +19,22 @@ export interface HelpProps {
  */
 export function Help({ children }: HelpProps) {
   const [open, setOpen] = useState(false);
+  /** 上方放不下气泡时改成向下展开（引导页卡头贴着视口顶，向上展开会被裁掉）。 */
+  const [drop, setDrop] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const id = useId();
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setDrop(false);
+      return;
+    }
+    const q = wrap.current?.getBoundingClientRect();
+    const body = wrap.current?.querySelector(".help-body") as HTMLElement | null;
+    if (!q) return;
+    const need = (body?.scrollHeight ?? 0) + 6;
+    setDrop(q.top - need < 8);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -39,7 +53,7 @@ export function Help({ children }: HelpProps) {
   }, [open]);
 
   return (
-    <span className={`help ${open ? "on" : ""}`} ref={wrap}>
+    <span className={`help ${open ? "on" : ""} ${drop ? "drop" : ""}`} ref={wrap}>
       <button
         type="button"
         className="help-q"

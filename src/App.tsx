@@ -248,8 +248,15 @@ export default function App() {
         // 工具路径一确定就放开首屏：是否进引导页只取决于 tools，
         // 编码器探测可能很慢（首次要试编），不能压着首屏一起等。
         setBootDone(true);
-        const capabilities = await api.probeCapabilities(customPath || undefined, settingsStore.get().allowGplEncoders, force);
-        setCaps(capabilities);
+        try {
+          const capabilities = await api.probeCapabilities(customPath || undefined, settingsStore.get().allowGplEncoders, force);
+          setCaps(capabilities);
+        } catch (error) {
+          // 本机根本没有 ffmpeg 时探测必然失败，引导页的黄条已经在说这件事，
+          // 再叠一条红框 toast 只是噪音（U-95）；有 ffmpeg 却探测失败才是真异常，往上抛。
+          if (info.ffmpeg) throw error;
+          logger.warn("capability probe skipped", { message: error instanceof Error ? error.message : String(error) });
+        }
         return info;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -918,50 +925,58 @@ export default function App() {
           <span className={`dot ${ffmpegReady ? "" : "bad"}`} />
           {ffmpegReady ? `FFmpeg ${tools?.ffmpegVersion ?? "已就绪"}` : "未找到 FFmpeg"}
         </span>
-        <span
-          // GPL / LGPL 是变体名，不是告警：常态一律中性胶囊，只有「缺 x264/x265」或 nonfree
-          // 这种真限制才在结论那一段上警告色（U-82）。
-          className="flavor-tag"
-          // 完整构建串只放 title 里（悬停可查），常驻只留「有没有 x264/x265」——
-          // 原样印出来是「Transmutio GPL · GPL · FFmpeg 构建：GPL（含 libx264/libx265）」，GPL 说三遍（U-08）。
-          title={
-            flavor
-              ? `${flavor.productName} · ${flavor.licenseLabel} · FFmpeg 构建 ${
-                  tools?.build.nonfree ? "nonfree" : tools?.build.gpl ? "GPL（含 libx264/libx265）" : "LGPL（无 libx264/libx265）"
-                } · 更新通道 ${flavor.updateChannel}`
-              : "变体信息不可用"
-          }
-        >
-          {flavor ? flavor.productName : "变体未知"}
-          <span
-            className="flavor-build"
-            // 「缺 x264/x265」（LGPL 构建）与 nonfree 都是真限制，warning 只落在这段结论上，
-            // 不染整颗胶囊（U-82）。
-            style={
-              tools && (tools.build.nonfree || !tools.build.gpl)
-                ? { color: "var(--ds-color-warn)" }
-                : undefined
-            }
-          >
-            {tools
-              ? ` · ${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "x264/x265 可用" : "x264/x265 缺失"}`
-              : " · 构建未知"}
-          </span>
-        </span>
-        <span
-          className="stat-enc"
-          title={
-            caps
-              ? `软编 ${softEncoderIds.length} 项：${softEncoderIds.join(" / ") || "无"} · 硬编 ${hardEncoders} 项可用`
-              : "编码能力探测中"
-          }
-        >
-          软编 {softEncoderIds.length || "—"} · 硬编 {hardEncoders}
-        </span>
+        {bootDone && !needsSetup ? (
+          <>
+            <span
+              // GPL / LGPL 是变体名，不是告警：常态一律中性胶囊，只有「缺 x264/x265」或 nonfree
+              // 这种真限制才在结论那一段上警告色（U-82）。
+              className="flavor-tag"
+              // 完整构建串只放 title 里（悬停可查），常驻只留「有没有 x264/x265」——
+              // 原样印出来是「Transmutio GPL · GPL · FFmpeg 构建：GPL（含 libx264/libx265）」，GPL 说三遍（U-08）。
+              title={
+                flavor
+                  ? `${flavor.productName} · ${flavor.licenseLabel} · FFmpeg 构建 ${
+                      tools?.build.nonfree ? "nonfree" : tools?.build.gpl ? "GPL（含 libx264/libx265）" : "LGPL（无 libx264/libx265）"
+                    } · 更新通道 ${flavor.updateChannel}`
+                  : "变体信息不可用"
+              }
+            >
+              {flavor ? flavor.productName : "变体未知"}
+              <span
+                className="flavor-build"
+                // 「缺 x264/x265」（LGPL 构建）与 nonfree 都是真限制，warning 只落在这段结论上，
+                // 不染整颗胶囊（U-82）。
+                style={
+                  tools && (tools.build.nonfree || !tools.build.gpl)
+                    ? { color: "var(--ds-color-warn)" }
+                    : undefined
+                }
+              >
+                {tools
+                  ? ` · ${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "x264/x265 可用" : "x264/x265 缺失"}`
+                  : " · 构建未知"}
+              </span>
+            </span>
+            <span
+              className="stat-enc"
+              title={
+                caps
+                  ? `软编 ${softEncoderIds.length} 项：${softEncoderIds.join(" / ") || "无"} · 硬编 ${hardEncoders} 项可用`
+                  : "编码能力探测中"
+              }
+            >
+              软编 {softEncoderIds.length || "—"} · 硬编 {hardEncoders}
+            </span>
+          </>
+        ) : null}
         <span className="spacer" />
-        <span>
-          并发 {settings.concurrency} · 运行 {taskState.stats.running} · 排队 {taskState.stats.queued}
-        </span>
+        {/* 引导页（或首屏未就绪）时右侧只留版本与平台：没 ffmpeg 就没有编码能力，
+            也没有队列可言，印一串「软编 — · 硬编 0 · 运行 0 · 排队 0」是空话（U-95）。 */}
+        {bootDone && !needsSetup ? (
+          <span>
+            并发 {settings.concurrency} · 运行 {taskState.stats.running} · 排队 {taskState.stats.queued}
+          </span>
+        ) : null}
         <span>
           {appVersion ? `v${appVersion} · ` : ""}
           {tools?.platform ?? "—"}/{tools?.arch ?? "—"}
