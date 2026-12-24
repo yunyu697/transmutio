@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-24T17:39:38.462Z",
-  "head": "0c2f35b",
+  "sealedAt": "2026-12-24T20:12:00.911Z",
+  "head": "4bfe0df",
   "yardstick": "a8e4b5c4e231457a",
   "baseline": "1f42c0fe4951fefc78b9b76add5306c92ff6aadddbea5d5727cab4d1557f327d",
   "inputs": {
     "count": 76,
-    "digest": "ec34fce34576c6f10ef75c1886207f0db9138a0e0b35ffc0eb88bad203599a2a",
+    "digest": "d69132ee8a23cdab557e2ca4fc1b2eda2613af230726d93619a8318014042d84",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "69e0e46d1ee26a91004db05875866bd4bac39fe13c50d3bf0c2e866fb3afc565"
+        "digest": "61f72e61e003308f64630716f662c216ae6c936fd496ab682080700c3c2d806e"
       },
       {
         "path": "package.json",
-        "digest": "466bf8fd298863f49d7645c7921d427b7dca327914ef4b17840aab5bfff6d22f"
+        "digest": "ccdf8f8e29d06ebf7ac7074a3b52aad54a0494130e04efbdd13cc99f5656108c"
       },
       {
         "path": "src/App.tsx",
@@ -142,7 +142,7 @@
       },
       {
         "path": "src/components/SettingsSheet.tsx",
-        "digest": "ad2d1a9651832864809c2ec0ebc908e96032550fcd709198928978c9a491900b"
+        "digest": "e0c37f7b2081d2a124b797944285d1db90d084ae780f0d02c16a5a05b8f9afa4"
       },
       {
         "path": "src/components/SetupWizard.tsx",
@@ -316,9 +316,9 @@
   },
   "reports": {
     "default": {
-      "digest": "fadc4e58dd14a33f077d5b4a26a84f6e80457646f93a72e61561062449ce9e72",
-      "generatedAt": "2026-12-24T17:31:35.046Z",
-      "judgeStamp": "2026-12-24T17:31:35.043Z",
+      "digest": "33c3c592458612af9a275463f701f71df8508a7e9f290143fc43861d0771861b",
+      "generatedAt": "2026-12-24T20:02:24.721Z",
+      "judgeStamp": "2026-12-24T20:02:24.715Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -330,9 +330,9 @@
       }
     },
     "skins": {
-      "digest": "b35aefc884bb84394985ec1c16abc59ab09a492c4b9c7467d57b1cb8bcac4ff2",
-      "generatedAt": "2026-12-24T17:32:05.323Z",
-      "judgeStamp": "2026-12-24T17:32:05.319Z",
+      "digest": "d65daec7d3dac2c53c570e0fdc6b469c78836654b52eda75c7ba35375a47c329",
+      "generatedAt": "2026-12-24T20:02:53.707Z",
+      "judgeStamp": "2026-12-24T20:02:53.704Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
