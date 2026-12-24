@@ -33,10 +33,34 @@ public static class WinBehind {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+  [DllImport("user32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   public const int SW_SHOWNOACTIVATE = 4;
   public const uint SWP_NOACTIVATE = 0x0010;
   public const uint SWP_NOZORDER = 0x0004;
+  public const uint GW_HWNDPREV = 3;
+  /* 把前台还给 target。
+     只调用 SetForegroundWindow 是无效的：本进程不是前台线程，系统直接忽略（U-106 实测 fgKept=False）。
+     正解是 AttachThreadInput 挂到当前前台线程上，借它的许可再切走，然后立刻脱离。 */
+  public static bool GiveBackForeground(IntPtr target) {
+    if (target == IntPtr.Zero) return false;
+    IntPtr fg = GetForegroundWindow();
+    if (fg == target) return true;
+    uint fgThread = GetWindowThreadProcessId(fg, out uint _);
+    uint me = GetCurrentThreadId();
+    bool ok = false;
+    if (fgThread != me && AttachThreadInput(me, fgThread, true)) {
+      ok = SetForegroundWindow(target);
+      AttachThreadInput(me, fgThread, false);
+    } else {
+      ok = SetForegroundWindow(target);
+    }
+    return ok;
+  }
+  /* 退而求其次：前台被抢时，取抢者的前一个 Z 序窗口作为归还目标。 */
+  public static IntPtr PreviousWindow(IntPtr h) { return GetWindow(h, GW_HWNDPREV); }
   public static List<IntPtr> TopWindows(uint pid) {
     var list = new List<IntPtr>();
     EnumWindows((h, p) => {
@@ -64,6 +88,7 @@ $visibleSamples = 0
 $positioned = 0
 $shown = $false
 $hwndMain = [IntPtr]::Zero
+$reclaimed = 0
 
 # 主循环：每 50ms 拿一次该 PID 的顶层窗口，先摆位再显示，最后统计可见时间。
 while (((Get-Date) - $launchAt).TotalSeconds -lt $Wait) {
@@ -87,6 +112,11 @@ while (((Get-Date) - $launchAt).TotalSeconds -lt $Wait) {
       }
     }
   }
+  # 前台一旦被这个进程抢走，当场还回去：窗口虽然在屏幕外，键盘焦点被它拿走同样算「占前台」。
+  if ($hwndMain -ne [IntPtr]::Zero -and [WinBehind]::GetForegroundWindow() -eq $hwndMain) {
+    $target = if ($prevFg -ne [IntPtr]::Zero -and $prevFg -ne $hwndMain) { $prevFg } else { [WinBehind]::PreviousWindow($hwndMain) }
+    if ([WinBehind]::GiveBackForeground($target)) { $reclaimed++ }
+  }
   Start-Sleep -Milliseconds 50
 }
 
@@ -95,11 +125,20 @@ $rect = New-Object WinBehind+RECT
 if ($hwndMain -ne [IntPtr]::Zero) { [void][WinBehind]::GetWindowRect($hwndMain, [ref]$rect) }
 $fg = [WinBehind]::GetForegroundWindow()
 $stolen = ($fg -eq $hwndMain)
-if ($stolen) { [void][WinBehind]::SetForegroundWindow($prevFg); Start-Sleep -Milliseconds 200 }
+if ($stolen) {
+  # 先还给启动前的那个窗口；它可能已经不在了，那就退到本进程窗口的前一个 Z 序窗口。
+  $target = if ($prevFg -ne [IntPtr]::Zero -and $prevFg -ne $hwndMain) { $prevFg } else { [WinBehind]::PreviousWindow($hwndMain) }
+  [void][WinBehind]::GiveBackForeground($target)
+  Start-Sleep -Milliseconds 250
+  if ([WinBehind]::GetForegroundWindow() -eq $hwndMain) {
+    [void][WinBehind]::GiveBackForeground([WinBehind]::PreviousWindow($hwndMain))
+    Start-Sleep -Milliseconds 200
+  }
+}
 $kept = -not ([WinBehind]::GetForegroundWindow() -eq $hwndMain)
 $off = ($rect.R -le 0) -or ($rect.L -ge $screenW) -or ($rect.B -le 0)
 
-"pid=$($proc.Id) hwnd=$hwndMain rect=$($rect.L),$($rect.T),$($rect.R),$($rect.B) offscreen=$off visibleMs=$visibleMs visibleSamples=$visibleSamples positioned=$positioned stolen=$stolen fgKept=$kept"
+"pid=$($proc.Id) hwnd=$hwndMain rect=$($rect.L),$($rect.T),$($rect.R),$($rect.B) offscreen=$off visibleMs=$visibleMs visibleSamples=$visibleSamples positioned=$positioned reclaimed=$reclaimed stolen=$stolen fgKept=$kept"
 if (-not $off) { "WARN 窗口停留在屏幕内（rect 与屏幕相交）" }
 if ($visibleMs -gt 0) { "WARN 采样到窗口在屏幕内 $visibleMs ms（$visibleSamples 帧），验收过程被看见了" }
 if (-not $kept) { "WARN 前台没还回去，用户窗口被压到后面" }

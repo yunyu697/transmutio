@@ -3044,10 +3044,17 @@ input[aria-invalid="true"],
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* U-106：能用的项压成一行 —— 名字在左，id · 类型跟在后面（同一条基线），
+   一屏能多看几行；只有带原因的不可用行才占两行（原因不许省略、也不许挤成半句）。 */
 .cap-row small {
   color: var(--ds-color-text-muted);
   font-size: var(--ds-type-role-caption);
+  margin-left: var(--ds-space-3);
+  white-space: nowrap;
+}
+.cap-row-blocked small {
   display: block;
+  margin-left: 0;
   margin-top: 1px;
   white-space: normal;
 }

@@ -1170,6 +1170,39 @@ async function assertSettingsModal(page, add) {
         return max;
       });
       add("硬件能力：明细行之间不吃段间距（≤2）", rowGap <= 2, `相邻行最大间距 ${rowGap}px`);
+      /* U-106：能用的项压成一行（id · 类型跟在名字后面），带原因的不可用行才占两行。
+         只断结构（行高与两行的相对位置），不断「一屏能看几行」——那是数据规模的读数。 */
+      const rowShape = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".settings-pane-body .cap-row")];
+        const pick = (blocked) => rows.filter((el) => el.classList.contains("cap-row-blocked") === blocked);
+        const shapeOf = (el) => {
+          const nm = el.querySelector(".nm");
+          const small = el.querySelector("small");
+          const nmTop = nm ? nm.getBoundingClientRect().top : 0;
+          const smallTop = small ? small.getBoundingClientRect().top : null;
+          return {
+            h: Math.round(el.getBoundingClientRect().height),
+            delta: smallTop === null ? null : Math.round(smallTop - nmTop),
+            text: (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 40),
+          };
+        };
+        return { ready: pick(false).map(shapeOf), blocked: pick(true).map(shapeOf) };
+      });
+      const readyTallest = Math.max(0, ...rowShape.ready.map((r) => r.h));
+      const readyShortest = Math.min(999, ...rowShape.ready.map((r) => r.h));
+      add(
+        "硬件能力：能用的项是单行（名字 + id · 类型 同行）",
+        rowShape.ready.length > 0 &&
+          readyTallest <= 32 &&
+          rowShape.ready.every((r) => r.delta === null || r.delta < 6),
+        `${rowShape.ready.length} 行，最高 ${readyTallest}px，副行偏移 ${rowShape.ready.map((r) => r.delta ?? "无副行").join("/")}`,
+      );
+      add("硬件能力：单行明细仍不低于 24 高", readyShortest >= 24, `最矮 ${readyShortest}px`);
+      add(
+        "硬件能力：不可用项的原因另起一行，不挤成半句",
+        rowShape.blocked.length > 0 && rowShape.blocked.every((r) => r.delta !== null && r.delta >= 10 && r.h >= 36),
+        `${rowShape.blocked.length} 行，原因偏移 ${rowShape.blocked.map((r) => r.delta).join("/")}、行高 ${rowShape.blocked.map((r) => r.h).join("/")}`,
+      );
     }
     capRows = capBlockedRows;
     if (await moreBtn.count()) {

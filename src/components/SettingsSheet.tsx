@@ -668,7 +668,7 @@ export function SettingsSheet({
             ) : null}
             {capFilter === "blocked" || (capFilter === "all" && (capBlockedOpen || capNeedle !== ""))
               ? capBlockedView.map((item) => (
-                  <div key={item.key} className="cap-row">
+                  <div key={item.key} className="cap-row cap-row-blocked">
                     <span className="enc-dot bad" />
                     <span className="nm">
                       {item.title}
