@@ -109,6 +109,20 @@ const capsWithTrialFailures = () =>
         reason: "本机没有可用的硬件编码设备",
         detail: RAW_TRIAL_LOG,
       },
+      /* U-99：设备在、但被别人占着——这档必须和「没有权限」分开说。 */
+      {
+        id: "hevc_nvenc",
+        codec: "hevc",
+        label: "NVIDIA NVENC",
+        vendor: "nvidia",
+        hardware: true,
+        license: "lgpl",
+        allowed: true,
+        compiled: true,
+        available: false,
+        reason: "硬件设备正被其它程序占用",
+        detail: RAW_TRIAL_LOG,
+      },
     ],
     audioEncoders: [
       {
@@ -1018,6 +1032,13 @@ async function assertSettingsModal(page, add) {
     "硬件能力：原始试编日志不进明细",
     !/Terminating|Nothing was written|Invalid argument|000001205a89/.test(capRows.join(" ")),
     capRows.join(" | ").slice(0, 140) || "明细里没有原始日志",
+  );
+  /* U-99：占用和没权限是两件不同的事，用户要做的动作也不同，不能合成一句。 */
+  const busyRow = capRows.find((row) => row.includes("hevc_nvenc")) ?? "";
+  add(
+    "硬件能力：设备被占用与没有权限分档说",
+    /正被其它程序占用/.test(busyRow) && !/被占用或没有权限/.test(capRows.join(" ")),
+    busyRow.slice(0, 140) || "未读到 hevc_nvenc 行",
   );
 
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "FFmpeg" }).click();

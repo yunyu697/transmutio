@@ -407,8 +407,10 @@ fn compact_error(text: &str) -> String {
 enum TrialFail {
     /// 本机没有对应硬件（驱动 / 设备节点缺失）
     NoDevice,
-    /// 设备被占用或没有权限
-    Denied,
+    /// 设备被别人占着（同一时刻只能一个进程用）
+    Busy,
+    /// 有设备但当前用户没有访问权限
+    Permission,
     /// 构建里没有这个编码器（理论上前面已经拦过，兜底）
     Missing,
     /// 驱动或 FFmpeg 版本不支持这组参数
@@ -420,27 +422,47 @@ enum TrialFail {
 fn classify_trial_error(err: &str) -> TrialFail {
     let low = err.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|needle| low.contains(needle));
+    // 「有没有设备」先判：Windows 上 NVENC 的首因是 `Cannot load nvcuda.dll`，
+    // 旧表只认 Linux 的 `libcuda`，于是落到下面去被 `Operation not permitted` 抢走，
+    // 界面把「根本没显卡」说成「设备被占用或没有权限」——按这条提示去关程序永远修不好。
     if has(&[
         "no capable devices",
         "no nvenc capable",
         "cannot load libcuda",
         "cannot load libnvcuvid",
+        "cannot load nvcuda.dll",
+        "cannot load nvcuvid.dll",
+        "cannot load amfrt",
+        "cannot load libmfx",
+        "cannot load libvpl",
+        "nvenc unloaded",
+        "error creating a mfx session",
         "no device available",
         "device creation failed",
         "failed to initialise vaapi",
         "failed to initialize vaapi",
         "no vaapi",
+        "no such device",
         "/dev/dri",
         "cannot open",
-        "no such device",
     ]) {
         TrialFail::NoDevice
     } else if has(&[
-        "permission denied",
+        "device or resource busy",
         "resource busy",
-        "operation not permitted",
+        "device busy",
+        "in use by another",
+        "already in use",
+        "still in use",
     ]) {
-        TrialFail::Denied
+        TrialFail::Busy
+    } else if has(&[
+        "permission denied",
+        "access is denied",
+        "operation not permitted",
+        "failed to open the drm device",
+    ]) {
+        TrialFail::Permission
     } else if has(&["unknown encoder", "encoder not found"]) {
         TrialFail::Missing
     } else if has(&[
@@ -460,7 +482,8 @@ fn classify_trial_error(err: &str) -> TrialFail {
 fn encoder_fail_reason(fail: TrialFail) -> &'static str {
     match fail {
         TrialFail::NoDevice => "本机没有可用的硬件编码设备",
-        TrialFail::Denied => "硬件设备被占用或没有权限",
+        TrialFail::Busy => "硬件设备正被其它程序占用",
+        TrialFail::Permission => "没有访问硬件设备的权限",
         TrialFail::Missing => "当前 FFmpeg 构建未包含该编码器",
         TrialFail::Params => "驱动或 FFmpeg 版本不支持这组参数",
         TrialFail::Other => "试编未通过",
@@ -471,7 +494,8 @@ fn encoder_fail_reason(fail: TrialFail) -> &'static str {
 fn decoder_fail_reason(fail: TrialFail) -> &'static str {
     match fail {
         TrialFail::NoDevice => "本机没有可用的硬件解码设备",
-        TrialFail::Denied => "硬件设备被占用或没有权限",
+        TrialFail::Busy => "硬件解码器正被其它程序占用",
+        TrialFail::Permission => "没有访问硬件解码器的权限",
         TrialFail::Missing => "当前 FFmpeg 构建未包含该解码方法",
         TrialFail::Params => "驱动或 FFmpeg 版本不支持这组参数",
         TrialFail::Other => "试解未通过",
@@ -534,7 +558,7 @@ async fn detect_subtitle_burn(ffmpeg: &str) -> bool {
 
 /// 探测口径版本：改了 `reason` / `detail` 的生成方式就要抬一档，
 /// 否则旧缓存里存着「原始报错当原因」的条目会继续被读出来（U-98）。
-const PROBE_SPEC: &str = "v2";
+const PROBE_SPEC: &str = "v3";
 
 fn fingerprint_of(info: &ToolsInfo) -> String {
     format!(
@@ -1225,9 +1249,41 @@ mod trial_reason_tests {
     }
 
     #[test]
-    fn busy_or_denied_device_reads_as_denied() {
-        let raw = "[hwupload @ 000001] Failed to upload frame\nPermission denied\n";
-        assert_eq!(classify_trial_error(raw), TrialFail::Denied);
+    fn busy_device_reads_as_busy_and_permission_as_permission() {
+        assert_eq!(
+            classify_trial_error("[d3d11va @ 000001] Device or resource busy\n"),
+            TrialFail::Busy
+        );
+        assert_eq!(
+            classify_trial_error("[hwupload @ 000001] Failed to upload frame\nPermission denied\n"),
+            TrialFail::Permission
+        );
+        assert_ne!(
+            encoder_fail_reason(TrialFail::Busy),
+            encoder_fail_reason(TrialFail::Permission)
+        );
+    }
+
+    /// Windows 上「没有 NVIDIA 驱动」的首因是 `Cannot load nvcuda.dll`，
+    /// 后面那些 `Operation not permitted` / `Invalid argument` 只是 ffmpeg 内部线程的后果。
+    #[test]
+    fn windows_missing_dll_beats_downstream_noise() {
+        let raw = "[h264_nvenc @ 00000244] Cannot load nvcuda.dll\n\
+                   [vf#0:0 @ 00000244] Error sending frames to consumers: Operation not permitted\n\
+                   [vost#0:0/h264_nvenc @ 00000244] Terminating thread with error: Invalid argument\n\
+                   [out#0/null @ 00000244] Nothing was written into output file\n";
+        assert_eq!(classify_trial_error(raw), TrialFail::NoDevice);
+        assert_eq!(
+            encoder_fail_reason(TrialFail::NoDevice),
+            "本机没有可用的硬件编码设备"
+        );
+    }
+
+    #[test]
+    fn intel_mfx_session_failure_reads_as_no_device() {
+        let raw = "[h264_qsv @ 000002] Error creating a MFX session: -9.\n\
+                   [h264_qsv @ 000002] The current mfx implementation is not supported\n";
+        assert_eq!(classify_trial_error(raw), TrialFail::NoDevice);
     }
 
     #[test]
@@ -1253,7 +1309,8 @@ mod trial_reason_tests {
     fn every_reason_phrase_is_short_and_ascii_free() {
         let all = [
             TrialFail::NoDevice,
-            TrialFail::Denied,
+            TrialFail::Busy,
+            TrialFail::Permission,
             TrialFail::Missing,
             TrialFail::Params,
             TrialFail::Other,

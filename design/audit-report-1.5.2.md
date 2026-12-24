@@ -1722,3 +1722,72 @@ CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disable
 4. 探针第一版把 `id · 硬件 · lgpl` 也算进了「原因」，于是一条正常的人话短语被判红。加 `reasonOf()` 只取第四段之后。
 5. `[IO.File]::WriteAllText` 与 here-string 的行尾混用又踩了一次：文件是 LF、我按 CRLF 拼字符串去 `Replace`，命中数为 0 还静默通过。改用 `Edit` 工具或「按行数组 + 明确索引」，并且每步先打印命中结果。
 
+
+## 39. 第四十轮：「没有这个硬件」不许说成「被占用」（U-99）
+
+第三十九轮把编码器不可用的原因换成了人话，五档里有一档叫「硬件设备被占用或没有权限」。这一轮往下挖了一格，发现这一档在这台机器上是错的。
+
+### 39.1 现象
+
+| 位置 | 看到什么 |
+| --- | --- |
+| 设置 → 硬件能力 → 展开明细 · `NVIDIA NVENC` 三行 | 「硬件设备被占用或没有权限」 |
+| 同一台机器 | 没有 NVIDIA 显卡，也没装 NVIDIA 驱动 |
+| 上一轮的建议 | 「`Denied` 太粗，建议拆成被占用与没有权限」 |
+
+### 39.2 先复现，再改代码
+
+按探针实际用的命令原样手跑：
+
+```
+ffmpeg -hide_banner -loglevel error -nostdin -y -f lavfi -i testsrc2=size=320x240:rate=10:duration=0.6 -c:v h264_nvenc -f null -
+```
+
+真实输出（前四条）：
+
+```
+[h264_nvenc @ 00000244c73be0c0] Cannot load nvcuda.dll
+[vost#0:0/h264_nvenc @ …] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.
+[vf#0:0 @ …] Error sending frames to consumers: Operation not permitted
+[vf#0:0 @ …] Terminating thread with error: Operation not permitted
+…
+[out#0/null @ …] Nothing was written into output file
+```
+
+首因是 `Cannot load nvcuda.dll`——**没有设备**。而分类表的 `NoDevice` 只认 Linux 的 `cannot load libcuda`，Windows 的 `nvcuda.dll` 漏在表外；于是继续往下走，撞上 ffmpeg 内部 filter 线程抛的 `Operation not permitted`，被当成权限证据，落进「被占用或没有权限」。
+
+顺带查了另三条：`h264_qsv` 的首因是 `Error creating a MFX session: -9`（Intel 侧同样没有设备），`h264_vaapi` / `h264_d3d12va` 是 `Impossible to convert between the formats`（像素格式不匹配，归「参数不支持」成立）。
+
+### 39.3 判据
+
+- **「有没有这个硬件」必须先判，判据要覆盖各平台的首因写法**，不能只写 Linux 的库名。
+- **占用的、没权限的、没设备的，是三种不同动作**：关掉别的程序 / 提权 / 换机器或换编码器。合成一句等于三种都不成立。
+- **`operation not permitted` 不能单独当权限证据**：它是 ffmpeg 内部线程的通用错误码，出现在「上一环已经失败、这一环拿不到帧」时。
+
+### 39.4 改法
+
+| 文件 | 改动 |
+| --- | --- |
+| `src-tauri/src/probe.rs` | `TrialFail` 由 5 档变 6 档：`Denied` → `Busy` + `Permission`；`NoDevice` 关键词补 `cannot load nvcuda.dll`、`cannot load nvcuvid.dll`、`cannot load amfrt`、`cannot load libmfx`、`cannot load libvpl`、`nvenc unloaded`、`error creating a mfx session`；`Busy` 认 `device or resource busy` / `resource busy` / `device busy` / `in use by another` / `already in use` / `still in use`；`Permission` 认 `permission denied` / `access is denied` / `failed to open the drm device`（`operation not permitted` 保留但排在 `permission denied` 之后，只有在没有更明确证据时才用）；两套文案各补两档；`PROBE_SPEC` 抬 `v3` |
+| `scripts/setup-ui-check.mjs` | mock 补一条 `hevc_nvenc`「硬件设备正被其它程序占用」，新增判据「占用与没权限分档说」（该行含「正被其它程序占用」且全屏不出现「被占用或没有权限」） |
+| `design/audit/probe39-trial.mjs`（新增） | 6 条：NVENC 三行是「没有可用硬件设备」/ QSV 三行同档 / 合并句 0 次 / 原因只出自固定短语集 / 指纹抬到 v3 / 缓存 reason 同集 |
+
+### 39.5 读数
+
+- Rust 单测 `probe::trial_reason_tests` **8/8 PASS**（新增：Windows dll 首因优先于下游噪音、MFX session 归无设备、Busy 与 Permission 分开）。
+- `npm run build` 通过；`formats-check` 32/32；`verify:ui` 121 → **122 PASS / 0 FAIL**。
+- `npm run ship`：两段 0/0，结构戳两段通过。
+- 实机（官方 CLI 包 1.7.7，屏幕外）：`pid=89916 hwnd=11669404 offscreen=True visibleMs=0 visibleSamples=0 fgKept=True`。
+- `probe39-trial`：**6/6 PASS**；`MUTATE=1` 把 NVENC 小字改回合并句 → 1 / 3 / 4 三条红，exit 0。
+- 读数：NVENC 三行与 QSV 三行全部「本机没有可用的硬件编码设备」；「被占用或没有权限」0 次；不可用原因越出短语集 0 条；指纹 `v3|9.1-full_build-www.gyan.dev|1931|gpl|windows|x86_64`；缓存 12 条失败项 reason 全部在短语集内。
+- 产物：portable 7,965,184 B `d865eb53…`、msi 4,526,080 B `5d47c4af…`、setup 3,123,077 B `12b4300f…`。
+
+### 39.6 没做的
+
+- `vaapi` / `d3d12va` 在 Windows 上仍是「驱动或 FFmpeg 版本不支持这组参数」：真实原因是 `Impossible to convert between the formats`（像素格式链断了），语义上更接近「这条加速路径在这个平台用不了」。要说得更准得按平台给出不同的兜底文案，属于下一格。
+- `av1_amf` 显示「当前 FFmpeg 构建未包含该编码器」，而 `h264_amf` 在本机可用——同一份构建里 amf 家族只编进了 h264，这个差异是真的，不是 bug。
+
+### 39.7 补记（自错）
+
+判据 5 第一版写成 `fingerprint.includes("|v3")`，而指纹把版本放在最前（`v3|9.1-full_build-…`），红一次。改成 `/^v3\|/` 锚定开头。写判据时先把真实读数打印出来，再定匹配方向，比先猜格式快。
+
