@@ -1666,3 +1666,59 @@ CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disable
 2. 「诊断与更新」的 2 条常驻段是先被新加的通用判据判红，才回头做 `signatureConfigured` 分流——判据先红、修法后到；如果先照着「感觉没问题」改，这条会漏。
 3. 反证注入的节点不在 React 的 vdom 里，切组时被复用带到别的组，把第 4 条读数污染成「外观与语言:1 任务与输出:1 …」。给注入节点加 `data-zz`、每次切组前清掉才干净。
 4. 第一轮截图被 `MUTATE=1` 那次覆盖成「注回黄条」的样子，看图像是缺陷复发。反证脚本不该覆盖正向截图；重跑正常模式才拿到干净证据。
+
+## 38. 第三十九轮：机器话换成人话，原话留在诊断里（U-98）
+
+上一轮在这张明细里顺手看到的问题：`NVIDIA NVENC · H.264` 的副标贴的是 ffmpeg 的原始报错，而同屏 `Apple VideoToolbox` 两行写的是人话。这一轮把它收掉。
+
+### 38.1 现象
+
+| 位置 | 看到什么 |
+| --- | --- |
+| 设置 → 硬件能力 → 展开明细 · NVENC 行 | 「试编失败：[vost#0:0/h264_nvenc @ 000001205a89da00] Terminating thread with error: Invalid argument · [out#0/null @ 000001205a89dd40] Nothing was written into output file, because at least one of its…」 |
+| 同一屏 · VideoToolbox 两行 | 「当前 FFmpeg 构建未包含该编码器」——人话 |
+| 同一屏 · 硬解行 | 同一条原始报错，只是前缀从「试编失败」换成「试解失败」 |
+
+同一个面板里两种话术。前者是后端 `format!("试编失败：{}", compact_error(&err))` 直接交给界面的结果：`compact_error` 只做「保留最后两行、截 220 字」，不做解释。
+
+### 38.2 判据
+
+- **界面只报「为什么不能用」，不报机器怎么说的**：明细行的小字是给人看的，长度与用词都要按人话来量。
+- **原始日志不能丢**：它是排查「为什么这台机器用不了」的唯一证据，只是不该铺在面板里——挪进能力缓存，随诊断导出。
+- **分类要读完整 stderr**：首因在第一行（`Cannot load nvcuda.dll` / `No NVENC capable devices found`），`compact_error` 只留尾部两行，用它分类必然误判。
+
+### 38.3 改法
+
+| 文件 | 改动 |
+| --- | --- |
+| `src-tauri/src/probe.rs` | 新增 `TrialFail` 五档（NoDevice / Denied / Missing / Params / Other）+ `classify_trial_error`（读完整 stderr）+ `encoder_fail_reason` / `decoder_fail_reason` 两套短中文；`EncoderCap` / `DecodeCap` 增 `detail`（`#[serde(default)]`，原始日志）；三处 `试编失败：{}` / `试解失败：{}` 换成分类短语 + detail；`fingerprint_of` 抬 `PROBE_SPEC = "v2"`，旧缓存里的长报错随指纹变化失效 |
+| `src-tauri/src/flavor_check.rs` / `headless.rs` | 手工能力表补 `detail: None`；headless 的假数据文案同步成「本机没有可用的硬件编码设备」 |
+| `src/lib/api.ts` | 两个接口补 `detail?: string \| null` |
+| `scripts/setup-ui-check.mjs` | mock 能力表换成「一条编码器失败 + 一条硬解失败 + 带原始日志的 detail」，新增 3 条判据：编码器不可用只报人话 / 解码不可用只报人话 / 原始日志不进明细 |
+
+界面模板没动：`SettingsSheet` 一直渲染的是 `reason`，问题全在后端把什么塞进了 `reason`。
+
+### 38.4 读数
+
+- Rust 单测 `probe::trial_reason_tests` **6/6 PASS**（分类分档、文案无英文且 ≤20 字、detail 保尾部两行）。
+- `npm run build` 通过；`cargo fmt --check` 干净；`cargo clippy --all-targets --features dev-tools` 无新增错误（只有既存 warning）。
+- `npm run verify:ui`：118 → **121 PASS / 0 FAIL**。
+- `npm run ship`：两段 0/0（166.6s，default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0），结构戳两段通过。
+- 实机（官方 CLI 包 1.7.6，屏幕外）：`pid=90592 hwnd=59642210 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=371 stolen=False fgKept=True`。
+- `design/audit/probe38-caps.mjs`：**7/7 PASS**；`MUTATE=1` 注回原始报错 → 1、3 两条红，exit 0。
+- 读数：NVENC 行 =「硬件设备被占用或没有权限」，D3D11VA 行 =「真实样本验证通过」，VideoToolbox 两行 =「当前 FFmpeg 构建未包含该编码器」；明细里 `[out#` / `[vost#` / `Invalid argument` / `Nothing was written` / `@ 0000` 一次都没有；能力缓存 `%APPDATA%\app.transmutio.desktop.gpl\capabilities.json` 里 12/12 条试编失败的编码器都带 `detail`，例 `[vost#0:0/h264_nvenc @ 000002058c56ff80] Terminating thread with error…`；指纹仍只出现 1 次；硬件能力组常驻段 0 条。
+- 产物：portable 7,965,184 B `adccb769…`、msi 4,521,984 B `073f9229…`、setup 3,122,404 B `00476e80…`。
+
+### 38.5 没做的
+
+- 显卡之外的 `amf` / `qsv` 具体驱动版本没有单独报——分类只到「驱动或 FFmpeg 版本不支持这组参数」，再细就要读驱动的版本号，属于另一个量级的事。
+- 「视觉上给一条不可用编码器配一个问号、点开看原始日志」没做：界面不该再添控件，原文已经随缓存落盘、走「导出诊断日志」就能拿到。
+
+### 38.6 补记（自错）
+
+1. 第一版把 `classify_trial_error` 喂的是 `compact_error(&err)`，也就是只剩尾部两行——而这台机器的首因在首行。改成喂完整 `err`、只让 `detail` 压缩。
+2. 单测第一次红在「文案里不许有英文」：`当前 FFmpeg 构建未包含该编码器` 含产品名 `FFmpeg`。判据改成先剔除 `FFmpeg` 再查拉丁字母，长度上限从 18 放到 20（原句 19 字）。
+3. UI 门禁第一次红在「解码不可用只报人话」：解码行的 label 在 `.nm`、原因在 `small`，只取 `small` 找不到 `D3D11VA`。改成整行取文本。
+4. 探针第一版把 `id · 硬件 · lgpl` 也算进了「原因」，于是一条正常的人话短语被判红。加 `reasonOf()` 只取第四段之后。
+5. `[IO.File]::WriteAllText` 与 here-string 的行尾混用又踩了一次：文件是 LF、我按 CRLF 拼字符串去 `Replace`，命中数为 0 还静默通过。改用 `Edit` 工具或「按行数组 + 明确索引」，并且每步先打印命中结果。
+

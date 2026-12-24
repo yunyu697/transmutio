@@ -449,6 +449,7 @@ fn test_caps(version: &str) -> Capabilities {
         compiled: true,
         available: true,
         reason: None,
+        detail: None,
     };
     let x264 = EncoderCap {
         id: "libx264".into(),
@@ -461,6 +462,7 @@ fn test_caps(version: &str) -> Capabilities {
         compiled: true,
         available: true,
         reason: None,
+        detail: None,
     };
     let nvenc = EncoderCap {
         id: "h264_nvenc".into(),
@@ -472,7 +474,8 @@ fn test_caps(version: &str) -> Capabilities {
         allowed: true,
         compiled: true,
         available: false,
-        reason: Some("试编失败（无设备）".into()),
+        reason: Some("本机没有可用的硬件编码设备".into()),
+        detail: None,
     };
     Capabilities {
         probed_at: now_ms(),
@@ -490,6 +493,7 @@ fn test_caps(version: &str) -> Capabilities {
             label: "D3D11VA".into(),
             available: false,
             reason: Some("本检查未启用硬解，避免依赖 GPU".into()),
+            detail: None,
         }],
         software_h264_available: true,
         subtitle_burn: false,

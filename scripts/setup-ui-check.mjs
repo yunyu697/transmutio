@@ -74,6 +74,68 @@ const baseCaps = (over = {}) => ({
   ...over,
 });
 
+/* U-98 的场景素材：硬件编码不可用 + 硬解不可用，后端把原始试编日志放在 detail 里，
+   界面只该读 reason 的人话短语。 */
+const RAW_TRIAL_LOG =
+  "[vost#0:0/h264_nvenc @ 000001205a89da00] Terminating thread with error: Invalid argument · [out#0/null @ 000001205a89dd40] Nothing was written into output file";
+
+const capsWithTrialFailures = () =>
+  baseCaps({
+    fingerprint: "mock|v2",
+    videoEncoders: [
+      {
+        id: "libx264",
+        codec: "h264",
+        label: "x264",
+        vendor: "software",
+        hardware: false,
+        license: "gpl",
+        allowed: true,
+        compiled: true,
+        available: true,
+        reason: null,
+        detail: null,
+      },
+      {
+        id: "h264_nvenc",
+        codec: "h264",
+        label: "NVIDIA NVENC",
+        vendor: "nvidia",
+        hardware: true,
+        license: "lgpl",
+        allowed: true,
+        compiled: true,
+        available: false,
+        reason: "本机没有可用的硬件编码设备",
+        detail: RAW_TRIAL_LOG,
+      },
+    ],
+    audioEncoders: [
+      {
+        id: "aac",
+        codec: "aac",
+        label: "AAC",
+        vendor: "software",
+        hardware: false,
+        license: "lgpl",
+        allowed: true,
+        compiled: true,
+        available: true,
+        reason: null,
+        detail: null,
+      },
+    ],
+    decodeAccels: [
+      {
+        id: "d3d11va",
+        label: "D3D11VA",
+        available: false,
+        reason: "本机没有可用的硬件解码设备",
+        detail: RAW_TRIAL_LOG,
+      },
+    ],
+  });
+
 const LGPL_PATH = "C:\\Users\\Tyler\\Downloads\\ffmpeg-lgpl\\bin\\ffmpeg.exe";
 const NONFREE_PATH = "C:\\Users\\Tyler\\Downloads\\ffmpeg-nonfree\\bin\\ffmpeg.exe";
 const GPL_PATH = "C:\\Users\\Tyler\\Downloads\\ffmpeg-gpl\\bin\\ffmpeg.exe";
@@ -519,7 +581,7 @@ async function scenarioGplVariant(browser, origin, results) {
   const cfg = {
     flavor: FLAVOR_GPL,
     tools: baseTools(),
-    caps: baseCaps(),
+    caps: capsWithTrialFailures(),
     inspections: [lgplInspection, gplInspection],
     installReturn: installedGplTools,
     toolsAfterInstall: installedGplTools,
@@ -920,6 +982,7 @@ async function assertSettingsModal(page, add) {
   await page.waitForTimeout(160);
   const detailBtn = page.locator(".settings-pane-body button").filter({ hasText: /展开明细|收起明细/ }).first();
   let capsPrints = null;
+  let capRows = [];
   if (await detailBtn.count()) {
     await detailBtn.click();
     await page.waitForTimeout(260);
@@ -927,10 +990,35 @@ async function assertSettingsModal(page, add) {
       const body = document.querySelector(".settings-pane-body");
       return ((body.innerText || "").match(/指纹/g) || []).length;
     });
+    /* 整行取文本：解码行的人话在 small 里、名字在 .nm 里，分开取会少认一半。 */
+    capRows = await page.evaluate(() =>
+      [...document.querySelectorAll(".settings-pane-body .cap-row")].map((el) =>
+        (el.innerText || "").replace(/\s+/g, " ").trim(),
+      ),
+    );
     await detailBtn.click();
     await page.waitForTimeout(200);
   }
   add("硬件能力：明细展开后指纹只出现一次", capsPrints === 1, `实测 ${capsPrints} 次（摘要行 1 次，明细不再重复）`);
+
+  /* U-98：试编失败的原因只报人话分类，原始 FFmpeg 日志不进界面（它在 detail 里，随能力缓存落盘）。 */
+  const nvencRow = capRows.find((row) => row.includes("h264_nvenc")) ?? "";
+  const d3dRow = capRows.find((row) => row.includes("D3D11VA")) ?? "";
+  add(
+    "硬件能力：编码器不可用只报人话分类",
+    /本机没有可用的硬件编码设备/.test(nvencRow),
+    nvencRow.slice(0, 140) || "未读到 NVENC 行",
+  );
+  add(
+    "硬件能力：解码不可用只报人话分类",
+    /本机没有可用的硬件解码设备/.test(d3dRow),
+    d3dRow.slice(0, 140) || "未读到 D3D11VA 行",
+  );
+  add(
+    "硬件能力：原始试编日志不进明细",
+    !/Terminating|Nothing was written|Invalid argument|000001205a89/.test(capRows.join(" ")),
+    capRows.join(" | ").slice(0, 140) || "明细里没有原始日志",
+  );
 
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "FFmpeg" }).click();
   await page.waitForTimeout(140);

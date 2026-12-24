@@ -25,7 +25,11 @@ pub struct EncoderCap {
     pub allowed: bool,
     pub compiled: bool,
     pub available: bool,
+    /// 界面读这一条：人话分类短语，不出现 FFmpeg 原始报错（U-98）。
     pub reason: Option<String>,
+    /// 原始试编日志，随能力缓存一起落盘当诊断证据；界面不渲染。
+    #[serde(default)]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,6 +39,8 @@ pub struct DecodeCap {
     pub label: String,
     pub available: bool,
     pub reason: Option<String>,
+    #[serde(default)]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -392,6 +398,86 @@ fn compact_error(text: &str) -> String {
     }
 }
 
+/// 试编失败的原因档位（U-98）。
+///
+/// 以前把 `compact_error` 的结果直接当 `reason` 交给界面，于是面板上铺着一串
+/// `Terminating thread with error: Invalid argument · [out#0/null @ 0000…] Nothing was written …`。
+/// 明细行只该说「为什么不能用」，原始日志留在 `detail` 里随能力缓存落盘。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrialFail {
+    /// 本机没有对应硬件（驱动 / 设备节点缺失）
+    NoDevice,
+    /// 设备被占用或没有权限
+    Denied,
+    /// 构建里没有这个编码器（理论上前面已经拦过，兜底）
+    Missing,
+    /// 驱动或 FFmpeg 版本不支持这组参数
+    Params,
+    /// 认不出来，只报「没通过」，原文进 detail
+    Other,
+}
+
+fn classify_trial_error(err: &str) -> TrialFail {
+    let low = err.to_lowercase();
+    let has = |needles: &[&str]| needles.iter().any(|needle| low.contains(needle));
+    if has(&[
+        "no capable devices",
+        "no nvenc capable",
+        "cannot load libcuda",
+        "cannot load libnvcuvid",
+        "no device available",
+        "device creation failed",
+        "failed to initialise vaapi",
+        "failed to initialize vaapi",
+        "no vaapi",
+        "/dev/dri",
+        "cannot open",
+        "no such device",
+    ]) {
+        TrialFail::NoDevice
+    } else if has(&[
+        "permission denied",
+        "resource busy",
+        "operation not permitted",
+    ]) {
+        TrialFail::Denied
+    } else if has(&["unknown encoder", "encoder not found"]) {
+        TrialFail::Missing
+    } else if has(&[
+        "invalid argument",
+        "not supported",
+        "unsupported",
+        "error while opening encoder",
+        "nothing was written",
+    ]) {
+        TrialFail::Params
+    } else {
+        TrialFail::Other
+    }
+}
+
+/// 编码器（含音频）不可用的界面文案。
+fn encoder_fail_reason(fail: TrialFail) -> &'static str {
+    match fail {
+        TrialFail::NoDevice => "本机没有可用的硬件编码设备",
+        TrialFail::Denied => "硬件设备被占用或没有权限",
+        TrialFail::Missing => "当前 FFmpeg 构建未包含该编码器",
+        TrialFail::Params => "驱动或 FFmpeg 版本不支持这组参数",
+        TrialFail::Other => "试编未通过",
+    }
+}
+
+/// 硬件解码不可用的界面文案。
+fn decoder_fail_reason(fail: TrialFail) -> &'static str {
+    match fail {
+        TrialFail::NoDevice => "本机没有可用的硬件解码设备",
+        TrialFail::Denied => "硬件设备被占用或没有权限",
+        TrialFail::Missing => "当前 FFmpeg 构建未包含该解码方法",
+        TrialFail::Params => "驱动或 FFmpeg 版本不支持这组参数",
+        TrialFail::Other => "试解未通过",
+    }
+}
+
 fn parse_encoder_list(text: &str) -> HashSet<String> {
     let mut set = HashSet::new();
     for line in text.lines() {
@@ -446,9 +532,14 @@ async fn detect_subtitle_burn(ffmpeg: &str) -> bool {
     build_ok && build_text.contains("--enable-libass")
 }
 
+/// 探测口径版本：改了 `reason` / `detail` 的生成方式就要抬一档，
+/// 否则旧缓存里存着「原始报错当原因」的条目会继续被读出来（U-98）。
+const PROBE_SPEC: &str = "v2";
+
 fn fingerprint_of(info: &ToolsInfo) -> String {
     format!(
-        "{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}",
+        PROBE_SPEC,
         info.ffmpeg_version.clone().unwrap_or_default(),
         info.build.configuration.len(),
         if info.build.gpl { "gpl" } else { "lgpl" },
@@ -677,6 +768,7 @@ pub async fn detect(
             _ => true,
         };
         let mut reason: Option<String> = None;
+        let mut detail: Option<String> = None;
         let mut available = false;
         if !compiled_flag {
             reason = Some("当前 FFmpeg 构建未包含该编码器".into());
@@ -693,7 +785,9 @@ pub async fn detect(
             let (ok, err) = trial_video(&ffmpeg, cand.id).await;
             available = ok;
             if !ok {
-                reason = Some(format!("试编失败：{}", compact_error(&err)));
+                // 分类看完整 stderr（首因常在第一行），detail 才压缩。
+                reason = Some(encoder_fail_reason(classify_trial_error(&err)).into());
+                detail = Some(compact_error(&err));
             }
         }
         video_encoders.push(EncoderCap {
@@ -707,6 +801,7 @@ pub async fn detect(
             compiled: compiled_flag,
             available,
             reason,
+            detail,
         });
     }
 
@@ -717,6 +812,7 @@ pub async fn detect(
             _ => true,
         };
         let mut reason: Option<String> = None;
+        let mut detail: Option<String> = None;
         let mut available = false;
         if !compiled_flag {
             reason = Some("当前 FFmpeg 构建未包含该编码器".into());
@@ -726,7 +822,9 @@ pub async fn detect(
             let (ok, err) = trial_audio(&ffmpeg, cand.id).await;
             available = ok;
             if !ok {
-                reason = Some(format!("试编失败：{}", compact_error(&err)));
+                // 分类看完整 stderr（首因常在第一行），detail 才压缩。
+                reason = Some(encoder_fail_reason(classify_trial_error(&err)).into());
+                detail = Some(compact_error(&err));
             }
         }
         audio_encoders.push(EncoderCap {
@@ -740,6 +838,7 @@ pub async fn detect(
             compiled: compiled_flag,
             available,
             reason,
+            detail,
         });
     }
 
@@ -771,21 +870,27 @@ pub async fn detect(
                         label: label.to_string(),
                         available: false,
                         reason: Some("当前 FFmpeg 构建未包含该硬件解码方法".into()),
+                        detail: None,
                     });
                     continue;
                 }
                 match &sample {
                     Some(path) => {
                         let (ok, err) = trial_decode(&ffmpeg, id, path).await;
+                        let (reason, detail) = if ok {
+                            (None, None)
+                        } else {
+                            (
+                                Some(decoder_fail_reason(classify_trial_error(&err)).to_string()),
+                                Some(compact_error(&err)),
+                            )
+                        };
                         decode_accels.push(DecodeCap {
                             id: id.to_string(),
                             label: label.to_string(),
                             available: ok,
-                            reason: if ok {
-                                None
-                            } else {
-                                Some(format!("试解失败：{}", compact_error(&err)))
-                            },
+                            reason,
+                            detail,
                         });
                     }
                     None => decode_accels.push(DecodeCap {
@@ -793,6 +898,7 @@ pub async fn detect(
                         label: label.to_string(),
                         available: false,
                         reason: Some("缺少可用于解码验证的样本（未能生成测试视频）".into()),
+                        detail: None,
                     }),
                 }
             }
@@ -808,6 +914,7 @@ pub async fn detect(
                     label: label.to_string(),
                     available: false,
                     reason: Some("无可用视频编码器，无法生成解码样本".into()),
+                    detail: None,
                 });
             }
         }
@@ -1093,5 +1200,80 @@ fn parse_rate(text: &str) -> Option<f64> {
         }
     } else {
         text.parse::<f64>().ok()
+    }
+}
+
+#[cfg(test)]
+mod trial_reason_tests {
+    use super::*;
+
+    /// 界面上不能出现 FFmpeg 的英文报错片段（U-98）：只留中文与标点，产品名 FFmpeg 除外。
+    fn is_human(text: &str) -> bool {
+        !text
+            .replace("FFmpeg", "")
+            .chars()
+            .any(|c| c.is_ascii_alphanumeric())
+    }
+
+    #[test]
+    fn nvenc_without_device_reads_as_no_device() {
+        let raw = "[h264_nvenc @ 000001] Cannot load nvcuda.dll\nNo NVENC capable devices found\n";
+        assert_eq!(classify_trial_error(raw), TrialFail::NoDevice);
+        let reason = encoder_fail_reason(TrialFail::NoDevice);
+        assert_eq!(reason, "本机没有可用的硬件编码设备");
+        assert!(is_human(reason));
+    }
+
+    #[test]
+    fn busy_or_denied_device_reads_as_denied() {
+        let raw = "[hwupload @ 000001] Failed to upload frame\nPermission denied\n";
+        assert_eq!(classify_trial_error(raw), TrialFail::Denied);
+    }
+
+    #[test]
+    fn invalid_argument_reads_as_params() {
+        let raw = "[vost#0:0/h264_nvenc @ 000001] Terminating thread with error: Invalid argument\n[out#0/null @ 000002] Nothing was written into output file, because at least one of its streams received no packets.\n";
+        assert_eq!(classify_trial_error(raw), TrialFail::Params);
+        assert_eq!(
+            encoder_fail_reason(TrialFail::Params),
+            "驱动或 FFmpeg 版本不支持这组参数"
+        );
+    }
+
+    #[test]
+    fn unknown_text_falls_back_without_leaking_it() {
+        let raw = "something nobody has seen before";
+        assert_eq!(classify_trial_error(raw), TrialFail::Other);
+        assert!(is_human(encoder_fail_reason(TrialFail::Other)));
+        assert!(is_human(decoder_fail_reason(TrialFail::Other)));
+    }
+
+    /// 所有档位、编码与解码两套文案都必须是短中文——长度是「不铺日志」的可执行界线。
+    #[test]
+    fn every_reason_phrase_is_short_and_ascii_free() {
+        let all = [
+            TrialFail::NoDevice,
+            TrialFail::Denied,
+            TrialFail::Missing,
+            TrialFail::Params,
+            TrialFail::Other,
+        ];
+        for fail in all {
+            for text in [encoder_fail_reason(fail), decoder_fail_reason(fail)] {
+                assert!(is_human(text), "含英文：{text}");
+                assert!(text.chars().count() <= 20, "太长：{text}");
+            }
+        }
+        assert_ne!(
+            encoder_fail_reason(TrialFail::NoDevice),
+            decoder_fail_reason(TrialFail::NoDevice)
+        );
+    }
+
+    /// 原始日志仍然留在 detail 里，且只保留尾部两行——诊断靠它，界面不读它。
+    #[test]
+    fn detail_keeps_the_tail_of_the_raw_log() {
+        let raw = "first line\nsecond line\nthird line\n";
+        assert_eq!(compact_error(raw), "second line · third line");
     }
 }

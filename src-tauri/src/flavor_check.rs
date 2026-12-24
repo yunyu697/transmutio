@@ -181,6 +181,7 @@ fn caps_with_gpl_encoders(version: &str) -> Capabilities {
         compiled: true,
         available: true,
         reason: None,
+        detail: None,
     };
     let x265 = EncoderCap {
         codec: "hevc".into(),
@@ -202,6 +203,7 @@ fn caps_with_gpl_encoders(version: &str) -> Capabilities {
             label: "D3D11VA".into(),
             available: false,
             reason: Some("本检查不启用硬解".into()),
+            detail: None,
         }],
         software_h264_available: true,
         subtitle_burn: false,

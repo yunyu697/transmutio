@@ -41,7 +41,10 @@ export interface EncoderCap {
   allowed: boolean;
   compiled: boolean;
   available: boolean;
+  /** 人话分类短语，界面只读这一条（U-98）。 */
   reason: string | null;
+  /** 原始试编日志，只在能力缓存里当诊断证据，界面不渲染。 */
+  detail?: string | null;
 }
 
 export interface DecodeCap {
@@ -49,6 +52,7 @@ export interface DecodeCap {
   label: string;
   available: boolean;
   reason: string | null;
+  detail?: string | null;
 }
 
 export interface Capabilities {
