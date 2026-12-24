@@ -413,11 +413,18 @@ enum TrialFail {
     Permission,
     /// 构建里没有这个编码器（理论上前面已经拦过，兜底）
     Missing,
+    /// 这条加速路径不属于本平台（VAAPI 只在 Linux 上有）
+    Platform,
+    /// 驱动在，但这块卡的硬件单元不支持该编码（如 RX 5000 系无 AV1 编码器）
+    Unsupported,
     /// 驱动或 FFmpeg 版本不支持这组参数
     Params,
     /// 认不出来，只报「没通过」，原文进 detail
     Other,
 }
+
+/// 平台不支持的试编结论：直接写进 stderr 位置，让分类与展示走同一条路。
+const PLATFORM_ONLY_LINUX: &str = "vaapi is only available on linux";
 
 fn classify_trial_error(err: &str) -> TrialFail {
     let low = err.to_lowercase();
@@ -463,8 +470,20 @@ fn classify_trial_error(err: &str) -> TrialFail {
         "failed to open the drm device",
     ]) {
         TrialFail::Permission
-    } else if has(&["unknown encoder", "encoder not found"]) {
+    } else if has(&[
+        // AMF 在驱动里找不到对应硬件单元：`CreateComponent(AMFVideoEncoderHW_AV1) failed with error 30`
+        "createcomponent(",
+        "hardware does not support",
+        "not supported by the hardware",
+        "does not support this codec",
+    ]) {
+        TrialFail::Unsupported
+    } else if has(&["unknown encoder"]) {
+        // 只认 FFmpeg 自己说的「没有这个编码器」；试编失败后下游那句
+        // `Encoder not found` 是二次结果，拿它判会把这卡不支持 AV1 说成「构建没包含」。
         TrialFail::Missing
+    } else if has(&["only available on linux", "impossible to convert between the formats"]) {
+        TrialFail::Platform
     } else if has(&[
         "invalid argument",
         "not supported",
@@ -485,6 +504,8 @@ fn encoder_fail_reason(fail: TrialFail) -> &'static str {
         TrialFail::Busy => "硬件设备正被其它程序占用",
         TrialFail::Permission => "没有访问硬件设备的权限",
         TrialFail::Missing => "当前 FFmpeg 构建未包含该编码器",
+        TrialFail::Platform => "这条硬件加速路径在本平台用不了",
+        TrialFail::Unsupported => "本机显卡不支持这个编码",
         TrialFail::Params => "驱动或 FFmpeg 版本不支持这组参数",
         TrialFail::Other => "试编未通过",
     }
@@ -497,6 +518,8 @@ fn decoder_fail_reason(fail: TrialFail) -> &'static str {
         TrialFail::Busy => "硬件解码器正被其它程序占用",
         TrialFail::Permission => "没有访问硬件解码器的权限",
         TrialFail::Missing => "当前 FFmpeg 构建未包含该解码方法",
+        TrialFail::Platform => "这条硬件解码路径在本平台用不了",
+        TrialFail::Unsupported => "本机显卡不支持这个解码",
         TrialFail::Params => "驱动或 FFmpeg 版本不支持这组参数",
         TrialFail::Other => "试解未通过",
     }
@@ -558,7 +581,7 @@ async fn detect_subtitle_burn(ffmpeg: &str) -> bool {
 
 /// 探测口径版本：改了 `reason` / `detail` 的生成方式就要抬一档，
 /// 否则旧缓存里存着「原始报错当原因」的条目会继续被读出来（U-98）。
-const PROBE_SPEC: &str = "v3";
+const PROBE_SPEC: &str = "v5";
 
 fn fingerprint_of(info: &ToolsInfo) -> String {
     format!(
@@ -628,6 +651,11 @@ fn write_cache(app: &tauri::AppHandle, caps: &Capabilities) {
 
 /// 试编一小段：这是"实际可用"与"仅编译进来"的分界线。
 async fn trial_video(ffmpeg: &str, id: &str) -> (bool, String) {
+    // VAAPI 是 Linux 专属接口：Windows / macOS 上的 h264_vaapi 一定跑不通，
+    // 以前照样去试编、再把「Impossible to convert」说成参数问题，等于告诉用户去升驱动。
+    if id.ends_with("_vaapi") && !cfg!(target_os = "linux") {
+        return (false, PLATFORM_ONLY_LINUX.to_string());
+    }
     let mut args: Vec<String> = vec![
         "-hide_banner".into(),
         "-loglevel".into(),
@@ -642,13 +670,23 @@ async fn trial_video(ffmpeg: &str, id: &str) -> (bool, String) {
         args.push("-vaapi_device".into());
         args.push(vaapi_device.into());
     }
+    // D3D12VA 同理：不建 d3d12 设备、不上传帧时，命令必然停在
+    // 「A hardware device reference is required」/「Impossible to convert between the formats」，
+    // 于是本机明明能用 GPU 编码也会被探测成不可用（假否定）。
+    let d3d12_ok = id.ends_with("_d3d12va");
+    if d3d12_ok {
+        args.push("-init_hw_device".into());
+        args.push("d3d12va=hd".into());
+        args.push("-filter_hw_device".into());
+        args.push("hd".into());
+    }
     args.extend([
         "-f".into(),
         "lavfi".into(),
         "-i".into(),
         "testsrc2=size=320x240:rate=10:duration=0.6".into(),
     ]);
-    if vaapi_ok {
+    if vaapi_ok || d3d12_ok {
         args.push("-vf".into());
         args.push("format=nv12,hwupload".into());
     }
@@ -1286,6 +1324,45 @@ mod trial_reason_tests {
         assert_eq!(classify_trial_error(raw), TrialFail::NoDevice);
     }
 
+    /// VAAPI 不是 Windows / macOS 的接口：说「本平台用不了」，而不是让用户去升驱动。
+    #[test]
+    fn vaapi_outside_linux_reads_as_platform() {
+        assert_eq!(classify_trial_error(PLATFORM_ONLY_LINUX), TrialFail::Platform);
+        assert_eq!(
+            classify_trial_error(
+                "Impossible to convert between the formats supported by the filter 'Parsed_null_0' and the filter 'auto_scale_0'\n"
+            ),
+            TrialFail::Platform
+        );
+        assert_eq!(
+            encoder_fail_reason(TrialFail::Platform),
+            "这条硬件加速路径在本平台用不了"
+        );
+        assert_ne!(
+            encoder_fail_reason(TrialFail::Platform),
+            encoder_fail_reason(TrialFail::Params)
+        );
+    }
+
+    /// AMD 驱动找不到 AV1 硬件单元（RX 5000 系）时，首因是 `CreateComponent(...) failed`，
+    /// 下游还有一句 `Encoder not found`；以前被那句抢走，说成「构建未包含」，让人去换 FFmpeg。
+    #[test]
+    fn amf_missing_hw_unit_reads_as_unsupported_not_missing() {
+        let raw = "[av1_amf @ 000002] CreateComponent(AMFVideoEncoderHW_AV1) failed with error 30\n\
+                   [vost#0:0/av1_amf @ 000003] Error while opening encoder - maybe incorrect parameters\n\
+                   [vf#0:0 @ 000004] Error sending frames to consumers: Encoder not found\n";
+        assert_eq!(classify_trial_error(raw), TrialFail::Unsupported);
+        assert_eq!(
+            encoder_fail_reason(TrialFail::Unsupported),
+            "本机显卡不支持这个编码"
+        );
+        // 真正「构建里没有」仍要认得出。
+        assert_eq!(
+            classify_trial_error("[AVFormat] Unknown encoder 'av1_amf'"),
+            TrialFail::Missing
+        );
+    }
+
     #[test]
     fn invalid_argument_reads_as_params() {
         let raw = "[vost#0:0/h264_nvenc @ 000001] Terminating thread with error: Invalid argument\n[out#0/null @ 000002] Nothing was written into output file, because at least one of its streams received no packets.\n";
@@ -1312,6 +1389,8 @@ mod trial_reason_tests {
             TrialFail::Busy,
             TrialFail::Permission,
             TrialFail::Missing,
+            TrialFail::Platform,
+            TrialFail::Unsupported,
             TrialFail::Params,
             TrialFail::Other,
         ];

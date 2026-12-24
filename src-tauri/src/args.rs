@@ -2134,6 +2134,17 @@ pub fn build_video(
         args.push("-vaapi_device".into());
         args.push(vaapi_device.into());
     }
+    // D3D12VA 与 VAAPI 同理：不建 d3d12 设备、不把帧上传到显存，编码器一打开就失败
+    // （`A hardware device reference is required to upload frames to`）。
+    let d3d12_encode = encoder.ends_with("_d3d12va");
+    if d3d12_encode {
+        args.push("-init_hw_device".into());
+        args.push("d3d12va=hd".into());
+        args.push("-filter_hw_device".into());
+        args.push("hd".into());
+    }
+    // 凡是把帧送进显存的编码器，滤镜链尾部都要补 format=nv12,hwupload，并且不能带 -pix_fmt。
+    let hw_upload = vaapi_ok || d3d12_encode;
     args.push("-i".into());
     args.push(input.into());
     let text_wm = p.watermark.enabled && watermark_mode_of(&p.watermark) == "text";
@@ -2225,7 +2236,7 @@ pub fn build_video(
         // drawtext 在软件帧上执行，必须放在 scale / 字幕 / 变速之后、VAAPI 上传之前。
         filters.push(text_watermark_filter(&p.watermark)?);
     }
-    if vaapi_ok && wm_plan.is_none() {
+    if hw_upload && wm_plan.is_none() {
         filters.push("format=nv12".into());
         filters.push("hwupload".into());
     }
@@ -2237,7 +2248,7 @@ pub fn build_video(
         } else {
             format!("[0:v]{}", filters.join(","))
         };
-        let tail = if vaapi_ok {
+        let tail = if hw_upload {
             ",format=nv12,hwupload"
         } else {
             ""
@@ -2264,7 +2275,7 @@ pub fn build_video(
     }
     args.push("-c:v".into());
     args.push(encoder.to_string());
-    if !vaapi_encode {
+    if !hw_upload {
         args.push("-pix_fmt".into());
         args.push("yuv420p".into());
     }
@@ -3385,6 +3396,44 @@ mod tests {
 
     fn count_flag(args: &[String], flag: &str) -> usize {
         args.iter().filter(|a| a.as_str() == flag).count()
+    }
+
+    /// D3D12VA 编码必须建 d3d12 设备、把帧上传到显存，并且不能带 `-pix_fmt yuv420p`；
+    /// 少任何一条，任务会在 `A hardware device reference is required` 上失败。
+    #[test]
+    fn d3d12va_encoder_initializes_device_and_uploads_frames() {
+        let p = video_params();
+        let args = build_video("h264_d3d12va", "in.mp4", "out.mp4", &p, "aac", None).unwrap();
+        let dev = args
+            .iter()
+            .position(|a| a == "-init_hw_device")
+            .expect("缺少 -init_hw_device");
+        assert_eq!(args[dev + 1], "d3d12va=hd");
+        let fdev = args
+            .iter()
+            .position(|a| a == "-filter_hw_device")
+            .expect("缺少 -filter_hw_device");
+        assert_eq!(args[fdev + 1], "hd");
+        let vf = args
+            .iter()
+            .position(|a| a == "-vf")
+            .expect("缺少 -vf");
+        assert!(args[vf + 1].contains("format=nv12,hwupload"), "{}", args[vf + 1]);
+        assert!(
+            !args.iter().any(|a| a == "-pix_fmt"),
+            "硬件帧不能带 -pix_fmt"
+        );
+        /* 设备参数必须排在 -i 之前，否则 ffmpeg 不认。 */
+        let input = args.iter().position(|a| a == "-i").unwrap();
+        assert!(dev < input && fdev < input);
+    }
+
+    #[test]
+    fn software_encoder_keeps_pix_fmt_and_no_hw_device() {
+        let p = video_params();
+        let args = build_video("libx264", "in.mp4", "out.mp4", &p, "aac", None).unwrap();
+        assert!(args.iter().any(|a| a == "-pix_fmt"));
+        assert!(!args.iter().any(|a| a == "-init_hw_device"));
     }
 
     #[test]

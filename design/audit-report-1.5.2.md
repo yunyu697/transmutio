@@ -1791,3 +1791,45 @@ ffmpeg -hide_banner -loglevel error -nostdin -y -f lavfi -i testsrc2=size=320x24
 
 判据 5 第一版写成 `fingerprint.includes("|v3")`，而指纹把版本放在最前（`v3|9.1-full_build-…`），红一次。改成 `/^v3\|/` 锚定开头。写判据时先把真实读数打印出来，再定匹配方向，比先猜格式快。
 
+## 40. 第四十一轮（1.7.8）· 能用的 GPU 编码器不许判成不可用
+
+### 40.1 现象
+
+设置 → 硬件能力 → 展开明细，`AMD D3D12VA · H.264 / HEVC` 两行副标写「驱动或 FFmpeg 版本不支持这组参数」，视频面板里这两项灰着不能选；`h264_vaapi` / `hevc_vaapi` / `av1_vaapi` 在 Windows 上被真试编一遍，噪音也落在同一档。同一屏 `AMD AMF · AV1` 写着「当前 FFmpeg 构建未包含该编码器」，而 `compiled` 是 `true`。
+
+### 40.2 根因
+
+1. 试编命令缺设备与上传：`-c:v h264_d3d12va` 裸跑报 `Impossible to convert between the formats supported by the filter 'Parsed_null_0' and the filter 'auto_scale_0'`——因为帧还留在系统内存、编码器要显存帧。补齐 `-init_hw_device d3d12va=hd -filter_hw_device hd -vf format=nv12,hwupload` 后 `exit=0`。也就是说这块卡（RX 5700 XT，驱动 32.0.21045.35002）本来就能用 D3D12VA，是探测把自己骗了。
+2. 任务侧同病：`args.rs` 只给 `_vaapi` 加设备与 `hwupload`，`_d3d12va` 一个都没有。探测就算放过，任务也跑不起来——假否定换成假肯定同样糟。
+3. `av1_amf` 的首因是 `CreateComponent(AMFVideoEncoderHW_AV1) failed with error 30`（这块卡没有 AV1 硬件单元），下游还有一句 `Encoder not found`；分类表把后者当「构建里没有」的证据，于是首因被下游结果盖掉。
+
+### 40.3 判据
+
+- 能不能用要用同一条命令问出来：探测命令与任务命令共用设备 / 上传参数，不许一边有 `-init_hw_device` 一边没有。
+- 不属于本平台的接口不去试：VAAPI 只在 Linux，Windows / macOS 直接给「这条硬件加速路径在本平台用不了」，不拿参数问题当结论。
+- 「没有这个编码器」只认 FFmpeg 自己说的 `unknown encoder`；驱动找不到硬件单元单独说「本机显卡不支持这个编码」。
+
+### 40.4 改动
+
+- `src-tauri/src/probe.rs`：`PLATFORM_ONLY_LINUX` 常量与非 Linux 短路；`d3d12_ok` 分支在 `-i` 前推两个设备参数；`-vf` 的 `format=nv12,hwupload` 条件由 `vaapi_ok` 扩成 `vaapi_ok || d3d12_ok`；新增 `TrialFail::Platform` / `TrialFail::Unsupported` 与四套文案；`classify_trial_error` 补 `createcomponent(` / `hardware does not support` 等关键词并把 `encoder not found` 从 Missing 里删掉；`PROBE_SPEC` 抬 `v5`；三条单测（`vaapi_outside_linux_reads_as_platform`、`amf_missing_hw_unit_reads_as_unsupported_not_missing`、短语集加两档）。
+- `src-tauri/src/args.rs`：`d3d12_encode` 分支推 `-init_hw_device d3d12va=hd` / `-filter_hw_device hd`；`let hw_upload = vaapi_ok || d3d12_encode;` 替掉水印 tail、`-vf` 尾巴、`-pix_fmt` 开关三处；两条单测（`d3d12va_encoder_initializes_device_and_uploads_frames`、`software_encoder_keeps_pix_fmt_and_no_hw_device`）。
+- `design/audit/probe39-trial.mjs`：短语白名单补「这条硬件加速路径在本平台用不了」「本机显卡不支持这个编码」。
+
+### 40.5 验收
+
+- `cargo test --lib` 191 passed；`npm run build`（check:colors 197 条 / check-measure-imports / tsc 0）通过；`formats-check` 32/32；`verify:ui` 122 PASS / 0 FAIL；`npm run ship` 两段 0/0（default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0）；结构戳两段通过。
+- 官方 CLI 包 1.7.8，屏幕外起包：`pid=97040 hwnd=12783438 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 stolen=False fgKept=True`。
+- `design/audit/probe40-d3d12.mjs` **9/9 PASS**：指纹 `v5|9.1-full_build-www.gyan.dev|1931|gpl|windows|x86_64`；`h264_d3d12va` / `hevc_d3d12va` 判可用、明细写「试编通过」、面板可点选；三个 VAAPI `compiled=true` 但 reason 是「本平台用不了」，面板 `disabled` 且 title 同句；`av1_amf` 缓存与界面都写「本机显卡不支持这个编码」；不可用原因越出短语集 0 条。`MUTATE=1` 注回「构建未包含」→ 第 5 条红、exit 1。
+- `design/audit/probe40b-cmd.mjs` **4/4 PASS**：走应用自己的 `preview_command` 取命令，含两个设备参数与 `format=nv12,hwupload`、无 `-pix_fmt`；在本机执行 `exit=0` 用时 0.8 s，产出 2,098,801 B、`h264 1280×720`。`MUTATE=1` 摘掉设备参数 → 执行失败（exit 4294967274）。
+- 产物：portable 7,966,720 B `19a14b23…`、msi 4,521,984 B `32d9732c…`、setup 3,123,185 B `bd575e13…`。
+
+### 40.6 没做的
+
+- 任务侧 `hw_decode`（`-hwaccel`）与 d3d12va 编码共存、以及 d3d12va 在水印 / 烧字幕 / 变速三条链路上的边界，尚未逐一实机验证——本轮只验了纯转码。
+- 明细分组仍是「可用与不可用同权重平铺」，35 项一屏到底；默认只列可用、其余折起这件事仍待拍板。
+
+### 40.7 补记（自错）
+
+- 判据 8 / 9 第一版用 `innerText` 读编码器选项，切过面板后旧面板仍在 DOM 里、`innerText` 对隐藏祖先返回空串，于是「未读到选项」——改 `textContent` 才拿到真实文本；顺手发现不可用项的小字直接就是原因（没有 `id:` 前缀），判据 9 因此改成按 `title` 认。
+- 反证截图第一版与正向截图字节完全相同（哈希 `317F95EC…` 两张一样）：av1_amf 那行在明细列表靠后，不在视口里，注入改了文本但没拍进图。加 `scrollIntoView({ block: "center" })` 后才不同。
+- 反证断言原本要求判据 4、5 同时变红，而判据 4 读的是能力缓存文件、DOM 注入动不到它；改成只要求界面侧第 5 条变红，这样反证的因果才成立。
