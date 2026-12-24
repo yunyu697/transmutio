@@ -15,6 +15,7 @@ name: Release（CI 出包，三平台）
 #     而一条 run 要所有作业都出结论才结束 —— 于是每个 tag 的 run 永远停在 pending。
 #     要 dmg 时用 `workflow_dispatch` 传 `macos_only=true`，或把仓库变量 `BUILD_MACOS` 设为 true；
 #     真跑绿了由 `attach-macos` 把 dmg 补进同一条 Release 并重算清单与校验和。
+# 2026-12-25 拍板：macOS 维持「按需」常态不发（design/PLAN-1.9.md P-12 / 台账 U-120）。
 on:
   push:
     tags: ["v*"]
