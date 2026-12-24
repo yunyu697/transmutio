@@ -3414,11 +3414,12 @@ mod tests {
             .position(|a| a == "-filter_hw_device")
             .expect("缺少 -filter_hw_device");
         assert_eq!(args[fdev + 1], "hd");
-        let vf = args
-            .iter()
-            .position(|a| a == "-vf")
-            .expect("缺少 -vf");
-        assert!(args[vf + 1].contains("format=nv12,hwupload"), "{}", args[vf + 1]);
+        let vf = args.iter().position(|a| a == "-vf").expect("缺少 -vf");
+        assert!(
+            args[vf + 1].contains("format=nv12,hwupload"),
+            "{}",
+            args[vf + 1]
+        );
         assert!(
             !args.iter().any(|a| a == "-pix_fmt"),
             "硬件帧不能带 -pix_fmt"

@@ -482,7 +482,10 @@ fn classify_trial_error(err: &str) -> TrialFail {
         // 只认 FFmpeg 自己说的「没有这个编码器」；试编失败后下游那句
         // `Encoder not found` 是二次结果，拿它判会把这卡不支持 AV1 说成「构建没包含」。
         TrialFail::Missing
-    } else if has(&["only available on linux", "impossible to convert between the formats"]) {
+    } else if has(&[
+        "only available on linux",
+        "impossible to convert between the formats",
+    ]) {
         TrialFail::Platform
     } else if has(&[
         "invalid argument",
@@ -1327,7 +1330,10 @@ mod trial_reason_tests {
     /// VAAPI 不是 Windows / macOS 的接口：说「本平台用不了」，而不是让用户去升驱动。
     #[test]
     fn vaapi_outside_linux_reads_as_platform() {
-        assert_eq!(classify_trial_error(PLATFORM_ONLY_LINUX), TrialFail::Platform);
+        assert_eq!(
+            classify_trial_error(PLATFORM_ONLY_LINUX),
+            TrialFail::Platform
+        );
         assert_eq!(
             classify_trial_error(
                 "Impossible to convert between the formats supported by the filter 'Parsed_null_0' and the filter 'auto_scale_0'\n"
