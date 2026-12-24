@@ -741,7 +741,6 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     if (!files.length) return null;
     const segments = isSplit ? parseSegments(splitText) : null;
     return gate(
-      !ffmpegReady && "未找到 ffmpeg：去设置里指一条可用的路径",
       isSplit && !segments && "分段写成逐行「开始-结束」，例如 0-30",
       isWatermark &&
         params.watermark.enabled &&

@@ -397,9 +397,9 @@ export function ImagePanel({
   // 不能因为参数不成立就不让人选图（水印没选素材、裁剪越界、GIF 不足 2 张这些也让 stagedCount 归零，按钮自然回到「加入文件」）。
   const blocker = stagedCount
     ? gate(
-        !ffmpegReady && "未找到 ffmpeg：先去设置里指一条可用的路径",
+    // U-94：没有 ffmpeg 时整个主区都进不去（靠 needsSetup 引导页），这里不再重复压按钮。
         isGif && (gif.fps < 1 || gif.fps > 30) && `GIF 帧率必须在 1–30 之间：现在是 ${gif.fps}`,
-        compressUnsupported && "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP",
+        compressUnsupported && "BMP / TIFF 不支持压缩：改选 JPG / PNG / WebP",
       )
     : null;
   const stagedVerb = isCompress
@@ -413,6 +413,26 @@ export function ImagePanel({
           : isGif
             ? "开始生成 GIF"
             : "开始加水印";
+  // U-94：还没进清单时「为什么按钮还叫加入文件」也要按同一句式说——缺什么 + 一句出口，
+  // 不再各写一整句（原先是「水印未启用或没选素材：先在右栏开启并选图，按钮会变成…」这类长句）。
+  const need = !twoStep
+    ? null
+    : isWatermark && !watermarkReady
+      ? "水印素材没选：右栏开启开关并选一张图"
+      : isCrop && !cropReady
+        ? "裁剪窗越界：右栏把矩形改到源图内"
+        : isGif && gifUsable.length < 2
+          ? `GIF 至少 2 张：现在 ${gifUsable.length} 张`
+          : null;
+  /** 按钮 title：只有一种形状——能开始就说按什么处理，缺东西就说「状态：出口」，不写第二句解释。 */
+  const note =
+    blocker ??
+    need ??
+    (stagedCount
+      ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
+      : twoStep
+        ? "选择图片后先放进清单"
+        : "选择图片后按当前参数立刻入队");
   const addFiles = async () => {
     await pick();
   };
@@ -1023,21 +1043,7 @@ export function ImagePanel({
                 : addAndGo
             }
             disabled={starting || busy || Boolean(blocker)}
-            title={
-              blocker ??
-              (twoStep
-                  ? isWatermark && !watermarkReady
-                    ? "水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」"
-                    : isCrop && !cropReady
-                      ? "裁剪窗越界或宽高为 0：先在右栏把矩形改到源图内，按钮才会变成「开始裁剪」"
-                      : isGif && gifUsable.length < 2
-                        ? `图片转 GIF 至少 2 张：现在 ${gifUsable.length} 张，先继续加入图片`
-                        : stagedCount
-                        ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
-                        : "选择图片后先放进清单"
-                  : "选择图片后按当前参数立刻入队"
-              )
-            }
+            title={note}
           >
             {stagedCount ? <Icon name="play" size={13} /> : null}
             {starting

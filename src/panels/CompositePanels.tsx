@@ -134,13 +134,10 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
   const ready = usable.length >= 2;
   const duration = usable.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
   const needTranscode = params.mode !== "copy";
-  // U-93：缺 ffmpeg 是点击前就成立的条件，压住按钮并写在底栏那一行，不再等点了才 toast。
-  const blocker = gate(!ffmpegReady && "未找到 ffmpeg：无法开始合并，去设置里指一条可用的路径");
-
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
     // 前置条件已写在按钮与底栏那一行（U-93），这里只兜底。
-    if (picks.length < 2 || blocker) return;
+    if (picks.length < 2) return;
     setStarting(true);
     try {
       const [first, ...rest] = picks;
@@ -314,8 +311,8 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
           <button
             className="main"
             onClick={ready ? () => void start() : addFiles}
-            disabled={busy || starting || Boolean(blocker)}
-            title={blocker ?? (ready ? `把 ${usable.length} 个文件按顺序拼接` : "按顺序选择要拼接的视频")}
+            disabled={busy || starting}
+            title={ready ? `把 ${usable.length} 个文件按顺序拼接` : "按顺序选择要拼接的视频"}
           >
             {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? "开始合并" : "加入文件"}
@@ -337,9 +334,7 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
-          ) : usable.length >= 2 && duration ? (
+          {usable.length >= 2 && duration ? (
             <>
               已选 {usable.length} 个文件 · 合计时长 {dur(duration)} · 顺序即拼接顺序
             </>
@@ -423,14 +418,11 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
 
   const videoFile = video.files.find((file) => !file.error);
   const audioFile = audio.files.find((file) => !file.error);
-  // U-93：缺 ffmpeg 是点击前就成立的条件，压住按钮并写在底栏那一行。
-  const blocker = gate(!ffmpegReady && "未找到 ffmpeg：无法开始混流，去设置里指一条可用的路径");
-
   const start = async (pickVideo?: MediaInfo, pickAudio?: MediaInfo) => {
     const v = pickVideo ?? videoFile;
     const a = pickAudio ?? audioFile;
     // 前置条件已写在按钮与底栏那一行（U-93），这里只兜底。
-    if (!v || !a || blocker) return;
+    if (!v || !a) return;
     setStarting(true);
     try {
       const jobs = await api.enqueue([
@@ -605,8 +597,8 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           <button
             className="main"
             onClick={ready ? () => void start(videoFile!, audioFile!) : addFiles}
-            disabled={video.busy || audio.busy || starting || Boolean(blocker)}
-            title={blocker ?? (ready ? "按当前参数把这两路合到一起" : "先选视频，再选音频")}
+            disabled={video.busy || audio.busy || starting}
+            title={ready ? "按当前参数把这两路合到一起" : "先选视频，再选音频"}
           >
             {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : video.busy || audio.busy ? "读取中…" : ready ? "开始混流" : "加入文件"}
@@ -628,9 +620,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
-          ) : (
+          {(
             <>
               {videoFile ? `视频 ${videoFile.name}` : "未选视频"} · {audioFile ? `音频 ${audioFile.name}` : "未选音频"}
               {videoFile?.durationSec ? ` · 时长 ${dur(videoFile.durationSec)}` : ""}
@@ -749,13 +739,10 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     };
   }, [editing, firstFile, params.startSec, params.durationSec, params.fps, params.width]);
 
-  // U-93：缺 ffmpeg 是点击前就成立的条件，压住按钮并写在底栏那一行。
-  const blocker = gate(!ffmpegReady && "未找到 ffmpeg：无法生成 GIF，去设置里指一条可用的路径");
-
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
     // 前置条件已写在按钮与底栏那一行（U-93），这里只兜底。
-    if (!picks.length || blocker) return;
+    if (!picks.length) return;
     setStarting(true);
     try {
       const specs = picks.map((file) => ({
@@ -873,8 +860,8 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           <button
             className="main"
             onClick={usable.length ? () => void start() : addFiles}
-            disabled={busy || starting || Boolean(blocker)}
-            title={blocker ?? (usable.length ? `把 ${usable.length} 个视频按当前参数转成 GIF` : "选择要转 GIF 的视频")}
+            disabled={busy || starting}
+            title={usable.length ? `把 ${usable.length} 个视频按当前参数转成 GIF` : "选择要转 GIF 的视频"}
           >
             {usable.length ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : usable.length ? "开始生成" : "加入文件"}
@@ -896,9 +883,7 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
-          ) : usable.length ? (
+          {usable.length ? (
             `已选 ${usable.length} 个文件 · 源总时长 ${dur(totalDuration)}${perFileDuration ? ` · 每个截取 ${dur(perFileDuration)}` : ""}`
           ) : (
             "把视频拖到窗口任意位置，或点右下「加入文件」"

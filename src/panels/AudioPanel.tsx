@@ -176,7 +176,6 @@ function AudioTranscode({
   const encoderReady = !caps || audioFormatAvailable(caps, params.format);
   // U-93：跟视频分区同一条判据——点击前能知道的条件只算一次，按钮与底栏那一行共用它。
   const blocker = gate(
-    !ffmpegReady && "未找到 ffmpeg：去设置里指一条可用的路径",
     !encoderReady && `${formatSpec.label} 编码器不可用：去设置里换一个能用的格式`,
   );
   const probeNotice = formatProbeNotice(ffmpegReady, caps);
@@ -608,9 +607,7 @@ function AudioTranscode({
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
-          ) : estimate ? (
+          {estimate ? (
             <>
               粗估体积 <b>{bytes(estimate.bytes)}</b> · 时长 {dur(estimate.duration)}
             </>
@@ -889,8 +886,6 @@ function AudioMergePanel({
   const usable = files.filter((file) => !file.error);
   // 至少两个文件才谈得上「拼接 / 混合」，不足时按钮继续叫「加入文件」
   const ready = usable.length >= 2;
-  // U-93：ffmpeg 缺失是点击前就成立的条件，直接压住按钮并写在底栏，不再等点了才 toast。
-  const blocker = gate(!ffmpegReady && `未找到 ffmpeg：无法开始${action}，去设置里指一条可用的路径`);
   const duration = mix
     ? Math.max(0, ...usable.map((file) => file.durationSec ?? 0))
     : usable.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
@@ -994,7 +989,7 @@ function AudioMergePanel({
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
-    if (picks.length < 2 || blocker) return;
+    if (picks.length < 2) return;
     setStarting(true);
     try {
       const [first, ...rest] = picks;
@@ -1137,8 +1132,8 @@ function AudioMergePanel({
           <button
             className="main"
             onClick={ready ? () => void start() : addFiles}
-            disabled={busy || starting || Boolean(blocker)}
-            title={blocker ?? (ready ? `把 ${usable.length} 个文件加入${action}任务` : `按顺序选择要${action}的音频`)}
+            disabled={busy || starting}
+            title={ready ? `把 ${usable.length} 个文件加入${action}任务` : `按顺序选择要${action}的音频`}
           >
             {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? `开始${action}` : "加入文件"}
@@ -1160,9 +1155,7 @@ function AudioMergePanel({
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
-          ) : estimate ? (
+          {estimate ? (
             <>
               {mix ? "最长一路" : "总时长"} {dur(estimate.duration)} · 粗估体积{" "}
               <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>
@@ -1270,11 +1263,11 @@ function AudioTrimPanel({
   const previewPath = previewFile?.path ?? "";
   const previewDur = previewFile?.durationSec && previewFile.durationSec > 0 ? previewFile.durationSec : 0;
   const previewName = previewFile?.name ?? "";
-  // U-93：区间不成立 / 终点越过源时长 / 缺 ffmpeg，都是点击前就知道的，收成一句写在按钮与底栏。
+  // U-93：区间不成立 / 终点越过源时长，都是点击前就知道的，收成一句写在按钮与底栏。
   const blocker = gate(
     !rangeOk && "截取区间无效：起点必须 ≥ 0 且终点大于起点",
     tooLong ? `${tooLong.name} 的时长只有 ${dur(tooLong.durationSec ?? 0)}，终点不能超过源时长` : null,
-    !ffmpegReady && "未找到 ffmpeg：无法开始截取，去设置里指一条可用的路径",
+    // U-94：缺 ffmpeg 由整屏引导页接管，这里只留区间这两条。
   );
   const [wave, setWave] = useState<number[] | null>(null);
   useEffect(() => {
@@ -1475,7 +1468,7 @@ function AudioTrimPanel({
           <button
             className="main"
             onClick={usable.length ? () => void start() : addFiles}
-            disabled={busy || starting || Boolean(blocker)}
+            disabled={busy || starting}
             title={blocker ?? (usable.length ? `把 ${usable.length} 个文件按当前区间入队` : "选择要截取的音频")}
           >
             {usable.length ? <Icon name="play" size={13} /> : null}
@@ -1498,9 +1491,7 @@ function AudioTrimPanel({
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
-          ) : estimate ? (
+          {estimate ? (
             <>
               {usable.length} 个任务 · 合计时长 {dur(estimate.duration)} · 粗估体积{" "}
               <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>

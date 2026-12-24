@@ -104,7 +104,6 @@ function PanelFoot({
   onApply,
   onPick,
   busy,
-  ffmpegReady = true,
   hint,
   staged,
   busyLabel = "读取中…",
@@ -119,8 +118,6 @@ function PanelFoot({
   onApply: (scene: Scene) => void;
   onPick: () => void;
   busy: boolean;
-  /** U-93：缺 ffmpeg 是点击前就成立的条件，五个高级方法共用这一句。 */
-  ffmpegReady?: boolean;
   hint: React.ReactNode;
   busyLabel?: string;
   /** 两步走：清单里已有文件时按钮变「开始 X」，点了才入队。 */
@@ -128,7 +125,6 @@ function PanelFoot({
 }) {
   const started = staged && staged.count > 0;
   // 只有按钮已经是「开始 X」时才拦：没有文件时按钮是「加入文件」，挑文件不该被拦住。
-  const stop = started ? gate(!ffmpegReady && "未找到 ffmpeg：先去设置里指一条可用的路径") : null;
   return (
     <div className="bottombar">
       <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
@@ -136,8 +132,8 @@ function PanelFoot({
         <button
           className="main"
           onClick={started ? staged.onStart : onPick}
-          disabled={busy || Boolean(started && (staged.disabled || stop))}
-          title={started ? (stop ?? staged.title) : "按当前参数挑文件"}
+          disabled={busy || Boolean(started && staged.disabled)}
+          title={started ? staged.title : "按当前参数挑文件"}
         >
           {started ? <Icon name="play" size={13} /> : null}
           {busy ? busyLabel : started ? staged.label : "加入文件"}
@@ -158,7 +154,7 @@ function PanelFoot({
           ) : null}
         </div>
       </div>
-      <div className="fh">{stop ? <span className="fh-stop">{stop}</span> : hint}</div>
+      <div className="fh">{hint}</div>
     </div>
   );
 }
@@ -357,8 +353,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
         letterOf={sc.letterOf}
         onApply={sc.applyScene}
         onPick={addAndGo}
-        ffmpegReady={ffmpegReady}
-        busy={busy || starting}
+          busy={busy || starting}
         busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
           !plan
@@ -542,8 +537,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         letterOf={sc.letterOf}
         onApply={sc.applyScene}
         onPick={addAndGo}
-        ffmpegReady={ffmpegReady}
-        busy={busy || starting}
+          busy={busy || starting}
         busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
           !plan
@@ -735,8 +729,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         letterOf={sc.letterOf}
         onApply={sc.applyScene}
         onPick={addAndGo}
-        ffmpegReady={ffmpegReady}
-        busy={busy || starting}
+          busy={busy || starting}
         busyLabel={starting ? "正在入队…" : "读取中…"}
         hint={
           files.length

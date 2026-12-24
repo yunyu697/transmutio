@@ -1466,3 +1466,52 @@ U-92 只把视频分区做完了。音频 / 图片 / 合成 / 高级四个分区
 ### 33.6 补记
 
 CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disabled` 里含 `compressUnsupported` 的按钮，U-93 后 `disabled` 只剩 `Boolean(blocker)`，这条会红。这次在本地先跑 `node scripts/formats-check.mjs` 抓到并改齐（断言改为「找含 `blocker` 的 disabled + blocker 表达式里含 `compressUnsupported &&`」），32/32 通过后才推，没有等 CI 拦 tag。
+
+## 34. 第三十五轮：走不到的判据删掉，说得清的话说清（U-94）
+
+### 34.1 现象
+
+上一轮（U-93）把「缺 ffmpeg」搬进了九个按钮，这一轮第一件事是去验它。本机装着 ffmpeg，办法很直接：设置 → FFmpeg → 可执行文件路径填 `C:\nope\ffmpeg.exe` → 应用并探测。
+
+结果主区一路可用：图片压缩能点、合成能点、高级能点——阻塞一个都没出现。翻到能力表底部才看到一行小字「设置的 ffmpeg 路径不存在: C:\nope\ffmpeg.exe」，来源却写着 `path`，实际用的是 WinGet 装的那条。也就是说：**用户明确指定了一条路径，程序没用它、也没说，界面继续表现得像生效了。**
+
+再往下读代码，问题比「没说」更硬：
+
+- `src-tauri/src/tools.rs::resolve` 对自定义路径只做 `p.is_file()`，为假就往 `warnings` 推一句，然后**继续**按环境变量 → 应用目录 → 资源目录 → PATH 找；
+- `src/App.tsx` 的 `needsSetup = !ffmpegReady || gplBlocked || gplBuildMissing`，一旦真的没有 ffmpeg，整屏换成引导页，主区根本不存在。
+
+两条合起来：**九个按钮上的「缺 ffmpeg」永远走不到**。不是漏测，是假出口。
+
+### 34.2 判据
+
+1. 用户指定的东西被别的来源顶掉时，要当场说清「这条用不了」与「现在实际用的是哪条」；只在面板里留一行小字不算。
+2. 一个条件如果永远不成立，就不要拿它压按钮、写原因——这跟「说了却不做」是同一种谎。
+3. 按钮 `title` 只允许一种形状：`状态：出口`。还没进清单时也一样（`水印素材没选：右栏开启开关并选一张图`），不再写「…按钮会变成『开始加水印』」这种解释句。
+
+### 34.3 改法
+
+| 对象 | 改前 | 改后 |
+| --- | --- | --- |
+| `App.tsx` `onApplyPath` | `patchSettings` + `bootTools(path, true)` 就完事 | `bootTools` 返回 `info`；`info.ffmpeg?.source !== "custom"` 且用户填了路径时弹 `这条路径用不了：已回退到 <实际路径>`（找不到别的则 `…机上也没找到别的 ffmpeg`），源就是 custom 时一句不加 |
+| `AudioPanel.tsx` | 转码 / 合并混音 / 截取三处 `!ffmpegReady` 判据 | 删掉；`blocker` 只留区间无效、终点越过源时长、编码器不可用；合并混音那个恒空的 `blocker` 连同 `disabled` / `title` / `.fh-stop` 分支一起清掉 |
+| `ImagePanel.tsx` | `gate(!ffmpegReady …, 帧率 …, compressUnsupported …)` | 删掉 ffmpeg 那条；`title` 由三段长解释收成一个 `note`（`blocker` → `need` → 处理说明 → 空态提示） |
+| `CompositePanels.tsx` | 合并 / 混流 / 转 GIF 各一条 `gate(!ffmpegReady …)` | 三处 `blocker` 删除，守卫回到 `picks.length < 2` / `!v \|\| !a` 这类真条件 |
+| `AdvancedPanels.tsx` | `PanelFoot` 带 `ffmpegReady` prop，`started` 时算 `stop` 顶掉 `hint` | prop 与 `stop` 删掉，`disabled` 只看 `staged.disabled`；三个调用点不再传该 prop |
+
+### 34.4 读数（官方 CLI 包 1.7.2，屏幕外）
+
+- 启动：`pid=55700 hwnd=77399284 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=309 stolen=False fgKept=True`。
+- 填 `C:\nope\ffmpeg.exe` → toast「这条路径用不了：已回退到 `C:\Users\Tyler Zhang\AppData\Local\Microsoft\WinGet\Links\ffmpeg.exe`」，能力表同时留下「设置的 ffmpeg 路径不存在: C:\nope\ffmpeg.exe」。
+- 同一状态下图片压缩选 BMP：`disabled=true`，title 与底栏同句「BMP / TIFF 不支持压缩：改选 JPG / PNG / WebP」；换 JPG 立即放行（回退不该把主区弄暗）。
+- 加水印无图：按钮是可点的「加入文件」，title「水印素材没选：右栏开启开关并选一张图」；GIF 一张：title「GIF 至少 2 张：现在 1 张」。
+- 改回自动查找：不再弹任何报错。
+- `probe34-ffmpeg` 17/17 PASS（exit 0）；`MUTATE=1` 摘 `disabled` + 清空 `.fh-stop` → 2 条 FAIL（1 / 1c，exit 1）。
+
+### 34.5 没做的
+
+- 「没有 ffmpeg 就整屏引导页」这条只按 `needsSetup` 的代码事实确认，没有真机截一张引导页——本机 ffmpeg 在 PATH 里，要造这个状态得改环境变量起进程，属于下一轮的事。
+- 探针第一版把这九条判据当成「该红」去断言，10 条全红；这些断言已整段换掉，不留「按旧结论写的断言」。
+
+### 34.6 补记
+
+探针第 6 条「改回自动查找后不再弹错」在反证轮被上一步那条还没消失的 toast 读成 FAIL——这不是产品问题，是探针读得太早。改成先等 5.2 s 再判、且 `count()` 为 0 时按「无 toast」处理，两个轮次都干净。改 TSX 时还踩了一次 PowerShell：双引号里的 `${…}` 会被展开成空串，`.Replace` 静默不命中，带模板字符串的替换一律改用单引号传参。

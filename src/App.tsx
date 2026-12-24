@@ -250,11 +250,13 @@ export default function App() {
         setBootDone(true);
         const capabilities = await api.probeCapabilities(customPath || undefined, settingsStore.get().allowGplEncoders, force);
         setCaps(capabilities);
+        return info;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         logger.error("tools probe failed", { message });
         toast(`初始化失败：${message}`, "error");
         setBootDone(true);
+        return null;
       } finally {
         setProbing(false);
       }
@@ -983,7 +985,17 @@ export default function App() {
         }}
         onApplyPath={(path) => {
           patchSettings({ ffmpegPath: path });
-          void bootTools(path, true);
+          // U-94：以前填了一条用不了的路径，解析会静默回退到自动查找，用户以为指定的就是它。
+          // 只有真出问题才弹一句：说清「这条用不了」和「现在实际用的是哪条」。
+          void bootTools(path, true).then((info) => {
+            if (!info || !path.trim() || info.ffmpeg?.source === "custom") return;
+            toast(
+              info.ffmpeg
+                ? `这条路径用不了：已回退到 ${info.ffmpeg.path}`
+                : "这条路径用不了：机上也没找到别的 ffmpeg",
+              "error",
+            );
+          });
         }}
         onReprobe={() => reprobe(true)}
         onExportDiagnostics={async () => {
