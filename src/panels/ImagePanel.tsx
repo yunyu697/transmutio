@@ -27,6 +27,7 @@ import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 import { bytes, dur } from "../lib/measure";
+import { gate } from "../lib/runGate";
 
 const DEFAULT_PARAMS: ImageParams = {
   format: "jpg",
@@ -244,30 +245,8 @@ export function ImagePanel({
   const start = async (extra?: MediaInfo[]) => {
     // 「加入文件」时新文件刚进 state，闭包里的 files 还是旧的，所以允许把这一批直接传进来。
     const picks = extra && extra.length ? extra : files;
-    if (!picks.length) {
-      toast("请先添加至少一张图片", "error");
-      return;
-    }
-    if (!ffmpegReady) {
-      toast("未找到 ffmpeg，无法开始转换", "error");
-      return;
-    }
-    if (isGif && files.filter((file) => !file.error).length < 2) {
-      toast("图片转 GIF 至少需要 2 张图片，请多选后再开始", "error");
-      return;
-    }
-    if (isGif && (gif.fps < 1 || gif.fps > 30)) {
-      toast("GIF 帧率必须在 1–30 之间", "error");
-      return;
-    }
-    if (isWatermark && params.watermark.enabled && !params.watermark.path.trim()) {
-      toast("水印已开启，请先选择水印图片（png / jpg / jpeg / webp）", "error");
-      return;
-    }
-    if (compressUnsupported) {
-      toast("BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP", "error");
-      return;
-    }
+    // 前置条件已写在按钮与底栏那一行（U-93），这里只兜底，不再弹 toast。
+    if (!picks.length || blocker) return;
     setStarting(true);
     try {
       // 任务行只显示「配置字母 + 短名」：配置就是入队时套用的场景。
@@ -414,6 +393,15 @@ export function ImagePanel({
                 ? watermarkUsable.length
                 : 0
               : 0;
+  // U-93：清单里已有可入队的图时，点击前就成立的条件压住按钮并写进底栏那一行；还没进清单时按钮是「加入文件」，
+  // 不能因为参数不成立就不让人选图（水印没选素材、裁剪越界、GIF 不足 2 张这些也让 stagedCount 归零，按钮自然回到「加入文件」）。
+  const blocker = stagedCount
+    ? gate(
+        !ffmpegReady && "未找到 ffmpeg：先去设置里指一条可用的路径",
+        isGif && (gif.fps < 1 || gif.fps > 30) && `GIF 帧率必须在 1–30 之间：现在是 ${gif.fps}`,
+        compressUnsupported && "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP",
+      )
+    : null;
   const stagedVerb = isCompress
     ? "开始压缩"
     : isResize
@@ -1034,11 +1022,10 @@ export function ImagePanel({
                   : addFiles
                 : addAndGo
             }
-            disabled={starting || busy || compressUnsupported}
+            disabled={starting || busy || Boolean(blocker)}
             title={
-              compressUnsupported
-                ? "BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP 后再开始"
-                : twoStep
+              blocker ??
+              (twoStep
                   ? isWatermark && !watermarkReady
                     ? "水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」"
                     : isCrop && !cropReady
@@ -1049,6 +1036,7 @@ export function ImagePanel({
                         ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
                         : "选择图片后先放进清单"
                   : "选择图片后按当前参数立刻入队"
+              )
             }
           >
             {stagedCount ? <Icon name="play" size={13} /> : null}
@@ -1077,7 +1065,9 @@ export function ImagePanel({
           </div>
         </div>
         <div className="fh">
-          {totals.count ? (
+          {blocker ? (
+            <span className="fh-stop">{blocker}</span>
+          ) : totals.count ? (
             <>
               共 <b>{totals.count}</b> 张 · 源文件 {bytes(totals.bytes)}
               {totals.duration ? ` · 时长 ${dur(totals.duration)}` : ""}

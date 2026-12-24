@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { bytes, dims, dur, framerate } from "../lib/measure";
+import { gate } from "../lib/runGate";
 import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
@@ -103,6 +104,7 @@ function PanelFoot({
   onApply,
   onPick,
   busy,
+  ffmpegReady = true,
   hint,
   staged,
   busyLabel = "读取中…",
@@ -117,12 +119,16 @@ function PanelFoot({
   onApply: (scene: Scene) => void;
   onPick: () => void;
   busy: boolean;
+  /** U-93：缺 ffmpeg 是点击前就成立的条件，五个高级方法共用这一句。 */
+  ffmpegReady?: boolean;
   hint: React.ReactNode;
   busyLabel?: string;
   /** 两步走：清单里已有文件时按钮变「开始 X」，点了才入队。 */
   staged?: { count: number; label: string; title: string; disabled?: boolean; onStart: () => void };
 }) {
   const started = staged && staged.count > 0;
+  // 只有按钮已经是「开始 X」时才拦：没有文件时按钮是「加入文件」，挑文件不该被拦住。
+  const stop = started ? gate(!ffmpegReady && "未找到 ffmpeg：先去设置里指一条可用的路径") : null;
   return (
     <div className="bottombar">
       <OutputDirBar outputDir={outputDir} onChange={onChangeOutputDir} />
@@ -130,8 +136,8 @@ function PanelFoot({
         <button
           className="main"
           onClick={started ? staged.onStart : onPick}
-          disabled={busy || Boolean(started && staged.disabled)}
-          title={started ? staged.title : "按当前参数挑文件"}
+          disabled={busy || Boolean(started && (staged.disabled || stop))}
+          title={started ? (stop ?? staged.title) : "按当前参数挑文件"}
         >
           {started ? <Icon name="play" size={13} /> : null}
           {busy ? busyLabel : started ? staged.label : "加入文件"}
@@ -152,7 +158,7 @@ function PanelFoot({
           ) : null}
         </div>
       </div>
-      <div className="fh">{hint}</div>
+      <div className="fh">{stop ? <span className="fh-stop">{stop}</span> : hint}</div>
     </div>
   );
 }
@@ -199,8 +205,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
 
   const start = async () => {
     const picks = files.filter((file) => !file.error);
-    if (picks.length < 1) return toast("请先添加图片序列", "error");
-    if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
+    if (!picks.length || !ffmpegReady) return;
     setStarting(true);
     try {
       const paths = picks.map((file) => file.path);
@@ -352,6 +357,7 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
         letterOf={sc.letterOf}
         onApply={sc.applyScene}
         onPick={addAndGo}
+        ffmpegReady={ffmpegReady}
         busy={busy || starting}
         busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
@@ -399,8 +405,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
 
   const start = async () => {
     const runnable = batch.rows.filter((row) => row.runnable);
-    if (!runnable.length) return toast("请先添加一个视频", "error");
-    if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
+    if (!runnable.length || !ffmpegReady) return;
     setStarting(true);
     try {
       // 一个任务跑完整批：逐个抽帧、各按自己的名字编号，队列里只占一行
@@ -537,6 +542,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         letterOf={sc.letterOf}
         onApply={sc.applyScene}
         onPick={addAndGo}
+        ffmpegReady={ffmpegReady}
         busy={busy || starting}
         busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
@@ -590,8 +596,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
-    if (!picks.length) return toast("请先添加图片", "error");
-    if (!ffmpegReady) return toast("未找到 ffmpeg，无法开始转换", "error");
+    if (!picks.length || !ffmpegReady) return;
     // 版式放不下 / 底色非法 / 单元格为 0：这三条已经写在主区那行 `.fp-warn` 与按钮 title 上，
     // 按钮本身也是 disabled，同一句话不再从 Toast 里说第二遍（U-83）。
     if (blocked) return;
@@ -730,6 +735,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         letterOf={sc.letterOf}
         onApply={sc.applyScene}
         onPick={addAndGo}
+        ffmpegReady={ffmpegReady}
         busy={busy || starting}
         busyLabel={starting ? "正在入队…" : "读取中…"}
         hint={
@@ -851,7 +857,7 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
-    if (!picks.length) return toast("请先添加图片", "error");
+    if (!picks.length) return;
     const rejects = picks.filter((file) => !exifWritable(file.path));
     if (rejects.length) {
       return toast(`${rejects[0].name} 写不了 EXIF：这一版只认 jpg / png / tiff / webp / heic / avif / jxl`, "error");
@@ -1048,7 +1054,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
-    if (!picks.length) return toast("请先添加图片", "error");
+    if (!picks.length) return;
     const rejects = picks.filter((file) => !AVIF_INPUTS.includes(extOf(file.path)));
     if (rejects.length) {
       return toast(`${rejects[0].name} 转不了 AVIF：这一版只认 jpg / png / webp / bmp / tiff`, "error");

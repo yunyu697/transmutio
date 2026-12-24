@@ -26,6 +26,7 @@ import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, wavePath, type StageSpec } from "../components/EditStage";
 import { bytes, dur, durFamily, timecode } from "../lib/measure";
+import { gate } from "../lib/runGate";
 import { LoudnessMeter } from "../components/LoudnessMeter";
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedLabel } from "../lib/speed";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
@@ -173,6 +174,11 @@ function AudioTranscode({
     [caps, formatSpec],
   );
   const encoderReady = !caps || audioFormatAvailable(caps, params.format);
+  // U-93：跟视频分区同一条判据——点击前能知道的条件只算一次，按钮与底栏那一行共用它。
+  const blocker = gate(
+    !ffmpegReady && "未找到 ffmpeg：去设置里指一条可用的路径",
+    !encoderReady && `${formatSpec.label} 编码器不可用：去设置里换一个能用的格式`,
+  );
   const probeNotice = formatProbeNotice(ffmpegReady, caps);
   const lossy = formatSpec.lossy;
 
@@ -245,21 +251,8 @@ function AudioTranscode({
   const start = async (extra?: MediaInfo[]) => {
     // 「加入文件」时新文件刚进 state，闭包里的 files 还是旧的，所以允许把这一批直接传进来。
     const list2 = extra && extra.length ? extra : files;
-    if (!list2.length) {
-      toast("请先添加至少一个音频文件", "error");
-      return;
-    }
-    if (!ffmpegReady) {
-      toast("未找到 ffmpeg，无法开始转换", "error");
-      return;
-    }
-    if (!encoderReady) {
-      toast(
-        `${formatSpec.label} 编码器不可用：${encoderCap?.reason ?? "当前 ffmpeg 构建未包含该编码器"}`,
-        "error",
-      );
-      return;
-    }
+    // 前置条件已写在按钮与底栏那一行（U-93），这里只兜底，不再弹 toast。
+    if (!list2.length || blocker) return;
     setStarting(true);
     try {
       const kind = params.format === "aac" ? ("audio-aac" as const) : ("audio-mp3" as const);
@@ -592,8 +585,8 @@ function AudioTranscode({
           <button
             className="main"
             onClick={usable.length ? () => void start() : addFiles}
-            disabled={starting || busy}
-            title={usable.length ? `按当前参数处理 ${usable.length} 个文件` : "选择文件后先放进清单"}
+            disabled={starting || busy || Boolean(blocker)}
+            title={blocker ?? (usable.length ? `按当前参数处理 ${usable.length} 个文件` : "选择文件后先放进清单")}
           >
             {usable.length ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : usable.length ? `开始${action}` : "加入文件"}
@@ -615,7 +608,9 @@ function AudioTranscode({
           </div>
         </div>
         <div className="fh">
-          {estimate ? (
+          {blocker ? (
+            <span className="fh-stop">{blocker}</span>
+          ) : estimate ? (
             <>
               粗估体积 <b>{bytes(estimate.bytes)}</b> · 时长 {dur(estimate.duration)}
             </>
@@ -894,6 +889,8 @@ function AudioMergePanel({
   const usable = files.filter((file) => !file.error);
   // 至少两个文件才谈得上「拼接 / 混合」，不足时按钮继续叫「加入文件」
   const ready = usable.length >= 2;
+  // U-93：ffmpeg 缺失是点击前就成立的条件，直接压住按钮并写在底栏，不再等点了才 toast。
+  const blocker = gate(!ffmpegReady && `未找到 ffmpeg：无法开始${action}，去设置里指一条可用的路径`);
   const duration = mix
     ? Math.max(0, ...usable.map((file) => file.durationSec ?? 0))
     : usable.reduce((sum, file) => sum + (file.durationSec ?? 0), 0);
@@ -997,14 +994,7 @@ function AudioMergePanel({
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
-    if (picks.length < 2) {
-      toast(`音频${action}至少需要 2 个音频文件`, "error");
-      return;
-    }
-    if (!ffmpegReady) {
-      toast(`未找到 ffmpeg，无法开始${action}`, "error");
-      return;
-    }
+    if (picks.length < 2 || blocker) return;
     setStarting(true);
     try {
       const [first, ...rest] = picks;
@@ -1147,8 +1137,8 @@ function AudioMergePanel({
           <button
             className="main"
             onClick={ready ? () => void start() : addFiles}
-            disabled={busy || starting}
-            title={ready ? `把 ${usable.length} 个文件加入${action}任务` : `按顺序选择要${action}的音频`}
+            disabled={busy || starting || Boolean(blocker)}
+            title={blocker ?? (ready ? `把 ${usable.length} 个文件加入${action}任务` : `按顺序选择要${action}的音频`)}
           >
             {ready ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : ready ? `开始${action}` : "加入文件"}
@@ -1170,7 +1160,9 @@ function AudioMergePanel({
           </div>
         </div>
         <div className="fh">
-          {estimate ? (
+          {blocker ? (
+            <span className="fh-stop">{blocker}</span>
+          ) : estimate ? (
             <>
               {mix ? "最长一路" : "总时长"} {dur(estimate.duration)} · 粗估体积{" "}
               <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>
@@ -1278,6 +1270,12 @@ function AudioTrimPanel({
   const previewPath = previewFile?.path ?? "";
   const previewDur = previewFile?.durationSec && previewFile.durationSec > 0 ? previewFile.durationSec : 0;
   const previewName = previewFile?.name ?? "";
+  // U-93：区间不成立 / 终点越过源时长 / 缺 ffmpeg，都是点击前就知道的，收成一句写在按钮与底栏。
+  const blocker = gate(
+    !rangeOk && "截取区间无效：起点必须 ≥ 0 且终点大于起点",
+    tooLong ? `${tooLong.name} 的时长只有 ${dur(tooLong.durationSec ?? 0)}，终点不能超过源时长` : null,
+    !ffmpegReady && "未找到 ffmpeg：无法开始截取，去设置里指一条可用的路径",
+  );
   const [wave, setWave] = useState<number[] | null>(null);
   useEffect(() => {
     if (!previewPath) {
@@ -1332,26 +1330,7 @@ function AudioTrimPanel({
 
   const start = async (extra?: MediaInfo[]) => {
     const picks = (extra && extra.length ? extra : usable).filter((file) => !file.error);
-    if (!picks.length) {
-      toast("请先添加至少一个音频文件", "error");
-      return;
-    }
-    if (!rangeOk) {
-      toast("截取区间无效：起点必须 ≥ 0 且终点大于起点", "error");
-      return;
-    }
-    const tooLongPick = picks.find((file) => (file.durationSec ?? 0) > 0 && params.endSec > (file.durationSec ?? 0) + 0.05);
-    if (tooLongPick) {
-      toast(
-        `${tooLongPick.name} 的时长只有 ${dur(tooLongPick.durationSec ?? 0)}，终点不能超过源时长`,
-        "error",
-      );
-      return;
-    }
-    if (!ffmpegReady) {
-      toast("未找到 ffmpeg，无法开始截取", "error");
-      return;
-    }
+    if (!picks.length || blocker) return;
     setStarting(true);
     try {
       const jobs = await api.enqueue(
@@ -1496,8 +1475,8 @@ function AudioTrimPanel({
           <button
             className="main"
             onClick={usable.length ? () => void start() : addFiles}
-            disabled={busy || starting}
-            title={usable.length ? `把 ${usable.length} 个文件按当前区间入队` : "选择要截取的音频"}
+            disabled={busy || starting || Boolean(blocker)}
+            title={blocker ?? (usable.length ? `把 ${usable.length} 个文件按当前区间入队` : "选择要截取的音频")}
           >
             {usable.length ? <Icon name="play" size={13} /> : null}
             {starting ? "正在入队…" : busy ? "读取中…" : usable.length ? "开始截取" : "加入文件"}
@@ -1519,7 +1498,9 @@ function AudioTrimPanel({
           </div>
         </div>
         <div className="fh">
-          {estimate ? (
+          {blocker ? (
+            <span className="fh-stop">{blocker}</span>
+          ) : estimate ? (
             <>
               {usable.length} 个任务 · 合计时长 {dur(estimate.duration)} · 粗估体积{" "}
               <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>

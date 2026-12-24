@@ -1425,3 +1425,44 @@ GitHub 的解释只有一句：`Due to capacity constraints, jobs targeting macO
 改法不是把断言删了，是让它跟着判据走：现在断言两件事——主按钮的 `disabled` 里必须有 `blocker`，且 `blocker` 里必须含 `SUBTITLE_SOFT_CONTAINERS` / `subtitleSoftContainerBad` / `subtitleSpeedConflict` / 「不承载内嵌字幕轨」/ 新文案 / 「变速时不能烧录字幕」六个 token，本地 32/32 通过。顺带把 tag 撤了重打（`v1.7.0` 撤远端 + 本地删除，等这一提交的 CI 绿了再重新打）。
 
 教训写在坑台账：**按字面匹配 UI 文案的断言，改文案那一刻就该一起改**，而且文案 token 越具体越脆；能断言结构（谁吃谁）就别断言措辞。
+
+## 33. 第三十四轮：剩下四个分区也「点之前就说」（U-93）
+
+### 33.1 现象
+
+U-92 只把视频分区做完了。音频 / 图片 / 合成 / 高级四个分区仍有 29 条前置守卫躺在各面板 `start()` 里，参数不成立时主按钮照旧亮着，按下去才 toast 一句、消失后底栏回去报「已加入 N 个文件」。同一屏里另有一处反例：图片压缩把 `compressUnsupported` 无条件写进 `disabled`，选 BMP 时连「加入文件」都点不动。
+
+### 33.2 判据
+
+**只有按钮已经是「开始 X」时才拦，挑文件永远不拦。** 前置条件只算一次，算出的那一句同时给按钮（`disabled` + `title`）和底栏那一行（`.fh-stop`），`start()` 只留兜底、不再 toast。
+
+### 33.3 改法
+
+| 面板 | 搬进 blocker 的条件 | 空清单怎么表达 |
+| --- | --- | --- |
+| 音频·截取 | 区间无效 / 终点越过源时长（带文件名与源时长）/ 缺 ffmpeg | `if (!picks.length) return;` |
+| 音频·合并、混音 | 缺 ffmpeg | 同上 |
+| 音频·转码、变速 | 缺 ffmpeg / 编码器不可用 | 同上 |
+| 图片（六个方法共用一颗按钮） | 缺 ffmpeg / GIF 帧率越界 / BMP-TIFF 不支持压缩 | `blocker = stagedCount ? gate(...) : null` |
+| 合成·合并、混流、转 GIF | 缺 ffmpeg | 同上 |
+| 高级（五个方法共用 `PanelFoot`） | 缺 ffmpeg（EXIF / AVIF 是纯 Rust，不吃这条） | `stop` 只在 `staged.count > 0` 时成立 |
+
+`start()` 里 8 颗按钮的守卫压成 `if (!list.length || blocker) return;`；「列表里的文件都不可用」这类只有入队时才成立的条件保留原兜底。
+
+### 33.4 读数
+
+- 截取起点 5 / 终点 3：主按钮 `disabled`，title 与底栏同句「截取区间无效：起点必须 ≥ 0 且终点大于起点」；点下去队列 0→0、toast 0→0。
+- 截取终点 99 s：「声A.m4a 的时长只有 8 s，终点不能超过源时长」；改回 0–3 → 「开始截取」+「1 个任务 · 合计时长 3 s · 粗估体积 70.3 KB」。
+- 图片压缩选 BMP：「BMP / TIFF 不支持压缩，请改选 JPG / PNG / WebP」；换 JPG 放行。
+- 实测色（与 1.7.0 同源）：禁用主按钮底 `color(srgb 0.043 0.165 0.336)` + 60% 白字；底栏原因 `rgb(143, 86, 0)`；底栏正文 `rgb(80, 101, 131)`。
+- `probe33-fhstop` 19/19 PASS；`MUTATE=1` 4 FAIL（2 / 2c / 7b / 7d）。
+
+### 33.5 没做的
+
+- 缺 ffmpeg 这一类在本机触发不到（本机有 ffmpeg），只有静态断言与 `gate()` 单源保证，没有实机读数。
+- GIF 帧率那条守卫从 UI 走不到（输入框 `clampNumber(1, 30)` 已夹住），只对 localStorage 里的旧偏好有意义。
+- 图片面板的 `title` 链仍保留「水印没启用 / 裁剪越界 / GIF 不足 2 张」三句只解释「为什么按钮还叫加入文件」，未与 blocker 合并成一句。
+
+### 33.6 补记
+
+CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disabled` 里含 `compressUnsupported` 的按钮，U-93 后 `disabled` 只剩 `Boolean(blocker)`，这条会红。这次在本地先跑 `node scripts/formats-check.mjs` 抓到并改齐（断言改为「找含 `blocker` 的 disabled + blocker 表达式里含 `compressUnsupported &&`」），32/32 通过后才推，没有等 CI 拦 tag。

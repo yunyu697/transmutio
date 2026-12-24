@@ -314,12 +314,15 @@ check(
     : "api.ts 定义 CompressParams（7 个 camelCase 字段）、ImageParams.compress、JobKind 含 image-compress，Job 含 targetMet/targetBytes/attemptsUsed/qualityUsed",
 );
 
+// U-93 起 BMP/TIFF 的拦截挪进了 blocker（按钮 disabled 只剩 Boolean(blocker)），所以断言跟着判据走：
+// 找 disabled 里含 blocker 的那颗按钮，并要求 blocker 表达式自己带着 compressUnsupported 与那句提示。
 const compressDisabledExpr =
-  (imagePanel.match(/disabled=\{[^}]*\}/g) || []).find((m) => m.includes("compressUnsupported")) ?? "";
+  (imagePanel.match(/disabled=\{[^}]*\}/g) || []).find((m) => m.includes("blocker")) ?? "";
 const compressBlockTokens = [
   "PNG 重编码几乎不减小体积",
   "BMP / TIFF 不支持压缩",
-  "compressUnsupported",
+  "const blocker = stagedCount",
+  "compressUnsupported &&",
   'kind: isCompress ? ("image-compress" as const)',
 ];
 const missingCompressBlock = compressBlockTokens.filter((token) => !imagePanel.includes(token));
@@ -329,7 +332,7 @@ check(
   missingCompressBlock.length
     ? `缺少 ${missingCompressBlock.join(", ")}`
     : compressDisabledExpr.length === 0
-      ? "开始按钮的 disabled 里没有 compressUnsupported（BMP/TIFF 拦不住）"
+      ? "开始按钮的 disabled 里没有 blocker（BMP/TIFF 拦不住）"
       : "PNG 重编码提示、BMP/TIFF 不支持提示、开始按钮禁用与 image-compress 入队 kind 均在 ImagePanel 中",
 );
 check(
