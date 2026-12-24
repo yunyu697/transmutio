@@ -1999,6 +1999,13 @@ input[aria-invalid="true"],
   gap: var(--ds-space-4);
   justify-content: space-between;
 }
+/* 开关说明收进问号（U-112）：标签与问号同一行，问号跟在标签后 6px，右侧轨道不动。 */
+.switchrow .switchrow-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .switchrow .hint {
   font-size: var(--ds-type-role-body);
   color: var(--ds-color-text-muted);
@@ -4114,6 +4121,10 @@ input[aria-invalid="true"],
   gap: var(--ds-space-3);
   font-size: var(--ds-type-role-caption);
   color: var(--ds-color-text-muted);
+  /* U-113：列表列窄到 420 时，这颗「并发 + 下拉」曾被挤成「并」上一行、「发」下一行——
+     标签折行只可能出现在这里，锁死不换行、不参与收缩，让旁边的汇总句去省略。 */
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 .tfoot-inline select {
   height: var(--ds-control-h-xs);
@@ -5289,16 +5300,6 @@ input[aria-invalid="true"],
   flex-direction: column;
   width: 100%;
   min-width: 0;
-}
-.iw-off {
-  margin: var(--ds-space-4) var(--ds-space-5) 0;
-  padding: 8px 10px;
-  border: var(--ds-border-hairline) dashed rgba(255, 255, 255, 0.18);
-  border-radius: var(--ds-radius-role-card);
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 10.5px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.6);
 }
 .iw-rows {
   flex: 1 1 auto;

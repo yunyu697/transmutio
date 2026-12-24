@@ -424,10 +424,14 @@ export function ImagePanel({
         : isGif && gifUsable.length < 2
           ? `GIF 至少 2 张：现在 ${gifUsable.length} 张`
           : null;
+  /* U-110：点击前就成立的条件只算一次——`blocker`（参数互相打架）与 `need`（还缺一样东西）
+     收进同一句 `attention`，按钮 title 与底栏那一行读的都是它。以前 `need` 只进 title，
+     水印没选素材 / 裁剪窗越界 / GIF 只有 1 张时，底栏还在报「共 1 张 · 源文件 12 KB」，
+     用户看得见的那一行不提为什么不给「开始」。 */
+  const attention = blocker ?? need;
   /** 按钮 title：只有一种形状——能开始就说按什么处理，缺东西就说「状态：出口」，不写第二句解释。 */
   const note =
-    blocker ??
-    need ??
+    attention ??
     (stagedCount
       ? `${stagedVerb}：按当前参数处理 ${stagedCount} 张`
       : twoStep
@@ -1071,8 +1075,8 @@ export function ImagePanel({
           </div>
         </div>
         <div className="fh">
-          {blocker ? (
-            <span className="fh-stop">{blocker}</span>
+          {attention && totals.count ? (
+            <span className="fh-stop">{attention}</span>
           ) : totals.count ? (
             <>
               共 <b>{totals.count}</b> 张 · 源文件 {bytes(totals.bytes)}

@@ -77,20 +77,14 @@ export function ImageWatermark({
           </span>
         </div>
         <div className="cb-sum">
+          {/* U-112：状态只写一两个词。以前这里是一整段「水印现在是关闭的：不会叠加任何东西，
+              按钮也还停在『加入文件』……」，把「为什么起不来 + 怎么打开」都堆进主区；
+              同一条出路底栏已经在说、推算口径在问号里，这一段是第三遍——已删。 */}
+          {wm.enabled ? (wm.path ? "" : "未选水印图 · ") : "未启用 · "}
           {rows.length} 张 · 水印 {minPx}
           {maxPx !== minPx ? `–${maxPx}` : ""} px · 留白 {wm.margin} px
-          <br />
-          基准是输出画面（裁 → 旋 → 缩放之后）
         </div>
       </div>
-
-      {!wm.enabled ? (
-        <div className="iw-off">
-          水印现在是关闭的：不会叠加任何东西，按钮也还停在「加入文件」。下面是「启用后」会落在哪——在右栏打开「启用水印」并选好图片，按钮才会变成「开始加水印」。
-        </div>
-      ) : !wm.path ? (
-        <div className="iw-off">已启用水印，但还没选水印图片：这样开始只会白转一遍。先在右栏「水印图片」里选一张。</div>
-      ) : null}
 
       <ul className="iw-rows">
         {rows.map(({ file, dims, wmPx }) => {

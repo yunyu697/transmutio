@@ -746,8 +746,13 @@ export function SwitchRow({
   return (
     <div className="switchrow">
       <div>
-        <div style={{ fontSize: "var(--ds-type-role-body)" }}>{label}</div>
-        {hint ? <div className="hint">{hint}</div> : null}
+        {/* U-112：开关的说明不再常驻。以前 `hint` 直接铺在标签下面，右栏一屏能堆出四五行灰字
+            （「为每张图片叠加同一张水印图；关闭时不向 ffmpeg 传任何水印参数」这种），
+            而它讲的是「会不会发生什么」——要看时看就够。问号里内容仍在 DOM，门禁与探针读得到原文。 */}
+        <div className="switchrow-head">
+          <span style={{ fontSize: "var(--ds-type-role-body)" }}>{label}</span>
+          {hint ? <Help>{hint}</Help> : null}
+        </div>
       </div>
       <button
         type="button"

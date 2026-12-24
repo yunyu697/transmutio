@@ -2217,7 +2217,9 @@ const __SEC_LAP = () => {
           title: (document.querySelector(".iw .cb-title b")?.textContent || "").trim(),
           sub: (document.querySelector(".iw .cb-title span")?.textContent || "").replace(/\s+/g, " ").trim(),
           sum: (document.querySelector(".iw .cb-sum")?.textContent || "").replace(/\s+/g, " ").trim(),
-          off: (document.querySelector(".iw-off")?.textContent || "").replace(/\s+/g, " ").trim() || null,
+          // U-112 之后卡里不再有那段说明墙：未启用/未选图的「为什么」收进底栏那一句，
+          // 卡上只留状态词。这里抓的就是那个词，仍是「这张卡此刻能不能用」的唯一读数。
+          off: ((document.querySelector(".iw .cb-sum")?.textContent || "").trim().match(/^(未启用|未选水印图)/) || [])[0] || null,
           note: (document.querySelector(".cb-note")?.textContent || "").replace(/\s+/g, " ").trim(),
           rows: Array.from(document.querySelectorAll(".iw-row")).map((row) => {
             const frame = row.querySelector(".iw-frame");

@@ -300,11 +300,38 @@ async function mockTauri(page, cfg) {
           case "default_output_dir":
             return immediate("C:\\\\Users\\\\Tyler\\\\Videos\\\\Transmutio");
           case "list_jobs":
-            return immediate([]);
+            // 只有 task-rows 场景注入了现场；其它场景仍是空队列（入队断言不伪造转换）。
+            return immediate(config.jobs ?? []);
           case "set_job_concurrency":
             return immediate(args?.value ?? 4);
           case "plugin:dialog|open":
             return immediate(config.dialogReturn ?? null);
+          case "probe_files":
+            // 图片加水印场景要真把文件放进清单，否则「缺素材」这类原因根本没机会出现在底栏。
+            return immediate(
+              (args?.paths ?? []).map((p) => {
+                const known = (config.probes ?? []).find((x) => x.path === p);
+                if (known) return known;
+                return {
+                  path: p,
+                  name: p.split(/[\\/]/).pop(),
+                  ext: "png",
+                  sizeBytes: 1204000,
+                  kind: "image",
+                  durationSec: null,
+                  width: 1600,
+                  height: 900,
+                  videoCodec: null,
+                  audioCodec: null,
+                  pixFmt: null,
+                  bitrate: null,
+                  fps: null,
+                  sampleRate: null,
+                  channels: null,
+                  error: null,
+                };
+              }),
+            );
           case "inspect_ffmpeg_file": {
             const list = config.inspections ?? [config.inspection];
             const idx = calls.filter((c) => c.cmd === "inspect_ffmpeg_file").length - 1;
@@ -679,6 +706,317 @@ async function scenarioGplVariant(browser, origin, results) {
   add("页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
   await page.close();
   return "setup-ui-gpl.png";
+}
+
+/**
+ * 「已经选了图，但还缺一样东西」时，底栏那一行必须说缺什么（U-110 / 计划 P-05）。
+ *
+ * 事故形态（1.8.2）：`need`（水印没选素材 / 裁剪窗越界 / GIF 不足 2 张）只写进按钮 title，
+ * 底栏 `.fh` 只认 `blocker`，于是选了图却起不来的时刻，用户看得见的那一行还在报
+ * 「共 1 张 · 源文件 1.2 MB」，原因要悬停才知道——这正是「就别让人猜」的反面。
+ * 修法是把 `blocker ?? need` 收成一句 `attention`，按钮 title 与底栏读同一个值；
+ * 这里断的就是「同一句话」而不是「两处各有一句话」。
+ */
+async function scenarioImageNeed(browser, origin, results) {
+  const IMG = "C:\\Users\\Tyler\\Pictures\\in\\封面.png";
+  const cfg = { flavor: FLAVOR_GPL, tools: installedGplTools, caps: baseCaps({ buildGpl: true }), dialogReturn: [IMG] };
+  const { page, pageErrors } = await newPage(browser, origin, cfg);
+  const add = (name, ok, detail) =>
+    results.push({ scenario: "image-need", name, status: ok ? "pass" : "fail", detail, evidence: { source: "DOM", observed: detail } });
+  const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
+
+  await page.waitForSelector(".sidenav", { timeout: 10000 });
+  await page.locator(".grow").filter({ hasText: "图片" }).first().click();
+  await page.waitForTimeout(150);
+  await page.locator(".side-method").filter({ hasText: "加水印" }).first().click();
+  await page.waitForSelector(".bottombar button.main", { timeout: 8000 });
+
+  const empty = norm(await text(page, ".bottombar .fh"));
+  add("加水印空清单时底栏给出口", empty.includes("加入文件"), empty);
+
+  await page.locator(".bottombar button.main").click();
+  await page.waitForTimeout(400);
+  const footer = norm(await text(page, ".bottombar .fh"));
+  const title = norm(await page.locator(".bottombar button.main").getAttribute("title"));
+  const btn = norm(await text(page, ".bottombar button.main"));
+
+  add("选了图但缺水印素材：底栏说出原因", footer.includes("水印素材没选"), footer);
+  add(
+    "底栏原因与按钮 title 是同一句（单一真源）",
+    Boolean(title) && title === footer,
+    `title=「${title}」底栏=「${footer}」`,
+  );
+  add("此时按钮回到「加入文件」而不是灰着的「开始加水印」", btn.includes("加入文件"), `按钮=「${btn}」`);
+
+  // U-112：开关的说明收进问号——右栏不再铺「为每张图片叠加同一张水印图；关闭时不向 ffmpeg 传
+  // 任何水印参数」这类常驻灰字；卡片里那段「水印现在是关闭的……」也一并删了（状态只留「未启用」词）。
+  const explain = await page.evaluate(() => {
+    const visibleHints = [...document.querySelectorAll(".switchrow .hint")].filter((el) => el.getClientRects().length > 0).length;
+    const rows = document.querySelectorAll(".switchrow").length;
+    const qs = [...document.querySelectorAll(".switchrow .help-q")].filter((el) => el.getClientRects().length > 0).length;
+    const offBlocks = document.querySelectorAll(".iw-off").length;
+    const helpText = document.querySelector(".pv-stage.iw .help-body")?.textContent || "";
+    return { visibleHints, rows, qs, offBlocks, helpKept: helpText.includes("短边百分比") };
+  });
+  add(
+    "开关说明常驻灰字归零（改由问号承载）",
+    explain.visibleHints === 0 && explain.qs >= 2,
+    `${explain.rows} 个开关行：常驻 .hint 可见 ${explain.visibleHints} 个、问号 ${explain.qs} 个`,
+  );
+  add(
+    "水印卡去掉说明墙，状态只留词（未启用）",
+    explain.offBlocks === 0 && (await text(page, ".pv-stage.iw .cb-sum")).includes("未启用"),
+    `.iw-off=${explain.offBlocks} · 卡头=「${norm(await text(page, ".pv-stage.iw .cb-sum"))}」`,
+  );
+  add("推算口径仍在问号里（内容没丢，只是不占版面）", explain.helpKept, explain.helpKept ? "help-body 含「短边百分比」" : "问号内容缺失");
+  /* 卡头只留一行状态：以前 `.cb-sum` 里还有一层 `<br>` + 「基准是输出画面（裁 → 旋 → 缩放之后）」，
+     而问号里已经写着「先 裁 → 旋 → 缩到最长边，再以输出画面为基准」—— 同一件事说三遍。
+     判据量结构（cb-sum 里的 <br> 数）而不是文案，别再靠人眼抓。 */
+  const headLine = await page.evaluate(() => {
+    const sum = document.querySelector(".pv-stage.iw .cb-sum");
+    return {
+      breaks: sum ? sum.querySelectorAll("br").length : -1,
+      text: sum ? (sum.textContent || "").replace(/\s+/g, " ").trim() : "",
+    };
+  });
+  add(
+    "水印卡头只有一行状态（没有第二行说明）",
+    headLine.breaks === 0 && !headLine.text.includes("基准是"),
+    `br=${headLine.breaks} · 卡头=「${headLine.text}」`,
+  );
+
+  await mkdir(SAMPLE_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "setup-ui-image-need.png") });
+  add("页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
+  await page.close();
+  return "setup-ui-image-need.png";
+}
+
+/**
+ * 任务行：配置只用「色标 + 字母 + 短名」，参数不进列表（U-111 / 计划 P-06）。
+ *
+ * 口径来自用户反复强调的那条：任务行不显示配置内容，只有色标 + 字母；参数改了哪一步
+ * 靠字母对照，不靠在行里摊「码率 6 Mbps · H.264 · medium」。
+ *
+ * 事故形态：`list_jobs` mock 恒返回 `[]`，门禁现场**根本没有任务行**，
+ * 于是「列表里只显示色标 + 字母」这条从来没有判据守着——1.8.x 的每一次界面改动
+ * 都可以往行里塞参数而全绿。这里注入三条真实形态的 job（视频完成 / 图片在跑 / 音频排队），
+ * 断在结构与文本上，并自带一次反证（往行里注入「码率 6 Mbps」必须被抓到）。
+ */
+const TASK_FIXTURES = [
+  {
+    id: "gate-t1",
+    kind: "video-compress",
+    input: "C:\\Users\\Tyler\\Videos\\in\\假期 剪辑.mp4",
+    inputName: "假期 剪辑.mp4",
+    output: "C:\\Users\\Tyler\\Videos\\Transmutio\\假期 剪辑.mp4",
+    params: { __cfg: { letter: "A", name: "压缩", method: "video-compress" }, __meta: { w: 1920, h: 1080, size: 65432100 } },
+    status: "done",
+    progress: 1,
+    speed: null,
+    etaSec: null,
+    message: null,
+    errorKind: null,
+    encoderUsed: "h264_nvenc",
+    fallbackNote: null,
+    attempts: 1,
+    conflict: "suffix",
+    logPath: "C:\\Users\\Tyler\\AppData\\Roaming\\app.transmutio.desktop.gpl\\logs\\job-ff-t1.log",
+    durationSec: 62.4,
+    outputSize: 21500000,
+    createdAt: 1,
+    startedAt: 2,
+    finishedAt: 3,
+  },
+  {
+    id: "gate-t2",
+    kind: "image",
+    input: "C:\\Users\\Tyler\\Pictures\\in\\封面.png",
+    inputName: "封面.png",
+    output: "C:\\Users\\Tyler\\Pictures\\Transmutio\\封面.png",
+    params: { __cfg: { letter: "C", name: "水印", method: "image-watermark" }, __meta: { w: 1600, h: 900, size: 1204000 } },
+    status: "running",
+    progress: 0.42,
+    speed: "1.8×",
+    etaSec: 4,
+    message: null,
+    errorKind: null,
+    encoderUsed: "h264_nvenc",
+    fallbackNote: null,
+    attempts: 1,
+    conflict: "suffix",
+    logPath: null,
+    durationSec: null,
+    outputSize: null,
+    createdAt: 4,
+    startedAt: 5,
+    finishedAt: null,
+  },
+  {
+    id: "gate-t3",
+    kind: "audio-normalize",
+    input: "C:\\Users\\Tyler\\Music\\in\\口播.wav",
+    inputName: "口播.wav",
+    output: "C:\\Users\\Tyler\\Music\\Transmutio\\口播.wav",
+    params: { __cfg: { letter: "B", name: "标准化", method: "audio-normalize" }, __meta: { size: 8200000 } },
+    status: "queued",
+    progress: 0,
+    speed: null,
+    etaSec: null,
+    message: null,
+    errorKind: null,
+    encoderUsed: null,
+    fallbackNote: null,
+    attempts: 1,
+    conflict: "suffix",
+    logPath: null,
+    durationSec: 192,
+    outputSize: null,
+    createdAt: 6,
+    startedAt: null,
+    finishedAt: null,
+  },
+];
+
+async function scenarioTaskRows(browser, origin, results) {
+  // 与 gpl-variant 场景同一套已落位工具：主界面（含任务列）要求 ffmpeg 已就绪，`baseTools()` 的空路径会把人挡在引导页。
+  const cfg = {
+    flavor: FLAVOR_GPL,
+    tools: installedGplTools,
+    caps: baseCaps({ buildGpl: true }),
+    dialogReturn: null,
+    jobs: TASK_FIXTURES,
+  };
+  const { page, pageErrors } = await newPage(browser, origin, cfg);
+  const add = (name, ok, detail) =>
+    results.push({ scenario: "task-rows", name, status: ok ? "pass" : "fail", detail, evidence: { source: "DOM", observed: detail } });
+
+  await page.waitForSelector(".sidenav", { timeout: 10000 });
+  await page.locator(".qpill").first().click();
+  await page.waitForSelector(".trow", { timeout: 8000 });
+  await page.waitForTimeout(150);
+
+  const scan = () =>
+    page.evaluate((src) => {
+      // 用户口径里的「配置内容」：编码器、码率、CRF/CQ、preset、帧率、分辨率以外的参数名。
+      const banned = new RegExp(src);
+      const rows = [...document.querySelectorAll(".trow")];
+      return rows.map((row) => {
+        const mark = row.querySelector(".tcfg");
+        const cd = mark ? mark.querySelector("i.cd") : null;
+        const em = mark ? mark.querySelector("em") : null;
+        const letter = (cd?.textContent || "").trim();
+        const kids = mark ? [...mark.children].map((el) => el.tagName.toLowerCase()) : [];
+        // 只看行内可见文本，不看 title：路径与配置全名本来就在 title 里。
+        const visible = (row.innerText || "").replace(/\s+/g, " ").trim();
+        return {
+          st: row.getAttribute("data-st") || "",
+          name: (row.querySelector(".tfl b")?.textContent || "").trim(),
+          hasMark: Boolean(mark && cd && em),
+          kids,
+          letter,
+          tone: (cd?.className || "").split(/\s+/).find((c) => /^c\d$/.test(c)) || "",
+          short: (em?.textContent || "").trim(),
+          markTitle: mark?.getAttribute("title") || "",
+          markAria: mark?.getAttribute("aria-label") || "",
+          rowTitle: row.getAttribute("title") || "",
+          banned: (visible.match(new RegExp(src, "g")) || []).slice(0, 3),
+        };
+      });
+    }, "码率|kbps|Mbps|CRF|crf|preset|预设|帧率|fps|参数|cq=");
+
+  const rows = await scan();
+  add(
+    "队列里能渲染注入的任务行（判据有现场）",
+    rows.length === TASK_FIXTURES.length,
+    `行数=${rows.length}（fixture ${TASK_FIXTURES.length} 条）`,
+  );
+
+  const markBad = rows.filter((r) => !r.hasMark || r.kids.join(",") !== "i,em" || !/^[A-Z]$/.test(r.letter) || !r.short || r.short.length > 4);
+  add(
+    "每行配置标记 = 色标 + 单字母 + 短名（无第三个节点）",
+    rows.length > 0 && markBad.length === 0,
+    markBad.length
+      ? `${markBad.length} 行不合格：${markBad.map((r) => `${r.name} 子节点[${r.kids.join(",")}] 字母「${r.letter}」短名「${r.short}」`).join(" | ")}`
+      : `${rows.length} 行均为 i.cd + em：${rows.map((r) => `${r.letter}/${r.short}`).join(" ")}`,
+  );
+
+  const toneBad = rows.filter((r) => r.tone !== `c${(r.letter.charCodeAt(0) - 65) % 4}`);
+  add(
+    "色标档位由字母推导（同字母同色）",
+    rows.length > 0 && toneBad.length === 0,
+    toneBad.length ? toneBad.map((r) => `${r.letter}→${r.tone || "无色标类"}`).join(" | ") : rows.map((r) => `${r.letter}=${r.tone}`).join(" "),
+  );
+
+  const titleBad = rows.filter((r) => r.markTitle !== `配置 ${r.letter} · ${r.short}` || r.markAria !== r.markTitle);
+  add(
+    "配置全名只在 title（配置 X · 名称）",
+    rows.length > 0 && titleBad.length === 0,
+    titleBad.length ? titleBad.map((r) => `${r.letter} title=「${r.markTitle}」aria=「${r.markAria}」`).join(" | ") : rows.map((r) => `「${r.markTitle}」`).join(" "),
+  );
+
+  const bannedRows = rows.filter((r) => r.banned.length);
+  add(
+    "行内不出现配置内容（参数只在参数栏）",
+    rows.length > 0 && bannedRows.length === 0,
+    bannedRows.length ? bannedRows.map((r) => `${r.name} 命中「${r.banned.join("/")}」`).join(" | ") : "三条行可见文本里没有码率/CRF/preset/帧率/参数",
+  );
+
+  const missing = TASK_FIXTURES.filter((f) => !rows.some((r) => r.name === f.inputName));
+  add(
+    "每条注入任务都有自己的行（名字对得上）",
+    rows.length > 0 && missing.length === 0,
+    missing.length ? `缺 ${missing.map((f) => f.inputName).join(" / ")}` : rows.map((r) => `${r.name}（${r.st}）`).join(" | "),
+  );
+
+  add(
+    "行 title 承载输入 → 输出两条路径",
+    rows.length > 0 && rows.every((r) => r.rowTitle.includes("\n→ ")),
+    rows.map((r) => r.rowTitle.replace(/\n/g, " ⏎ ").slice(0, 80)).join(" | ") || "无行",
+  );
+
+  // U-113：列表列宽到 420 时，底部「并发」这颗标签曾被挤成「并」上「发」下。
+  // 折行的唯一可测特征就是同一个文本节点出现多段矩形，所以这里量文本节点的行数，不看盒子高度
+  // （flex 居中会把盒子高度掩盖掉，这正是上一轮没发现它的原因）。
+  const concurrency = await page.evaluate(() => {
+    const label = document.querySelector(".tfoot-inline");
+    if (!label) return null;
+    const node = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!node) return null;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()];
+    return { text: node.textContent.trim(), lines: rects.length, tops: rects.map((r) => Math.round(r.top)) };
+  });
+  add(
+    "任务列底部「并发」标签单行不折行",
+    Boolean(concurrency) && concurrency.lines === 1,
+    concurrency ? `「${concurrency.text}」文本矩形 ${concurrency.lines} 段 top=${concurrency.tops.join("/")}` : "找不到并发标签",
+  );
+
+  // 反证：判据不能是空转。往第一行塞一句参数，必须被抓到。
+  await page.evaluate(() => {
+    const row = document.querySelector(".trow");
+    const span = document.createElement("span");
+    span.textContent = "码率 6 Mbps";
+    row.appendChild(span);
+  });
+  const mutated = await scan();
+  add(
+    "判据自反证（注入参数词必红）",
+    mutated.some((r) => r.banned.length > 0),
+    mutated.find((r) => r.banned.length)?.banned.join("/") || "注入后仍未命中——判据是空转的",
+  );
+  await page.evaluate(() => {
+    const row = document.querySelector(".trow");
+    row.removeChild(row.lastElementChild);
+  });
+
+  await mkdir(SAMPLE_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(SAMPLE_DIR, "setup-ui-taskrows.png") });
+  add("页面无未捕获异常", pageErrors.length === 0, pageErrors.join("; ") || "无");
+  await page.close();
+  return "setup-ui-taskrows.png";
 }
 
 /**
@@ -1511,6 +1849,8 @@ try {
   screenshots.push(...(await scenarioMissing(browser, origin, results)));
   screenshots.push(await scenarioNonfree(browser, origin, results));
   screenshots.push(await scenarioGplVariant(browser, origin, results));
+  screenshots.push(await scenarioTaskRows(browser, origin, results));
+  screenshots.push(await scenarioImageNeed(browser, origin, results));
 } finally {
   await browser.close();
   server.close();

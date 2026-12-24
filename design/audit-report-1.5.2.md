@@ -2033,3 +2033,53 @@ ffmpeg -hide_banner -loglevel error -nostdin -y -f lavfi -i testsrc2=size=320x24
 - **缺陷一：`launch-behind.ps1` 的归还前台逻辑从未生效。** 第一次复跑就刷出一整屏 `Unable to find an entry point named 'GetCurrentThreadId' in DLL 'user32.dll'` —— 这个函数属于 `kernel32.dll`，写错 DLL 后 `GiveBackForeground` 每次都抛异常，上一轮补的「AttachThreadInput + 每帧夺回」等于没上手；实测 `stolen=True fgKept=False`，窗口在屏幕外却拿走键盘焦点。改 `kernel32.dll` 后复跑 `reclaimed=1 stolen=False fgKept=True`，归还链路才第一次真正被执行。
 - **缺陷二：探针判据 5 写错对象。** 原本要求「每条 ready 行都带 title」，但音频编码 / 硬件解码 两组行本来就不带副标（没有 `small`），6 条被误判红。改成只对「真带副标」的行断 title 后 6/6 —— 与 46.3 的门禁误判同属 DT-53 形态：先修判据覆盖对象，不改产品代码。
 - 两张原图：`caps-groups.png`（全部，五组组头）与 `caps-groups-single.png`（搜索 `amf` → 单族不出组头、弹窗跟着内容回落）。第二张原计划拍「只看可用」，实测与「全部」几乎一样（能用的本来就都在），没有独立证据价值，改拍单族态。
+
+## 47. 起不来的原因要看得见；任务行第一次有判据（批 B：P-04 / P-05 / P-06，2026-12-25）
+
+### 47.1 问题
+
+PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关、两块是真缺口，但缺口不在同一个地方」。
+
+- **P-04 已经关了。** 计划说 `vaapi` / `d3d12va` 的不可用原因要按平台说实话，理由是 §39.6 查到「真原因是像素格式链断」。读本机 `%APPDATA%\app.transmutio.desktop.gpl\capabilities.json`（指纹 `v5|9.1-full_build-www.gyan.dev|1931|gpl|windows|x86_64`）：`h264_vaapi / hevc_vaapi / av1_vaapi` 全部 `available=false` + 「这条硬件加速路径在本平台用不了」，`h264_d3d12va / hevc_d3d12va` 可用、解码 `d3d11va / dxva2` 可用、`cuda`「本机没有可用的硬件解码设备」。四句短语就是 1.7.8 那版 `TrialFail::Platform` + `PLATFORM_ONLY_LINUX` 短路的成品 —— 这笔账 §40 已经结了，计划页写的时候没核现状。按 U-114 记 `wontfix（已关闭）`，不改代码。
+- **P-05 是真缺口，缺在「同一个状态有两条出口各写一套」。** `ImagePanel.tsx` 里 `blocker`（参数互相打架，例如 BMP 目标格式不支持压缩）进底栏 `.fh`，`need`（还差一样东西：水印素材没选、裁剪窗越界、GIF 不足 2 张）只进开始按钮的 `title`。于是「已经选了图但起不来」时，底线那句还在报「共 1 张 · 源文件 1.2 MB」——用户看到的是统计，不是原因；想知道为什么不能开始，得把鼠标悬到按钮上。
+- **P-06 是真缺口，但缺的不是代码是判据。** 「任务行只用色标 + 字母标配置、参数不进列表」是长期口径（U-45 起），可 `setup-ui-check.mjs` 里 `trow` / `tcfg` **零命中**，而且 mock 的 `list_jobs` 恒返回 `[]` —— 门禁现场从来没有出现过一行任务。`TaskList.tsx` 的行结构本身是达标的（`.tcfg > i.cd` 色标 + `em` 短名、行 title 是「输入 → 输出」、配置全名只在 `.tcfg` 的 title/aria）。所以这块要补的是现场与判据，不是改渲染。
+
+### 47.2 改法
+
+- **一句真源（`src/panels/ImagePanel.tsx`）**：`const attention = blocker ?? need;`，按钮 `title={attention ?? 正常句}`、底栏 `attention && totals.count` 时同句上屏（`.fh-stop`，单行省略）。参数打架优先于「还缺一样」——前者是用户改出来的错，后者只是还没走到那步。没有文件时仍走空态出口，不拿原因顶替「加入文件」。
+- **任务行判据（`scripts/setup-ui-check.mjs`）**：`list_jobs` 认 `config.jobs`，新增 `TASK_FIXTURES` 三条真实形态 job（`gate-t1` 视频压缩完成 / `gate-t2` 图片缩放跑到 42% / `gate-t3` 音频标准化排队，都带 `params.__cfg{letter,name,method}` 与 `__meta{w,h,size}`）；新增 `probe_files` mock（按 `config.probes` 匹配，兜底回一条 1600×900 的图片 MediaInfo）。新增两段现场：`scenarioTaskRows`（点 `.qpill` 开列表后断 7 条）与 `scenarioImageNeed`（真把 1 张图放进加水印清单，断 3 条）。
+- **说明退回问号（`src/panels/shared.tsx` / `src/components/ImageWatermark.tsx` / `src/styles.css`）**：`SwitchRow` 的 `hint` 从常驻 `<div class="hint">` 改成标签后的 `<Help>`（外层新 `.switchrow-head`，`display:flex; gap:6px`，内容仍在 DOM，探针与读屏照读）；水印卡删掉两段 `.iw-off` 长句（「水印现在是关闭的：不会叠加任何东西…」「已启用水印，但还没选水印图片…」），卡头只留状态词 `未启用 · ` / `未选水印图 · `，规则是「状态与出口留在明面，为什么收进问号」。
+- **「并发」折行**：`.tfoot-inline` 补 `white-space: nowrap; flex: 0 0 auto;`。这颗标签被列表列 clamp(320,30%,440) 压到约 420 时折成「并」上「发」下 —— 是从本轮新门禁截图里肉眼看出来的，不是任何判据报的。
+
+### 47.3 判据与反证
+
+- `npm run build` 通过（`check:colors` 194 条带颜色预览规则、`check-measure-imports`、`tsc --noEmit` 0）、`npm run ship` 两段 `default=0 / skins=0`（167.0s，default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0），结构戳两段重记通过。
+- `verify:ui` **141 → 159 PASS / 0 FAIL**：任务行 8 条（场景 + 7 条判据）、图片面板缺素材 3 条、说明归零 3 条、「并发」单行 1 条，另 3 条是这轮顺带补的读数（问号存在、`.iw-off` 归零、问号里读得到推算口径）。
+- **判据自带反证**：`scenarioTaskRows` 里往第一行行尾注入「码率 6 Mbps」再扫一遍，必须被抓到（实测命中 码率 / Mbps）——不然「行内不含参数」这条等于没写。
+- **「并发」反证**：临时去掉 `.tfoot-inline` 的 `nowrap` 重跑，该条判据当红，读数为文本矩形 **2 段（top=885 / 899）**；还原后复绿 1 段。只量盒子高度是量不出来的（折行前后都是 24），必须量文本节点 `getClientRects()` 的段数。
+- **探针读数口径跟着改**：`scripts/preview-probe.cjs` 里 `off` 原来读 `.iw-off`，那两段长句删掉后必须换读处，改为 `.iw .cb-sum` 的状态词（`^(未启用|未选水印图)`）。改完发现 `off` 仍是 null —— `.cb-sum` 的 `textContent` 前导有空白，正则少了 `.trim()`，`^` 永远不命中。
+
+### 47.4 没做的
+
+- 「已选图但缺素材」只在底栏说一句，不再给按钮加角标或弹 toast：这类状态是「还差一步」，不是错误，弹一下就消失反而更差。
+- 开关的 `hint` 只收到问号，没有删：讲的是「会不会发生什么」（关掉就不传水印参数、读 EXIF 会关掉隐式 autorotate），删掉会让「这个开关到底动不动我的文件」变成黑箱。
+- 任务行仍不显示配置内容（码率 / preset / 帧率）：口径不变，本轮只是把这条口径写成了判据。
+- `hw_decode` 与 d3d12va 在水印 / 烧字幕 / 变速三条链路的边界（P-07）仍没实机验证，留在 C 批。
+
+### 47.5 实机取证与三处判据自身缺陷
+
+- 官方 CLI 包 **1.8.3 出了两次**：第一次（01:07 起，267s 量级）出完后，从机侧截图里发现水印卡头还挂着第二行「基准是输出画面（裁 → 旋 → 缩放之后）」（U-115），删掉后重出（01:35 起）。最终 portable `Transmutio GPL_1.8.3_x64-portable.exe` 7,966,720 B、sha256 `8115ddf53909b70a555eab39d2ce0f1c8e83273286dbba4fabcfa142e81acd7d`。
+- 起窗：`rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=629 reclaimed=0 stolen=False fgKept=True` —— 全程没有一帧落在屏幕内，前台也没被拿走。
+- `design/audit/probe48-need-row.mjs` **20/20 PASS**：底栏与按钮 title 同句（「水印素材没选：右栏开启开关并选一张图」）、按钮身份回到可点的「加入文件」、开关常驻灰字可见 **0** 个 / 问号 **2** 个、点开问号读得到原文、`.iw-off` **0** 个、卡头一行（`br=0`）、三个真任务六行（两轮累积）、行内无参数、`.tcfg` 的 title 与可及名同文（「配置 A · 手动」/「配置 A · 1920」）、行 title 两条路径、「并发」文本矩形 **1 段**。
+- `MUTATE=1` 三条反证全部命中：铺回常驻 `.hint` → 可见 1 个（判据 6 变红）；往行尾塞「码率 6 Mbps · preset slow」→ 被抓（判据 13 变红）；拆掉 `nowrap` 并把标签压到 44px → 「并发」矩形 **2 段（top=769 / 786）**（判据 16 变红）。
+- **判据自身缺陷一（写错设计意图）**：第一版把「已选图但缺素材」断成 `disabled === true`，实测红 —— 这一态按钮的正确身份是**可点的「加入文件」**（继续加文件），只有 `blocker`（参数互相打架）才灰。判据改 `disabled === false`，不改产品。
+- **判据自身缺陷二（读假现场）**：任务列表默认收起，`.trow` 在 `display:none` 里仍然选得到，`innerText` 全空、文本矩形 0 段 —— 于是「行内不含参数」**假绿**、「并发不折行」**假红**。补 `openQueue()`（点 `.qpill`）并用「行文本非空」当现场有效证据（判据 12b）。
+- **判据自身缺陷三（反证造不出折叠）**：1400 宽时底栏本来就有余量，只去掉 `nowrap` 不会折，「并发」仍是 1 段。改成同时把标签压到 44px 才复现 2 段 —— 反证必须造出真实窄宽，不能只在原位摘样式。
+- 两张原图：`need183.png`（图片加水印：卡头一行「未启用 · 1 张 · 水印 30 px · 留白 24 px」、右栏两个开关带 `?`、底栏橙字说出缺什么）与 `rows183.png`（队列六行：色标 A + 短名 手动/1920 + 文件名与 `320×200 · 1.4 KB`，底栏「并发 4」单行）。
+
+### 47.6 本轮脚本自错（入坑台账）
+
+- **`verify:preview:accept` 不重跑浏览器。** 改了探针读数口径后连跑三次 accept 都报「iw 少了 off」，报告里 `off` 一直是 `null` —— `--accept` 只是拿现有报告刷基线，必须先 `--update` 重采。
+- **探针正则漏 `trim()`。** `.cb-sum` 的 `textContent` 前导带空白，`^(未启用|未选水印图)` 永不命中；加 `.trim()` 后读到「未启用」/「未选水印图」。
+- **PowerShell 的 `.Replace` 对 CRLF 静默不命中。** 搜 `\`n` 的串在 CRLF 文件里匹配 0 次也不报错，改用 `[Text.RegularExpressions.Regex]::Replace` 才动到文件 —— 批量改文本一律「先数命中、再替换、再核长度」。
+
