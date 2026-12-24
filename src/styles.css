@@ -3557,6 +3557,29 @@ input[aria-invalid="true"],
   gap: 0;
   animation: ff-list-in var(--ds-dur-2) var(--ds-ease-standard) both;
 }
+/* 明细的搜索与状态筛选（U-105）：一行控件，不写说明句；窄窗就换行，不压字。 */
+.cap-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-4);
+  padding-bottom: var(--ds-space-4);
+  border-bottom: 1px dashed var(--ds-color-line);
+}
+.cap-filter .cap-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+}
+.cap-filter .segmented {
+  flex: 0 0 auto;
+  max-width: none;
+}
+.cap-empty {
+  padding: var(--ds-space-6) 0;
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-type-role-body);
+}
 .rot90 {
   transform: rotate(90deg);
   transform-origin: center;

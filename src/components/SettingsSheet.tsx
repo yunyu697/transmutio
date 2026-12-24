@@ -89,6 +89,9 @@ export function SettingsSheet({
   const [capDetailOpen, setCapDetailOpen] = useState(false);
   /** 明细里的「用不了」那一组：默认折起，展开才给每项原因（U-102）。 */
   const [capBlockedOpen, setCapBlockedOpen] = useState(false);
+  /** 明细里的搜索与状态筛选（U-105）：35 项平铺要滚到底才知道要的那个在不在。只给控件，不加说明句。 */
+  const [capQuery, setCapQuery] = useState("");
+  const [capFilter, setCapFilter] = useState<"all" | "ready" | "blocked">("all");
   /**
    * 展开明细时钉住弹窗顶边（px），让它往下长到视口底留 16px 为止（U-103）。
    * 弹窗高度由内容撑、又垂直居中：不钉顶边，展开会把顶边往上顶 179px、刚点的按钮跟着跑（U-53）；
@@ -255,6 +258,23 @@ export function SettingsSheet({
       }
     });
   }
+  /* U-105：搜索认名字、id 与原因三处，筛选只管状态；两者叠加。
+     命中为空时给一行话，不留空白、也不补一段解释。 */
+  const capNeedle = capQuery.trim().toLowerCase();
+  const capHit = (item: { title: string; sub?: string }) =>
+    capNeedle === "" || `${item.title} ${item.sub ?? ""}`.toLowerCase().includes(capNeedle);
+  const capReadyView = capReady.filter(capHit);
+  const capBlockedView = capBlocked.filter(capHit);
+  /* 这一屏实际列出来的行数：用不了那组折着时不算它，避免「全都匹配不上」被判成有内容。
+     一旦有搜索词，命中的不可用项直接摊开（折起来会让搜索看着像没命中）。 */
+  const capBlockedShown = capBlockedOpen || capNeedle !== "";
+  const capShown =
+    (capFilter === "blocked" ? 0 : capReadyView.length) +
+    (capFilter === "ready"
+      ? 0
+      : capFilter === "all"
+        ? (capBlockedShown ? capBlockedView.length : 0)
+        : capBlockedView.length);
 
   /* 设置里存的路径与实际生效的不是同一条：U-94 只在点了「应用并探测」时弹一次 toast，
      刷新之后界面上没有任何痕迹，输入框里的坏路径看着像正在用。这里给它一枚常驻状态标。 */
@@ -584,7 +604,11 @@ export function SettingsSheet({
                     // 开：先钉住此刻的顶边，明细往下长；关：解除钉住，弹窗回到居中。
                     setAnchor(next ? pinTop() : null);
                     setCapDetailOpen(next);
-                    if (!next) setCapBlockedOpen(false);
+                    if (!next) {
+                      setCapBlockedOpen(false);
+                      setCapQuery("");
+                      setCapFilter("all");
+                    }
                   }}
                 >
                   <Icon name="chevron-right" size={12} className={capDetailOpen ? "rot90" : undefined} />
@@ -596,16 +620,42 @@ export function SettingsSheet({
         </div>
         {caps && capDetailOpen ? (
           <div className="cap-detail settings-sec">
-            {capReady.map((item) => (
-              <div key={item.key} className="cap-row">
-                <span className="enc-dot ok" />
-                <span className="nm">
-                  {item.title}
-                  {item.sub ? <small>{item.sub}</small> : null}
-                </span>
-              </div>
-            ))}
-            {capBlocked.length ? (
+            {/* U-105：一行搜索 + 三档状态，不加说明句。查到 0 项只给一行话。 */}
+            <div className="cap-filter">
+              <label className="searchbox cap-search">
+                <Icon name="search" size={12} />
+                <input
+                  value={capQuery}
+                  onChange={(event) => setCapQuery(event.target.value)}
+                  placeholder="搜索编码器 / 解码器"
+                  aria-label="搜索编码器与解码器"
+                />
+              </label>
+              <Segmented
+                value={capFilter}
+                onChange={(value) => {
+                  setCapFilter(value);
+                  if (value !== "all") setCapBlockedOpen(false);
+                }}
+                options={[
+                  { value: "all", label: "全部" },
+                  { value: "ready", label: "可用" },
+                  { value: "blocked", label: "用不了" },
+                ]}
+              />
+            </div>
+            {capFilter !== "blocked"
+              ? capReadyView.map((item) => (
+                  <div key={item.key} className="cap-row">
+                    <span className="enc-dot ok" />
+                    <span className="nm">
+                      {item.title}
+                      {item.sub ? <small>{item.sub}</small> : null}
+                    </span>
+                  </div>
+                ))
+              : null}
+            {capFilter === "all" && capNeedle === "" && capBlockedView.length ? (
               <button
                 type="button"
                 className="cap-more"
@@ -613,11 +663,11 @@ export function SettingsSheet({
                 onClick={() => setCapBlockedOpen(!capBlockedOpen)}
               >
                 <Icon name="chevron-right" size={12} className={capBlockedOpen ? "rot90" : undefined} />
-                {capBlockedOpen ? "收起用不了的项" : `另有 ${capBlocked.length} 项目前用不了`}
+                {capBlockedOpen ? "收起用不了的项" : `另有 ${capBlockedView.length} 项目前用不了`}
               </button>
             ) : null}
-            {capBlockedOpen
-              ? capBlocked.map((item) => (
+            {capFilter === "blocked" || (capFilter === "all" && (capBlockedOpen || capNeedle !== ""))
+              ? capBlockedView.map((item) => (
                   <div key={item.key} className="cap-row">
                     <span className="enc-dot bad" />
                     <span className="nm">
@@ -627,11 +677,16 @@ export function SettingsSheet({
                   </div>
                 ))
               : null}
-            {caps.notes.map((note) => (
-              <div key={note} className="note">
-                {note}
-              </div>
-            ))}
+            {capShown === 0 && !(capFilter === "all" && capBlockedView.length) ? (
+              <div className="cap-empty">没有匹配的项</div>
+            ) : null}
+            {capFilter === "all" && capNeedle === ""
+              ? caps.notes.map((note) => (
+                  <div key={note} className="note">
+                    {note}
+                  </div>
+                ))
+              : null}
             {/* 指纹已经收进本组问号（U-102）：同一事实不在同一屏出现两次。 */}
           </div>
         ) : null}

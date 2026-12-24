@@ -1062,6 +1062,87 @@ async function assertSettingsModal(page, add) {
     add("硬件能力：用不了的折成一行入口", /另有 \d+ 项目前用不了/.test(view.more), view.more || "没有折叠入口");
     add("硬件能力：原始缓存指纹不进界面正文", view.raw === 0 && capPrints === 0, `正文去掉指纹 0 次、原始串 ${view.raw} 次`);
     add("硬件能力：指纹收在组问号里", /缓存指纹：mock/.test(view.helpFull), view.helpFull.slice(-60) || "问号里没有指纹");
+    /* U-105：明细一行搜索 + 三档状态（全部 / 可用 / 用不了），不写说明句。 */
+    const capProbe = () =>
+      page.evaluate(() => {
+        const body = document.querySelector(".settings-pane-body");
+        const modal = document.querySelector(".settings-modal");
+        const rows = [...body.querySelectorAll(".cap-row")];
+        return {
+          rows: rows.map((el) => (el.innerText || "").replace(/\s+/g, " ").trim()),
+          bad: rows.filter((el) => el.querySelector(".enc-dot.bad")).length,
+          ok: rows.filter((el) => el.querySelector(".enc-dot.ok")).length,
+          small: rows.filter((el) => el.querySelector("small")).length,
+          more: (body.querySelector(".cap-more")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          empty: (body.querySelector(".cap-empty")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          bottom: modal ? Math.round(modal.getBoundingClientRect().bottom) : 0,
+          vh: window.innerHeight,
+          seg: [...body.querySelectorAll(".cap-filter .segmented button")].map((el) => el.textContent.trim()),
+          filterText: (body.querySelector(".cap-filter")?.textContent ?? "").replace(/\s+/g, ""),
+          query: body.querySelector(".cap-search input")?.value ?? null,
+        };
+      });
+    const capFilterBtn = (label) => page.locator(".settings-pane-body .cap-filter .segmented button").filter({ hasText: label }).first();
+    const capSearch = page.locator(".settings-pane-body .cap-search input").first();
+    const capBase = await capProbe();
+    add(
+      "硬件能力：明细有搜索框和三档状态，且不带说明句",
+      capBase.query !== null && capBase.seg.join("/") === "全部/可用/用不了" && capBase.filterText === "全部可用用不了",
+      `query=${JSON.stringify(capBase.query)} 档位=${capBase.seg.join("/")}`,
+    );
+    let capSearched = capBase;
+    let capBlockedOnly = capBase;
+    let capReadyOnly = capBase;
+    let capNoHit = capBase;
+    let capRestored = capBase;
+    if (capBase.query !== null && (await capSearch.count())) {
+      await capSearch.fill("nvenc");
+      await page.waitForTimeout(140);
+      capSearched = await capProbe();
+      add(
+        "硬件能力：搜索只剩命中的行",
+        /* 命中集合跨可用与不可用两组，不能拿「默认视图只列可用」的行数当基线比大小。 */
+        capSearched.rows.length > 0 && capSearched.rows.every((row) => /nvenc/i.test(row)) && capSearched.more === "",
+        `默认 ${capBase.rows.length} 行 + 折起 ${capBase.more} → 搜索 ${capSearched.rows.length} 行：${capSearched.rows.join(" | ").slice(0, 100)}`,
+      );
+      await capSearch.fill("");
+      await page.waitForTimeout(120);
+      if (await capFilterBtn("用不了").count()) {
+        await capFilterBtn("用不了").click();
+        await page.waitForTimeout(160);
+        capBlockedOnly = await capProbe();
+        add(
+          "硬件能力：切到「用不了」只留不可用项，且每项带原因",
+          capBlockedOnly.rows.length > 0 && capBlockedOnly.ok === 0 && capBlockedOnly.bad === capBlockedOnly.rows.length && capBlockedOnly.small === capBlockedOnly.rows.length && capBlockedOnly.more === "",
+          `${capBlockedOnly.rows.length} 行、bad=${capBlockedOnly.bad}、带原因 ${capBlockedOnly.small}、折叠入口「${capBlockedOnly.more}」`,
+        );
+        await capFilterBtn("可用").click();
+        await page.waitForTimeout(160);
+        capReadyOnly = await capProbe();
+        add(
+          "硬件能力：切到「可用」只留可用项",
+          capReadyOnly.rows.length === capBase.rows.length && capReadyOnly.bad === 0 && capReadyOnly.ok === capReadyOnly.rows.length,
+          `${capReadyOnly.rows.length} 行、ok=${capReadyOnly.ok}、bad=${capReadyOnly.bad}`,
+        );
+        await capSearch.fill("zzzz");
+        await page.waitForTimeout(160);
+        capNoHit = await capProbe();
+        add(
+          "硬件能力：查不到只给一行话，不留空白也不越视口底",
+          capNoHit.rows.length === 0 && capNoHit.empty === "没有匹配的项" && capNoHit.bottom <= capNoHit.vh - 4,
+          `行 ${capNoHit.rows.length}、提示「${capNoHit.empty}」、bottom=${capNoHit.bottom} vh=${capNoHit.vh}`,
+        );
+        await capSearch.fill("");
+        await capFilterBtn("全部").click();
+        await page.waitForTimeout(160);
+        capRestored = await capProbe();
+        add(
+          "硬件能力：清掉搜索与筛选后回到默认视图",
+          capRestored.rows.length === capBase.rows.length && /另有 \d+ 项目前用不了/.test(capRestored.more),
+          `${capRestored.rows.length} 行（默认 ${capBase.rows.length}）、折叠入口「${capRestored.more}」`,
+        );
+      }
+    }
     /* 展开「用不了」那一组，原因仍要读得到。 */
     const moreBtn = page.locator(".settings-pane-body .cap-more").first();
     if (await moreBtn.count()) {
