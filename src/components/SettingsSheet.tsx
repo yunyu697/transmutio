@@ -38,6 +38,29 @@ function probeStamp(ms: number): string {
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/* U-107：明细按家族分组。35 项平铺能扫，但看不出「这台机器是 NVIDIA 还是 Intel」；
+   组头只认 id 后缀这一处真值，不在前端另立一张家族表。 */
+type CapFamily = "nvenc" | "amf" | "qsv" | "videotoolbox" | "d3d12va" | "vaapi" | "sw" | "audio" | "decode";
+type CapRow = { key: string; title: string; sub?: string; family: CapFamily };
+const FAMILY_ORDER: CapFamily[] = ["nvenc", "amf", "qsv", "videotoolbox", "d3d12va", "vaapi", "sw", "audio", "decode"];
+const FAMILY_LABEL: Record<CapFamily, string> = {
+  nvenc: "NVENC · NVIDIA",
+  amf: "AMF · AMD",
+  qsv: "QSV · Intel",
+  videotoolbox: "VideoToolbox · Apple",
+  d3d12va: "D3D12VA · Windows",
+  vaapi: "VAAPI · Linux",
+  sw: "软件编码",
+  audio: "音频编码",
+  decode: "硬件解码",
+};
+function encoderFamily(id: string): CapFamily {
+  const tail = id.slice(id.lastIndexOf("_") + 1);
+  return (["nvenc", "amf", "qsv", "videotoolbox", "d3d12va", "vaapi"] as CapFamily[]).includes(tail as CapFamily)
+    ? (tail as CapFamily)
+    : "sw";
+}
+
 const SECTION_HELP: Partial<Record<SectionId, string>> = {
   appearance:
     "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
@@ -116,7 +139,10 @@ export function SettingsSheet({
   }, []);
 
   /* 钉住顶边的量法：顶边取面板当前位置，太靠下就上抬到还留得下 360 的高度；
-     高度上限一路到视口底留 16px。 */
+     高度上限一路到视口底留 16px。
+     U-108（计划里的 P-03）量过之后撤回了「按视口 60% / 按内容抬顶边」两个改法：
+     1400×880 实测收起时 top=223、展开上限 606、内容 692 —— 要让 16 行全显就得把顶边抬到 16，
+     那正是 U-53 否掉的「刚点的按钮跟着跑」（抬 207px）。高度这条到此为止，不再动几何。 */
   const pinTop = (): { top: number; cap: number } => {
     const vh = window.innerHeight || 800;
     const rect = modalRef.current?.getBoundingClientRect();
@@ -217,44 +243,35 @@ export function SettingsSheet({
   const capDecodeTotal = caps ? caps.decodeAccels.length : 0;
   /* 明细默认只给能用的：35 项同权重平铺，把真正能选的埋在几十行红点里（U-102）。
      用不了的折成一行入口，原因仍在，点开才出现。 */
-  const capReady: { key: string; title: string; sub?: string }[] = [];
-  const capBlocked: { key: string; title: string; sub: string }[] = [];
+  const capReady: CapRow[] = [];
+  const capBlocked: CapRow[] = [];
   if (caps) {
     caps.videoEncoders.forEach((encoder) => {
+      const row: CapRow = {
+        key: `v-${encoder.id}`,
+        title: encoder.label,
+        family: encoderFamily(encoder.id),
+      };
       if (encoder.available && encoder.allowed) {
-        capReady.push({
-          key: `v-${encoder.id}`,
-          title: encoder.label,
-          sub: `${encoder.id} · ${encoder.hardware ? "硬件" : "软件"}`,
-        });
+        capReady.push({ ...row, sub: `${encoder.id} · ${encoder.hardware ? "硬件" : "软件"}` });
       } else {
-        capBlocked.push({
-          key: `v-${encoder.id}`,
-          title: encoder.label,
-          sub: `${encoder.id} · ${encoder.reason ?? "不可用"}`,
-        });
+        capBlocked.push({ ...row, sub: `${encoder.id} · ${encoder.reason ?? "不可用"}` });
       }
     });
     caps.audioEncoders.forEach((encoder) => {
+      const row: CapRow = { key: `a-${encoder.id}`, title: encoder.label, family: "audio" };
       if (encoder.available && encoder.allowed) {
-        capReady.push({ key: `a-${encoder.id}`, title: encoder.label });
+        capReady.push(row);
       } else {
-        capBlocked.push({
-          key: `a-${encoder.id}`,
-          title: encoder.label,
-          sub: `${encoder.id} · ${encoder.reason ?? "不可用"}`,
-        });
+        capBlocked.push({ ...row, sub: `${encoder.id} · ${encoder.reason ?? "不可用"}` });
       }
     });
     caps.decodeAccels.forEach((accel) => {
+      const row: CapRow = { key: `d-${accel.id}`, title: `解码 ${accel.label}`, family: "decode" };
       if (accel.available) {
-        capReady.push({ key: `d-${accel.id}`, title: `解码 ${accel.label}` });
+        capReady.push(row);
       } else {
-        capBlocked.push({
-          key: `d-${accel.id}`,
-          title: `解码 ${accel.label}`,
-          sub: `${accel.id} · ${accel.reason ?? "不可用"}`,
-        });
+        capBlocked.push({ ...row, sub: `${accel.id} · ${accel.reason ?? "不可用"}` });
       }
     });
   }
@@ -265,6 +282,11 @@ export function SettingsSheet({
     capNeedle === "" || `${item.title} ${item.sub ?? ""}`.toLowerCase().includes(capNeedle);
   const capReadyView = capReady.filter(capHit);
   const capBlockedView = capBlocked.filter(capHit);
+  /* U-107：能用的项按家族分组；只剩一组时不出组头（一行小标题换不来任何信息）。 */
+  const capGroups = FAMILY_ORDER.map((family) => ({
+    family,
+    rows: capReadyView.filter((item) => item.family === family),
+  })).filter((group) => group.rows.length > 0);
   /* 这一屏实际列出来的行数：用不了那组折着时不算它，避免「全都匹配不上」被判成有内容。
      一旦有搜索词，命中的不可用项直接摊开（折起来会让搜索看着像没命中）。 */
   const capBlockedShown = capBlockedOpen || capNeedle !== "";
@@ -645,15 +667,23 @@ export function SettingsSheet({
               />
             </div>
             {capFilter !== "blocked"
-              ? capReadyView.map((item) => (
-                  <div key={item.key} className="cap-row">
-                    <span className="enc-dot ok" />
-                    <span className="nm">
-                      {item.title}
-                      {item.sub ? <small>{item.sub}</small> : null}
-                    </span>
-                  </div>
-                ))
+              ? capGroups.flatMap((group) => [
+                  capGroups.length > 1 ? (
+                    <div key={`g-${group.family}`} className="cap-group">
+                      {FAMILY_LABEL[group.family]}
+                    </div>
+                  ) : null,
+                  ...group.rows.map((item) => (
+                    <div key={item.key} className="cap-row">
+                      <span className="enc-dot ok" />
+                      <span className="nm">
+                        {item.title}
+                        {/* U-109：窄窗把 id · 类型 截断时，悬停要读得到全文。 */}
+                        {item.sub ? <small title={item.sub}>{item.sub}</small> : null}
+                      </span>
+                    </div>
+                  )),
+                ])
               : null}
             {capFilter === "all" && capNeedle === "" && capBlockedView.length ? (
               <button

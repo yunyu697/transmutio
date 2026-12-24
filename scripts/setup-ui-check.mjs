@@ -1203,6 +1203,58 @@ async function assertSettingsModal(page, add) {
         rowShape.blocked.length > 0 && rowShape.blocked.every((r) => r.delta !== null && r.delta >= 10 && r.h >= 36),
         `${rowShape.blocked.length} 行，原因偏移 ${rowShape.blocked.map((r) => r.delta).join("/")}、行高 ${rowShape.blocked.map((r) => r.h).join("/")}`,
       );
+      /* U-107：能用的项按家族分组（NVENC / AMF / QSV / …）。只断结构：组头 ≤24 高、
+         每个组头后面至少跟着一行、且第一行就是组头（不然组头会掉到列表尾巴上）。 */
+      const groupShape = await page.evaluate(() => {
+        const detail = document.querySelector(".cap-detail");
+        if (!detail) return null;
+        const kids = [...detail.children];
+        const heads = kids.filter((el) => el.classList.contains("cap-group"));
+        const runs = heads.map((head) => {
+          let n = 0;
+          let el = head.nextElementSibling;
+          while (el && el.classList.contains("cap-row")) {
+            n += 1;
+            el = el.nextElementSibling;
+          }
+          return n;
+        });
+        return {
+          heads: heads.map((el) => ({ text: (el.textContent || "").trim(), h: Math.round(el.getBoundingClientRect().height) })),
+          runs,
+          /* 明细的第一块内容（跳过搜索/筛选那条控件行）必须是组头，不然组头会掉到列表尾巴上。 */
+          firstIsHead: (() => {
+            const first = kids.find((el) => el.classList.contains("cap-group") || el.classList.contains("cap-row"));
+            return first ? first.classList.contains("cap-group") : false;
+          })(),
+        };
+      });
+      add(
+        "硬件能力：明细按家族分组，组头 ≤24 高且每组后面跟着行",
+        groupShape !== null &&
+          groupShape.heads.length >= 2 &&
+          groupShape.heads.every((h) => h.h <= 24 && h.text.length > 0) &&
+          groupShape.runs.every((n) => n >= 1) &&
+          groupShape.firstIsHead,
+        groupShape
+          ? `${groupShape.heads.map((h) => `${h.text}=${h.h}px`).join(" / ")}；每组行数 ${groupShape.runs.join("/")}`
+          : "没读到明细",
+      );
+      /* U-109：能用的项里 `id · 类型` 是 nowrap + ellipsis，窄窗截断时必须给 title。 */
+      const subTitles = await page.evaluate(() =>
+        [...document.querySelectorAll(".settings-pane-body .cap-row:not(.cap-row-blocked) small")].map((el) => ({
+          trunc: el.scrollWidth > el.clientWidth + 1,
+          title: el.getAttribute("title") || "",
+          text: (el.textContent || "").trim().slice(0, 24),
+        })),
+      );
+      add(
+        "硬件能力：被截断的 id · 类型 悬停能读到全文",
+        subTitles.length > 0 && subTitles.every((s) => s.title.length > 0),
+        subTitles.length
+          ? `${subTitles.length} 条副标，截断 ${subTitles.filter((s) => s.trunc).length} 条，缺 title ${subTitles.filter((s) => !s.title).length} 条`
+          : "没读到副标",
+      );
     }
     capRows = capBlockedRows;
     if (await moreBtn.count()) {

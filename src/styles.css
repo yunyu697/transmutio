@@ -3058,6 +3058,16 @@ input[aria-invalid="true"],
   margin-top: 1px;
   white-space: normal;
 }
+/* U-107：家族组头。22 高、不吃段间距（明细是紧凑属性表，靠字号与颜色分层，不靠空隙），
+   整行不加底色：这一屏是扫读的，垫底色会把 16 行切成好几块。 */
+.cap-group {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-type-role-caption);
+  letter-spacing: 0.02em;
+}
 /* 明细里的「另有 N 项用不了」：折起用不了的那一组，行高与 .cap-row 对齐，
    命中区不小于 24（U-102）。 */
 .cap-more {

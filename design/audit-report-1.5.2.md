@@ -1989,3 +1989,47 @@ ffmpeg -hide_banner -loglevel error -nostdin -y -f lavfi -i testsrc2=size=320x24
 
 - `launch-behind.ps1`：起包后前台被窗口拿走过一次（`stolen=True fgKept=False`，窗口在屏幕外但焦点被它拿走）。原来收尾只调一次 `SetForegroundWindow`，本进程不是前台线程时系统直接忽略；改成 `AttachThreadInput` 挂到前台线程再还，并在 50ms 主循环里每帧检查（`reclaimed` 计数）。复跑 `stolen=False fgKept=True`。
 - 本机 shell 的 PATH 被剥成 runtime 路径，`cargo` / `ffmpeg` / `git` / `gh` 全找不到：`build:gpl` 报 `无法运行 flavor-report：'cargo.exe' 不是内部或外部命令`，起包后应用也认不出 FFmpeg 落进引导页。构建与起包前显式拼回 Machine+User 的 PATH。
+
+## 46. 明细按家族分组 + 截断可读；高度方案实测撤回（U-107 / U-108 / U-109，2026-12-24）
+
+### 46.1 问题
+
+上两轮把明细收成「只给能用的 + 三档状态 + 单行」，解决的是「找得到」和「看得多」；「看得出这台机器是什么硬件」没动。35 项里 `h264_nvenc` / `h264_qsv` / `libx264` 混在一列，只能逐行读 id 后缀；「软件编码还剩哪些」要滚着找。另外单行之后副标是 nowrap + ellipsis，窄窗截断就没有任何提示。
+
+### 46.2 改法
+
+- 能用的项按家族分组：NVENC · NVIDIA / AMF · AMD / QSV · Intel / VideoToolbox · Apple / D3D12VA · Windows / VAAPI · Linux / 软件编码 / 音频编码 / 硬件解码。组头 22 高、不加底色、不吃段间距（这一屏是扫读的，垫块会把行切成好几块）。
+- 家族只认 id 后缀这一处真值（`encoderFamily()`），前端不另立家族表；只剩一组时不出组头。
+- 副标补 `title`，截断后悬停可读全文。
+- 「用不了」那组仍是平铺：它们本来就要读原因，再叠组头只会更长。
+
+### 46.3 验收
+
+- `npm run build` 通过；`verify:ui` **139 → 141 PASS / 0 FAIL**（新增「明细按家族分组，组头 ≤24 高且每组后面跟着行」与「被截断的 id · 类型 悬停能读到全文」）。
+- 新增 `design/audit/probe47-caps-group.mjs` 6 条：组数 ≥2 且组头 ≤24、每组后面 ≥1 行、组头与行内 id 后缀一致（不串组）、可用行全部被组覆盖（不漏不重）、每条副标带 title、不横向溢出且不越视口底。
+- 门禁第一版把「第一块内容必须是组头」写成 `kids[0]`，而 `.cap-detail` 的首子元素是搜索/筛选那条控件行 —— 141 里红 1 条，改成「跳过控件行后的第一块」。这是判据写错对象，不是界面错（DT-53 的复现形态）。
+
+### 46.4 撤回：展开态高度（原 P-03）
+
+计划里写的是「展开高度 = min(内容高, 视口 × 0.6)」。先量再改，实测 1400×880（1.8.1 包，屏幕外）：
+
+- 收起：`modal top=223 h=400`；展开：`top=223 h=607`、`pane client=506 / scroll=692`、16 行可见 13 行。
+- 上限 606 的来历是「钉顶边 + 到视口底留 16」，而顶边 223 是收起时 400 高居中算出来的。
+- 若按 60% 视口：上限 507 < 606，可见行更少，方案直接否掉。
+- 若要 16 行全显：内容 692 + 外框 101 = 793，顶边必须抬到 16，即**点击后按钮上移 207px** —— 这正是 U-53 明令否掉的「刚点的按钮跟着跑」。
+
+结论：几何保持原样，P-03 按 wontfix 结案（U-108），复查触发写在台账里（改成「展开不移动按钮」的布局才重开）。
+
+### 46.5 没做的
+
+- 明细里仍没有跨家族的「一族都不可用」提示（例如这台机器 QSV 全灭）：现在靠组内红点数量自己看，加一条计数会变成又一串文字。
+- 「用不了」那组没分组：理由同上（要读原因，不是扫读）。
+- 展开/收起高度过渡仍不做（§44.4 / §45.4 既有判据）。
+
+### 46.6 实机取证与两处脚本自身缺陷
+
+- 官方 CLI 包 1.8.2（`npm run build:gpl`，267s）屏幕外起窗：`rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 fgKept=True`。
+- `probe47-caps-group.mjs` **6/6 PASS**：`AMF · AMD=22px(2行) / D3D12VA · Windows=22px(2行) / 软件编码=22px(6行) / 音频编码=22px(4行) / 硬件解码=22px(2行)`，组内 16 行 / 明细 16 行，10 行带副标全部带 title，`overflowX=0 bottom=829 vh=845`；`MUTATE=1`（组头撑到 40）判据 2 变红、exit 0。
+- **缺陷一：`launch-behind.ps1` 的归还前台逻辑从未生效。** 第一次复跑就刷出一整屏 `Unable to find an entry point named 'GetCurrentThreadId' in DLL 'user32.dll'` —— 这个函数属于 `kernel32.dll`，写错 DLL 后 `GiveBackForeground` 每次都抛异常，上一轮补的「AttachThreadInput + 每帧夺回」等于没上手；实测 `stolen=True fgKept=False`，窗口在屏幕外却拿走键盘焦点。改 `kernel32.dll` 后复跑 `reclaimed=1 stolen=False fgKept=True`，归还链路才第一次真正被执行。
+- **缺陷二：探针判据 5 写错对象。** 原本要求「每条 ready 行都带 title」，但音频编码 / 硬件解码 两组行本来就不带副标（没有 `small`），6 条被误判红。改成只对「真带副标」的行断 title 后 6/6 —— 与 46.3 的门禁误判同属 DT-53 形态：先修判据覆盖对象，不改产品代码。
+- 两张原图：`caps-groups.png`（全部，五组组头）与 `caps-groups-single.png`（搜索 `amf` → 单族不出组头、弹窗跟着内容回落）。第二张原计划拍「只看可用」，实测与「全部」几乎一样（能用的本来就都在），没有独立证据价值，改拍单族态。

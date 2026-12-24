@@ -34,7 +34,9 @@ public static class WinBehind {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
-  [DllImport("user32.dll")] public static extern uint GetCurrentThreadId();
+  /* 注意：GetCurrentThreadId 在 kernel32，不在 user32（写 user32 会在首次调用时抛
+     "Unable to find an entry point"，导致归还逻辑整段失效、前台一直被抢）。 */
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   public const int SW_SHOWNOACTIVATE = 4;
