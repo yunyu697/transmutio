@@ -260,13 +260,9 @@ pub fn resolve(app: &tauri::AppHandle, custom_ffmpeg: Option<String>) -> ToolsIn
     let nonfree =
         configuration.contains("--enable-nonfree") || configuration.contains("--enable-libfdk-aac");
     let lgpl_ok = !gpl && !nonfree;
-    if gpl || nonfree {
-        warnings.push(
-            "当前 FFmpeg 为 GPL/nonfree 构建：仅可用于本地开发验证，不得随默认安装包分发。\
-             分发前请替换为 LGPL 构建（不含 libx264/libx265/fdk-aac/nonfree）。"
-                .to_string(),
-        );
-    }
+    // 构建许可的结论由设置页按变体各给一处（kv「构建许可」或一条 note 三选一）：
+    // 后端再推一遍同一句话，GPL 版就会上面写「GPL · 可用 libx264 / libx265」、
+    // 下面写「仅可用于本地开发验证，不得随默认安装包分发」——把能用的配置说成不能分发。
     if ffmpeg.is_none() {
         warnings.push(
             "未找到 ffmpeg。可设置环境变量 FFMPEG_PATH、在设置中指定路径，或将二进制放到应用目录/sidecar 资源目录。"
@@ -323,12 +319,7 @@ pub fn describe_from_paths(ffmpeg: &Path, ffprobe: Option<&Path>, source: &str) 
     let nonfree =
         configuration.contains("--enable-nonfree") || configuration.contains("--enable-libfdk-aac");
     let mut warnings = Vec::new();
-    if gpl || nonfree {
-        warnings.push(
-            "当前 FFmpeg 为 GPL/nonfree 构建：仅可用于本地开发验证，不得随默认安装包分发。"
-                .to_string(),
-        );
-    }
+    // 同上：许可结论只在设置页按变体给一处，这里不重复。
     if ffmpeg_loc.is_none() {
         warnings.push("指定的 ffmpeg 路径不存在。".to_string());
     }

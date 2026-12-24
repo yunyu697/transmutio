@@ -1685,6 +1685,13 @@ body.fl-marquee {
   color: var(--ds-color-accent-2);
 }
 
+/* 「未生效」这类状态标：填的值没被采用时才出现。与输入框 aria-invalid、toast 同一支 danger 色，
+   同一件事不出现第二种告警色。 */
+.field > label .tag.danger {
+  background: var(--ds-color-danger-weak);
+  color: var(--ds-color-danger);
+}
+
 .input,
 .select {
   height: var(--ds-control-h-md);

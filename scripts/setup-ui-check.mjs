@@ -849,6 +849,42 @@ async function assertSettingsModal(page, add) {
     add(`组「${label}」无横向溢出`, info.overflowX <= 2, `scrollWidth-clientWidth=${info.overflowX}`);
   }
 
+  /* FFmpeg 组的状态诚实性：许可结论只出现一次，且不把「已经能用的构建」说成「仅本地开发验证」。
+     事故形态（1.7.3）：GPL 版里 kv 写着「GPL · 可用 libx264 / libx265」，同一屏下面又挂一条
+     101 字红条「仅可用于本地开发验证，不得随默认安装包分发」——后端 warning 与前端判定各说了一遍，
+     变体语境还错了（GPL 版本来就为此准备）。 */
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "FFmpeg" }).click();
+  await page.waitForTimeout(140);
+  const lic = await page.evaluate(() => {
+    const body = document.querySelector(".settings-pane-body");
+    const visible = (el) => el.getClientRects().length > 0;
+    const blocks = [...body.querySelectorAll(".kv, .note")].filter(visible).map((el) => ({
+      cls: String(el.className).trim(),
+      /* kv 的「路径」会带 `…-gpl\ffmpeg.exe`，按词面匹配 GPL 会把它当成许可结论；
+         许可结论只认 kv 的标签（「构建许可」）与 note 的正文。 */
+      label: el.classList.contains("kv") ? (el.querySelector("span")?.textContent || "").trim() : "",
+      text: (el.textContent || "").replace(/\s+/g, " ").trim(),
+    }));
+    return {
+      verdict: blocks.filter(
+        (b) => b.cls.includes("note") ? /GPL|nonfree|LGPL/i.test(b.text) : /许可/.test(b.label),
+      ),
+      text: (body.innerText || "").replace(/\s+/g, " "),
+    };
+  });
+  add(
+    "FFmpeg 组许可结论只说一遍",
+    lic.verdict.length <= 1,
+    lic.verdict.length ? lic.verdict.map((b) => `[${b.cls}] ${b.text.slice(0, 40)}`).join(" | ") : "本场景无构建许可结论",
+  );
+  add(
+    "FFmpeg 组不把可用构建说成仅本地开发验证",
+    !/本地开发验证|不得随默认安装包分发/.test(lic.text),
+    (lic.text.match(/[^。]*?(本地开发验证|不得随默认安装包分发)[^。]*。?/) || ["无"])[0].slice(0, 80),
+  );
+  /* 「未生效」标只在「存的值 ≠ 生效的值」时出现：路径留空（自动查找）时不该亮，否则每屏都挂一个假警告。 */
+  add("FFmpeg 路径留空时不亮「未生效」标", !/未生效/.test(lic.text), /未生效/.test(lic.text) ? "默认状态出现了未生效标" : "无");
+
   /* 关于页的版本号必须是运行时值，不能再是写死的 0.1.0（1.5.0 的包里读到 0.1.0 是展示不符）。 */
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "关于" }).click();
   await page.waitForTimeout(120);

@@ -1564,3 +1564,54 @@ CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disable
 1. 第一版把 `.setup` 直接写成 `align-items: center`。在 1400×880 被系统压到 405 px CSS 高的视口里，卡片比容器高 88 px，居中把标题和底部同时挤到视口外（截图上下各 −44）。改成 `align-items: flex-start; align-items: safe center;`——无空间时自动退回贴顶。
 2. 问号气泡默认向上展开（`.help-body { bottom: calc(100% + 6px) }`）。引导页卡头贴着视口顶，点开后气泡飞出屏幕，截图上只剩半截，探针也因此新增「气泡完整在视口内」这条断言；修法是 `Help` 打开时量上方空间，不足加 `.drop`。
 3. 探针第一版用 `page.locator(".setup-head .help-q").click()` 收起气泡，被展开的气泡自身挡住（`intercepts pointer events`）——改用 `Escape`（`Help` 本来就监听 Esc）。
+
+
+## 36. 第三十七轮：一个结论只说一遍，说错变体的那句删掉（U-96）
+
+### 36.1 现象（1.7.3 实机：设置 → FFmpeg）
+
+这轮原本要做「引导落位后自动回主区」，读代码确认 `onInstalled` → `patchSettings` + `bootTools` 已经接通、mock 门禁也断言了 `.setup` 会 detached，而真走 native 文件对话框会抢前台（用户硬约束），于是改按 U-95 的判据清点设置弹窗八个分组。八组都只剩一行 13–17 字的副标题、说明都在问号里——只有 FFmpeg 这一组还是说明书：
+
+| # | 看到什么 | 为什么会这样 |
+| --- | --- | --- |
+| 1 | kv 写「构建许可 GPL · 可用 libx264 / libx265」，同一屏下面又挂一条 101 字黄条「仅可用于本地开发验证，不得随默认安装包分发」 | `tools.rs` 的 `describe_tools` / `describe_from_paths` 对任何 GPL/nonfree 构建无条件推这条 warning，而 GPL 变体本来就是为 GPL 构建准备的——同一屏自相矛盾 |
+| 2 | LGPL 版里同一件事说两遍（前端 `note danger` + 后端 warning） | 许可结论在两个层各写了一份 |
+| 3 | 填 `C:\nope\ffmpeg.exe` 点「应用并探测」只弹一次 toast，重启后输入框里的坏路径看着就像正在用 | U-94 的出口是一次性的：`settings.ffmpegPath` 存的是用户填的值，`tools.ffmpeg.path` 是回退后的值，界面从来没有把两者并列过 |
+
+### 36.2 判据
+
+- **一个结论只说一遍，且说的是这个变体的事实**：许可结论由设置页按变体给一处（GPL 版 kv「可用」/ LGPL 版 note「不接受」/ nonfree note「任何变体都不接受」），后端不再另推一遍。
+- **存下来的值不等于生效的值时，必须留一枚常驻标**：不能只在点按钮那一刻弹一次。
+- **同一件事只有一支告警色**：标、输入框边框、toast 都走 `--ds-color-danger`。
+
+### 36.3 改法
+
+| 文件 | 改动 |
+| --- | --- |
+| `src-tauri/src/tools.rs` | `describe_tools` 与 `describe_from_paths` 两处删掉 GPL/nonfree 的通用 warning（保留「未找到 ffmpeg」「指定的 ffmpeg 路径不存在」），许可结论只由设置页给 |
+| `src/components/SettingsSheet.tsx` | 新增 `pathIgnored = settings.ffmpegPath 非空且 ≠ tools.ffmpeg.path`；为真时路径标签挂「未生效」、输入框 `aria-invalid`、`hint` 写明当前实际用的是哪条 |
+| `src/panels/shared.tsx` | `Field` 增 `tone?: "hw" \| "danger"`，`tag="硬编"` 的旧行为不变 |
+| `src/styles.css` | 新增 `.field > label .tag.danger`（`--ds-color-danger-weak` 底 + `--ds-color-danger` 字），与 `input[aria-invalid="true"]` 同一支色 |
+| `scripts/setup-ui-check.mjs` | `assertSettingsModal` 新增 3 条：许可结论只说一遍（kv 按标签、note 按正文，避免 `…-gpl\ffmpeg.exe` 这种路径被误判）、不说「仅本地开发验证」、路径留空不亮标 |
+
+### 36.4 读数
+
+- `npm run build` 通过（check:colors 197 条、check-measure-imports、tsc 0）；`formats-check` 32/32。
+- `npm run verify:ui`：110 PASS → **113 PASS / 0 FAIL**。
+- `npm run ship`：两段 0/0（default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0），无漂移；结构戳两段通过。
+- 实机（官方 CLI 包 1.7.4，屏幕外）：`pid=72032 hwnd=34800680 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=369 stolen=False fgKept=True`。
+- `probe36-settings.mjs`：12/12 PASS；`MUTATE=1` 注回 101 字黄条与「未生效」标 → 2 条 FAIL（2' / 3'）。
+- 读数：清洁态该组许可结论只有 1 条 kv「构建许可 GPL · 可用 libx264 / libx265」，全组无「本地开发验证」；填坏路径 → 标签「未生效」+ `aria-invalid=true` + toast「这条路径用不了：已回退到 …WinGet\Links\ffmpeg.exe」（约 9.5 s 后弹）；清空 → 标与 `aria-invalid` 一起退场，持久化 `ffmpegPath=""`。
+- 产物：portable 7,959,552 B `9c6b4552…`、msi 4,517,888 B `d61af000…`、setup 3,122,089 B `60d0d284…`。
+
+### 36.5 没做的
+
+- 没把「引导落位后自动回主区」做机侧取证：那条路径必须走 native 文件对话框，会抢前台；代码接线与 mock 门禁（`.setup` detached）已经覆盖，留作条件式。
+- 没动「搜索：查找顺序 …」这行 kv：它是这台机器上的诊断事实（U-77 定的口径），不是说明段落。
+- 后台 6 条 warning 通道没删：`未找到 ffmpeg`、`指定的 ffmpeg 路径不存在` 这类是后端独有的状态，仍照旧渲染。
+
+### 36.6 补记（自错）
+
+1. 第一版把「未生效」标做成琥珀色（`--ds-color-warn-ink`），而输入框的 `aria-invalid` 是 danger 红——同一件事在同屏出现两种告警色，截图一看就不对。改成都走 `--ds-color-danger`。
+2. 探针第一版点完「应用并探测」固定等 1.8 s 再读 toast，读到 0 条：这条 toast 要等 inspect + 强制重探（含试编码）跑完才弹，实测约 9.5 s。改成 500 ms 轮询最多 40 s。
+3. 门禁第一版按词面 `/GPL/i` 判「许可结论」，把 kv「路径 `…-gpl\ffmpeg.exe`」也算成一条，于是 GPL 场景直接 2 条 fail；改成 kv 只看标签「构建许可」、note 才看正文。

@@ -532,12 +532,26 @@ export function CommandFold({
   );
 }
 
-export function Field({ label, tag, hint, children }: { label: string; tag?: string; hint?: string; children: ReactNode }) {
+export function Field({
+  label,
+  tag,
+  tone,
+  hint,
+  children,
+}: {
+  label: string;
+  tag?: string;
+  /** tag 的语气：`hw` 硬件、`danger` 状态异常（如「未生效」，与输入框 aria-invalid 同一支色）。省略时按旧的 `硬编` 约定推。 */
+  tone?: "hw" | "danger";
+  hint?: string;
+  children: ReactNode;
+}) {
+  const tagClass = tone ? `tag ${tone}` : tag === "硬编" ? "tag hw" : "tag";
   return (
     <div className="field">
       <label title={hint}>
         {label}
-        {tag ? <span className={tag === "硬编" ? "tag hw" : "tag"}>{tag}</span> : null}
+        {tag ? <span className={tagClass}>{tag}</span> : null}
       </label>
       {children}
     </div>

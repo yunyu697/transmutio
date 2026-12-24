@@ -184,6 +184,11 @@ export function SettingsSheet({
   const capDecodeTotal = caps ? caps.decodeAccels.length : 0;
   const capDetailCount = capTotal + capAudioTotal + capDecodeTotal;
 
+  /* 设置里存的路径与实际生效的不是同一条：U-94 只在点了「应用并探测」时弹一次 toast，
+     刷新之后界面上没有任何痕迹，输入框里的坏路径看着像正在用。这里给它一枚常驻状态标。 */
+  const effectiveFfmpegPath = (tools?.ffmpeg?.path ?? "").trim();
+  const pathIgnored = settings.ffmpegPath.trim() !== "" && settings.ffmpegPath.trim() !== effectiveFfmpegPath;
+
   const panes: Record<SectionId, ReactNode> = {
     appearance: (
       <>
@@ -373,12 +378,18 @@ export function SettingsSheet({
     ffmpeg: (
       <>
         <div className="settings-sec">
-          <Field label="可执行文件路径（留空自动查找）">
+          <Field
+            label="可执行文件路径（留空自动查找）"
+            tag={pathIgnored ? "未生效" : undefined}
+            tone="danger"
+            hint={pathIgnored ? `设置里填的没有被采用：当前实际用的是 ${effectiveFfmpegPath || "自动查找结果"}` : undefined}
+          >
             <div className="row-inline">
               <input
                 className="input"
                 value={ffmpegPath}
                 onChange={(event) => setFfmpegPath(event.target.value)}
+                aria-invalid={pathIgnored || undefined}
                 placeholder="例如 C:\ffmpeg\bin\ffmpeg.exe"
               />
               <button className="btn" onClick={() => onApplyPath(ffmpegPath)}>
