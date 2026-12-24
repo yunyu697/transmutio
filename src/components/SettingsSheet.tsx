@@ -90,11 +90,12 @@ export function SettingsSheet({
   /** 明细里的「用不了」那一组：默认折起，展开才给每项原因（U-102）。 */
   const [capBlockedOpen, setCapBlockedOpen] = useState(false);
   /**
-   * 展开明细时锁住弹窗高度（px）。弹窗高度是内容撑的、又垂直居中，
-   * 展开后整张面板会长高并把顶边往上顶 179px——刚点的那颗按钮跟着跑掉（U-53）。
-   * 锁成展开前的高度，明细在面板内部滚；收起时解除，弹窗回到原来的盒子。
+   * 展开明细时钉住弹窗顶边（px），让它往下长到视口底留 16px 为止（U-103）。
+   * 弹窗高度由内容撑、又垂直居中：不钉顶边，展开会把顶边往上顶 179px、刚点的按钮跟着跑（U-53）；
+   * 但上一版把高度连同顶边一起冻在展开前，16 项可用一屏只看得到 3 行多（U-103）。
+   * 现在只钉顶边 + 给到视口的高度上限，按钮不动、一屏能看满。
    */
-  const [lockedH, setLockedH] = useState<number | null>(null);
+  const [anchor, setAnchor] = useState<{ top: number; cap: number } | null>(null);
   /** 系统偏好是否深色：只用于「跟随系统」那行的解析结果，系统切换时跟着变。 */
   const [sysDark, setSysDark] = useState(systemPrefersDark);
   const paneRef = useRef<HTMLDivElement | null>(null);
@@ -110,6 +111,24 @@ export function SettingsSheet({
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
+
+  /* 钉住顶边的量法：顶边取面板当前位置，太靠下就上抬到还留得下 360 的高度；
+     高度上限一路到视口底留 16px。 */
+  const pinTop = (): { top: number; cap: number } => {
+    const vh = window.innerHeight || 800;
+    const rect = modalRef.current?.getBoundingClientRect();
+    const top = Math.max(16, Math.min(rect ? rect.top : (vh - 400) / 2, vh - 376));
+    return { top, cap: Math.max(240, vh - top - 16) };
+  };
+
+  /* 窗口一变高矮，钉住的位置与上限都要重算，别把弹窗留在视口外。 */
+  useEffect(() => {
+    if (!anchor) return;
+    const onResize = () => setAnchor(pinTop());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchor]);
 
   const resolvedMode = resolveMode(settings.brightness, sysDark);
   const modeLabel = resolvedMode === "dark" ? "深色" : "浅色";
@@ -175,9 +194,9 @@ export function SettingsSheet({
     if (opener && document.contains(opener)) opener.focus();
   }, [open]);
 
-  /* 换组就解除高度锁：别的组有自己的自然高度，留着旧高度会空出一片或挤成滚动条。 */
+  /* 换组就解除钉住：别的组有自己的自然高度，留着旧顶边会让短内容贴在下方。 */
   useEffect(() => {
-    setLockedH(null);
+    setAnchor(null);
   }, [active]);
 
   /* 打开后把焦点移到内容区，键盘与读屏都从当前组开始，而不是停在触发的按钮上。 */
@@ -562,8 +581,8 @@ export function SettingsSheet({
                   aria-expanded={capDetailOpen}
                   onClick={() => {
                     const next = !capDetailOpen;
-                    // 开：先记下当前高度再撑开内容；关：解除锁定，弹窗回到原高。
-                    setLockedH(next ? (modalRef.current?.offsetHeight ?? null) : null);
+                    // 开：先钉住此刻的顶边，明细往下长；关：解除钉住，弹窗回到居中。
+                    setAnchor(next ? pinTop() : null);
                     setCapDetailOpen(next);
                     if (!next) setCapBlockedOpen(false);
                   }}
@@ -795,14 +814,20 @@ export function SettingsSheet({
   const current = SECTIONS.find((item) => item.id === active) ?? SECTIONS[0];
 
   return (
-    <div className="settings-backdrop" onMouseDown={onClose}>
+    <div
+      className="settings-backdrop"
+      data-pinned={anchor ? "1" : "0"}
+      style={anchor ? { alignItems: "flex-start", paddingTop: anchor.top } : undefined}
+      onMouseDown={onClose}
+    >
       <div
         className="settings-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
         ref={modalRef}
-        style={lockedH ? { height: `${lockedH}px` } : undefined}
+        data-detail-open={capDetailOpen ? "1" : "0"}
+        style={anchor ? { maxHeight: `${anchor.cap}px`, minHeight: `${Math.min(400, anchor.cap)}px` } : undefined}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="settings-head">

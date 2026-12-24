@@ -994,6 +994,29 @@ async function assertSettingsModal(page, add) {
 
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "硬件能力" }).click();
   await page.waitForTimeout(160);
+  /* U-103：展开明细不许再把高度冻在展开前（一屏只剩 3 行多），改成钉顶边往下长。 */
+  const sheetBox = () =>
+    page.evaluate(() => {
+      const modal = document.querySelector(".settings-modal");
+      if (!modal) return null;
+      const r = modal.getBoundingClientRect();
+      const pane = document.querySelector(".settings-pane-body");
+      const pr = pane ? pane.getBoundingClientRect() : null;
+      const visible = [...document.querySelectorAll(".settings-pane-body .cap-row")].filter((el) => {
+        const rr = el.getBoundingClientRect();
+        return pr && rr.top >= pr.top - 1 && rr.bottom <= pr.bottom + 1;
+      }).length;
+      return {
+        top: Math.round(r.top),
+        bottom: Math.round(r.bottom),
+        h: Math.round(r.height),
+        pinned: document.querySelector(".settings-backdrop")?.getAttribute("data-pinned") ?? "",
+        detail: modal.getAttribute("data-detail-open") ?? "",
+        visible,
+        vh: window.innerHeight,
+      };
+    });
+  const capBefore = await sheetBox();
   const detailBtn = page.locator(".settings-pane-body button").filter({ hasText: /展开明细|收起明细/ }).first();
   let capPrints = null;
   let capRawPrint = null;
@@ -1004,6 +1027,17 @@ async function assertSettingsModal(page, add) {
   if (await detailBtn.count()) {
     await detailBtn.click();
     await page.waitForTimeout(260);
+    const capAfter = await sheetBox();
+    add(
+      "硬件能力：展开后钉住顶边，按钮不被顶跑",
+      capAfter?.pinned === "1" && capBefore && Math.abs(capAfter.top - capBefore.top) <= 2,
+      capBefore && capAfter ? `top ${capBefore.top} → ${capAfter.top}，pinned=${capAfter.pinned}` : "没读到弹窗",
+    );
+    add(
+      "硬件能力：展开后高度不缩水、也不越过视口底",
+      capAfter !== null && capBefore !== null && capAfter.h >= capBefore.h - 2 && capAfter.bottom <= capAfter.vh - 4,
+      capAfter && capBefore ? `h ${capBefore.h} → ${capAfter.h}，bottom=${capAfter.bottom} vh=${capAfter.vh}` : "没读到弹窗",
+    );
     /* U-102：明细默认只给能用的；原始缓存指纹收进本组问号，界面正文里一条不留。 */
     const view = await page.evaluate(() => {
       const body = document.querySelector(".settings-pane-body");
@@ -1043,6 +1077,18 @@ async function assertSettingsModal(page, add) {
         ((document.querySelector(".settings-pane-body .cap-more") || {}).textContent || "").replace(/\s+/g, " ").trim(),
       );
       add("硬件能力：展开后用不了的项带原因", /收起用不了的项/.test(moreText), moreText || "折叠入口没变成收起");
+      /* U-103：明细是紧凑属性表，靠分隔线分条；行与行之间不许再吃一段 16 的段间距。 */
+      const rowGap = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".cap-detail > *")];
+        let max = 0;
+        for (let i = 1; i < rows.length; i += 1) {
+          const a = rows[i - 1].getBoundingClientRect();
+          const b = rows[i].getBoundingClientRect();
+          max = Math.max(max, Math.round(b.top - a.bottom));
+        }
+        return max;
+      });
+      add("硬件能力：明细行之间不吃段间距（≤2）", rowGap <= 2, `相邻行最大间距 ${rowGap}px`);
     }
     capRows = capBlockedRows;
     if (await moreBtn.count()) {
@@ -1051,6 +1097,12 @@ async function assertSettingsModal(page, add) {
     }
     await detailBtn.click();
     await page.waitForTimeout(200);
+    const capClosed = await sheetBox();
+    add(
+      "硬件能力：收起后解除钉住、回到收起前高度",
+      capClosed?.pinned === "0" && capBefore && Math.abs(capClosed.h - capBefore.h) <= 8,
+      capClosed && capBefore ? `h=${capClosed.h}（收起前 ${capBefore.h}）` : "没读到弹窗",
+    );
   }
 
   /* U-98：试编失败的原因只报人话分类，原始 FFmpeg 日志不进界面（它在 detail 里，随能力缓存落盘）。 */

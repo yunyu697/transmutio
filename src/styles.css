@@ -2848,6 +2848,8 @@ input[aria-invalid="true"],
 .settings-head b {
   font-size: var(--ds-type-role-card);
 }
+/* 展开明细时顶边被钉住、高度放到视口底（U-103）：400 的自有下限由内联
+   min-height 按视口上限一起收，这里不再写死。 */
 .settings-main {
   flex: 1;
   min-height: 0;
@@ -3028,7 +3030,7 @@ input[aria-invalid="true"],
   display: flex;
   align-items: center;
   gap: var(--ds-space-4);
-  padding: var(--ds-space-3) 0;
+  padding: var(--ds-space-2) 0;
   border-bottom: 1px dashed var(--ds-color-line);
   font-size: var(--ds-type-role-body);
 }
@@ -3057,7 +3059,7 @@ input[aria-invalid="true"],
   gap: var(--ds-space-3);
   width: 100%;
   min-height: var(--ds-space-9);
-  padding: var(--ds-space-3) 0;
+  padding: var(--ds-space-2) 0;
   border: 0;
   border-bottom: 1px dashed var(--ds-color-line);
   background: none;
@@ -3551,6 +3553,8 @@ input[aria-invalid="true"],
   flex-direction: column;
   padding-top: var(--ds-space-4);
   border-top: 1px dashed var(--ds-color-line);
+  /* 35 项明细是紧凑属性表：逐行 16px 的段间距会白吃掉两百多像素，靠分隔线分条（U-103）。 */
+  gap: 0;
   animation: ff-list-in var(--ds-dur-2) var(--ds-ease-standard) both;
 }
 .rot90 {
