@@ -1906,3 +1906,28 @@ ffmpeg -hide_banner -loglevel error -nostdin -y -f lavfi -i testsrc2=size=320x24
 ### 42.6 判据覆盖面的补记
 
 - 引导页门禁里的 mock 能力数据只有 5 行（2 可用 + 3 用不了），「一屏能看几行」这类读数在 mock 上没有意义；因此门禁只断结构（钉住 / 顶边不动 / 不缩水 / 收起复位），真实读数交给实机探针。「结构断言放门禁、真实状态放探针」是本轮踩过的分工线。
+
+## 43. 每个 tag 的 Release run 永远停在 pending（U-104，2026-12-24）
+
+### 43.1 问题
+
+一条 GitHub Actions run 要等**所有**作业都有结论才结束。`release.yml` 里的 `build-macos` 只有 `continue-on-error: true`、没有 `if`，于是每个 tag 都会往那条 arm64 跑道投一次；跑道长期没容量，作业一直 `queued` 不出结论 —— run 页永远「排队中」，用户在页面上看不出这版到底发没发。v1.7.5～v1.7.10 六次复现，形态一致：`guard` / `ui-gate` / windows / linux / release 全绿，只有 macos 挂着。
+
+### 43.2 修法
+
+- `build-macos` 加 `if: inputs.macos_only == true || vars.BUILD_MACOS == 'true'`：默认不投递；要 dmg 就显式点（仓库变量 `BUILD_MACOS` 或 `workflow_dispatch` 的 `macos_only`）。
+- `continue-on-error: true` 保留：真跑起来被取消也不拖别的作业。
+- `attach-macos` 的判据（`needs.build-macos.result == 'success'`）不变：没跑就什么都不做。
+- 头注释同步改口径（macOS 资产默认不发）。
+
+### 43.3 验收
+
+- 工作流 + 台账一起推 `b14c9ad`，GitHub 上 YAML 直接解析通过，pre-push 全绿；main CI `51579480813` frontend / backend / ui-headless 三绿。
+- `gh workflow run release.yml -f tag=v1.7.10` 重跑整条 Release（run `51579510343`）：`guard` success、`ui-gate` success、`build (windows)` success、`build (linux)` success、`release` success、`build-macos` **skipped**、`attach-macos` skipped；**run 结论 success**，11:53:56 触发 → 12:03:33 出结论（9 分 37 秒），不再有排队中的尾巴。
+- `gh release view v1.7.10` → `draft=false`、`publishedAt=2026-12-24T11:35:18Z` 未变、**23 个资产**、合计 206,055,666 B：重出包整体 clobber，资产不回退。
+- 对照旧工作流（`d694d69`）的 run `51574801862`：最终结论是 `failure`，同样是 `build-macos` 被取消拖的 —— 这条 `if` 既治「永远排队中」，也治「哑失败」。
+
+### 43.4 没做的
+
+- 没有在本地解析校验 YAML（仓库没装 `js-yaml` / `yaml`，`MODULE_NOT_FOUND`），语法只能靠推送后由 guard 间接验证。
+- macOS 资产从此是「按需产出」的长期状态，要不要常态发 dmg 得看产品需要，本轮只把开关交到仓库变量上。
