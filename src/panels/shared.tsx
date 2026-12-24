@@ -6,6 +6,7 @@ import { registerDropController, routeDrop } from "../lib/fileDropTarget";
 import { registerSurface } from "../lib/surfaceMenu";
 import { moveBlock, sortEntries, type SortDir, type SortKey } from "../lib/fileQueue";
 import { Icon } from "../components/Icon";
+import { Help } from "../components/Help";
 import {
   AUDIO_BITRATE_TIERS,
   CRF_MAX,
@@ -537,6 +538,7 @@ export function Field({
   tag,
   tone,
   hint,
+  help,
   children,
 }: {
   label: string;
@@ -544,6 +546,8 @@ export function Field({
   /** tag 的语气：`hw` 硬件、`danger` 状态异常（如「未生效」，与输入框 aria-invalid 同一支色）。省略时按旧的 `硬编` 约定推。 */
   tone?: "hw" | "danger";
   hint?: string;
+  /** 要解释的「为什么 / 边界」：收进标签后的问号，不进版面（U-97，同一结论不在屏幕上出现两次）。 */
+  help?: string;
   children: ReactNode;
 }) {
   const tagClass = tone ? `tag ${tone}` : tag === "硬编" ? "tag hw" : "tag";
@@ -552,6 +556,7 @@ export function Field({
       <label title={hint}>
         {label}
         {tag ? <span className={tagClass}>{tag}</span> : null}
+        {help ? <Help>{help}</Help> : null}
       </label>
       {children}
     </div>

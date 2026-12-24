@@ -1615,3 +1615,54 @@ CI 的格式断言里「PNG 提示与 BMP/TIFF 阻止逻辑」原本找 `disable
 1. 第一版把「未生效」标做成琥珀色（`--ds-color-warn-ink`），而输入框的 `aria-invalid` 是 danger 红——同一件事在同屏出现两种告警色，截图一看就不对。改成都走 `--ds-color-danger`。
 2. 探针第一版点完「应用并探测」固定等 1.8 s 再读 toast，读到 0 条：这条 toast 要等 inspect + 强制重探（含试编码）跑完才弹，实测约 9.5 s。改成 500 ms 轮询最多 40 s。
 3. 门禁第一版按词面 `/GPL/i` 判「许可结论」，把 kv「路径 `…-gpl\ffmpeg.exe`」也算成一条，于是 GPL 场景直接 2 条 fail；改成 kv 只看标签「构建许可」、note 才看正文。
+
+## 37. 第三十八轮：同一个结论换组也只用说一遍（U-97）
+
+上一轮（§36）只修了 FFmpeg 组的许可结论。这一轮拿同一条判据把设置弹窗八组重新点了一遍，四处同形问题都还在。
+
+### 37.1 现象
+
+| # | 位置 | 看到什么 |
+| --- | --- | --- |
+| 1 | 任务与输出 · 批次完成后 | 关机规则三处同时说：下拉项「关机（默认只构造命令，不执行）」、选中后弹出的 88 字黄条「只有当进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 时才会真正下发…」、组问号里同一句 |
+| 2 | 硬件能力 · 展开明细 | 摘要行已经写「探测于 … · 缓存命中 · 指纹 9.1-full_build-www.gyan.dev\|1931\|gpl\|windows\|x86_64」，明细末尾又挂一条「指纹」kv，同一屏两次 |
+| 3 | FFmpeg · 填坏路径 | 输入框旁亮「未生效」标、问号里写明实际生效的那条，列表末尾还有一条后端 warning「设置的 ffmpeg 路径不存在: C:\nope\ffmpeg.exe」——同一件事两处 |
+| 4 | 诊断与更新 | 公钥配好时常驻 39 字「已配置 minisign 更新公钥：安装前会校验大小、SHA-256 与签名。」；它只是正常态的解释，真正会拦住安装的是「没配公钥」 |
+
+### 37.2 判据
+
+- **解释进问号，状态才常驻**：正常态的解释不占版面；会拦住操作的状态（未配置公钥、路径未生效、区间无效）必须常驻。
+- **同一屏同一件事只留一处**：`kv`、`note`、问号、下拉项文字四个通道合起来只算一处。
+- 常驻段落的计量对象是**可见节点**，不是文本内容——问号气泡的内容始终在 DOM 里（`Help` 的设计），按文本判会把「收进问号」误判成「还在版面上」。收起态量 `.help-body` 高度为 0。
+
+### 37.3 改法
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/panels/shared.tsx` | `Field` 增 `help?: string`：有值时在标签后渲染 `<Help>`；`hint` 保留为 `title`，不破坏旧调用 |
+| `src/components/SettingsSheet.tsx` | 关机规则搬进「批次完成后」的 `help`，删选中后的黄条，下拉项压到「关机（需环境变量授权）」11 字；`SECTION_HELP.task` 删重复的关机半句；删明细里的「指纹」kv；新增 `SECTION_HELP.diag` 承接校验规则；FFmpeg 组在 `pathIgnored` 为真时过滤掉后端的「ffmpeg 路径不存在」warning |
+| `src/components/UpdatePanel.tsx` | 按后端已有的 `signatureConfigured` 分流：配好公钥不常驻解释，未配才常驻，读取中照旧显示 |
+| `scripts/setup-ui-check.mjs` | `assertSettingsModal` 新增 5 条：关机选中不新增常驻段、关机规则在问号里、明细指纹只出现一次、FFmpeg 常驻段 ≤1、八组常驻段都 ≤1 |
+
+### 37.4 读数
+
+- `npm run build` 通过（check:colors 197 条、check-measure-imports、tsc 0）；`formats-check` 32/32。
+- `npm run verify:ui`：113 → **118 PASS / 0 FAIL**。
+- `npm run ship`：两段 0/0（default 135 对象 / 171 行、skins 147 对象 / 183 行、页面报错 0）；结构戳两段通过。
+- 实机（官方 CLI 包 1.7.5，屏幕外两次）：`pid=93260 hwnd=63048114`、`pid=36724 hwnd=27462216`，均 `rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=370/367 stolen=False fgKept=True`。
+- `probe37-dedup.mjs`：9/9 PASS；`MUTATE=1` 注回三处 → 3 条红（1 / 2 / 3b）。
+- 读数：选中「关机」常驻段 0 条（默认也是 0），下拉 11 字，问号里仍读得到 `ALLOW_SHUTDOWN`；明细展开指纹 1 次；坏路径「未生效」在、note 0 条、问号写明实际用的是 WinGet 那条；八组常驻段 0/0/0/0/0/0/1/0；收尾持久化 `ffmpegPath=""`。
+- 产物：portable 7,959,552 B `2471153…`、msi 4,517,888 B `3c8293ac…`、setup 3,122,976 B `2657ca7b…`。
+
+### 37.5 没做的
+
+- **U-98（open）**：硬件能力明细里显卡编码器试编失败时，副标贴的是 ffmpeg 原始报错（`Terminating thread with error: Invalid argument` 那串）。这轮只登记不改：原因要收敛成分类短语（构建里没有 / 本机无硬件 / 试编失败），原始日志只留在诊断日志里，属于下一轮的事。
+- 许可策略组的「开发版」分支（`SwitchRow` hint 与开启后的 danger note 各说一遍「不得随包分发」）没改：GPL 包不渲染这一支，改了没有取证通道，等能出 LGPL/开发版包的那轮一起做。
+- 「关于」页与「诊断与更新」都显示版本/通道/架构：不同页，不算同屏重复，不动。
+
+### 37.6 补记（自错）
+
+1. 过滤正则按记忆写成「指定的 ffmpeg 路径不存在」，而实机文案是「设置的 ffmpeg 路径不存在: C:\nope\ffmpeg.exe」（`tools.rs` 第 168 行 resolve 与第 324 行显式路径两处各一套）。探针第 3b 条当场抓红，改成只认「ffmpeg 路径不存在」。
+2. 「诊断与更新」的 2 条常驻段是先被新加的通用判据判红，才回头做 `signatureConfigured` 分流——判据先红、修法后到；如果先照着「感觉没问题」改，这条会漏。
+3. 反证注入的节点不在 React 的 vdom 里，切组时被复用带到别的组，把第 4 条读数污染成「外观与语言:1 任务与输出:1 …」。给注入节点加 `data-zz`、每次切组前清掉才干净。
+4. 第一轮截图被 `MUTATE=1` 那次覆盖成「注回黄条」的样子，看图像是缺陷复发。反证脚本不该覆盖正向截图；重跑正常模式才拿到干净证据。

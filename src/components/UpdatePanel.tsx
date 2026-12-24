@@ -234,9 +234,19 @@ export function UpdatePanel({ toast }: { toast: (text: string, kind?: "ok" | "er
         </div>
       ) : null}
       <Attempts attempts={attempts} />
-      <div className="note" style={{ marginTop: 6 }}>
-        {info?.signatureNote ?? "更新签名状态读取中…"}
-      </div>
+      {/* 公钥配好时那句「安装前会校验大小 / SHA-256 / 签名」是解释，收进组问号不占版面；
+          只有「没配公钥」这种会拦住安装的状态才常驻（U-97）。 */}
+      {info ? (
+        info.signatureConfigured ? null : (
+          <div className="note" style={{ marginTop: 6 }}>
+            {info.signatureNote}
+          </div>
+        )
+      ) : (
+        <div className="note" style={{ marginTop: 6 }}>
+          更新签名状态读取中…
+        </div>
+      )}
       {info ? (
         <div className="note">
           通道 {info.channel} · 当前 {info.currentVersion} · {info.platform}/{info.arch}

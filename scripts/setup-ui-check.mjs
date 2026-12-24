@@ -885,6 +885,71 @@ async function assertSettingsModal(page, add) {
   /* 「未生效」标只在「存的值 ≠ 生效的值」时出现：路径留空（自动查找）时不该亮，否则每屏都挂一个假警告。 */
   add("FFmpeg 路径留空时不亮「未生效」标", !/未生效/.test(lic.text), /未生效/.test(lic.text) ? "默认状态出现了未生效标" : "无");
 
+  /* 「同一个结论只说一遍」推广到其余组（U-97）。
+     事故形态（1.7.4）：关机的规则同时出现在下拉项文字、选中后的 88 字常驻黄条、以及组问号里三处；
+     硬件能力摘要行报了指纹，展开明细里又挂一条「指纹」kv；FFmpeg 填了用不上的路径，「未生效」标
+     与后端「指定的 ffmpeg 路径不存在」warning 同屏各说一遍。 */
+  const noteCount = async () =>
+    await page.evaluate(() => {
+      const body = document.querySelector(".settings-pane-body");
+      const visible = (el) => el.getClientRects().length > 0;
+      return [...body.querySelectorAll(".note")].filter(visible).length;
+    });
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "任务与输出" }).click();
+  await page.waitForTimeout(140);
+  const taskNotesIdle = await noteCount();
+  const helpText = await page.evaluate(() =>
+    [...document.querySelectorAll(".settings-pane-body .help-body")].map((el) => (el.textContent || "").replace(/\s+/g, " ")).join(" | "),
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator('.field').filter({ hasText: "批次完成后" }).locator("select").selectOption("shutdown");
+  await page.waitForTimeout(220);
+  const taskNotesShutdown = await noteCount();
+  add(
+    "任务与输出：选中「关机」不新增常驻说明段",
+    taskNotesShutdown <= taskNotesIdle && taskNotesShutdown === 0,
+    `默认 ${taskNotesIdle} 条 → 选中后 ${taskNotesShutdown} 条`,
+  );
+  add("任务与输出：关机规则收在问号里", /ALLOW_SHUTDOWN/.test(helpText), helpText.slice(0, 100));
+  /* 改回去，别把「关机」留在后续用例的场景里。 */
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator('.field').filter({ hasText: "批次完成后" }).locator("select").selectOption("none");
+  await page.waitForTimeout(160);
+
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "硬件能力" }).click();
+  await page.waitForTimeout(160);
+  const detailBtn = page.locator(".settings-pane-body button").filter({ hasText: /展开明细|收起明细/ }).first();
+  let capsPrints = null;
+  if (await detailBtn.count()) {
+    await detailBtn.click();
+    await page.waitForTimeout(260);
+    capsPrints = await page.evaluate(() => {
+      const body = document.querySelector(".settings-pane-body");
+      return ((body.innerText || "").match(/指纹/g) || []).length;
+    });
+    await detailBtn.click();
+    await page.waitForTimeout(200);
+  }
+  add("硬件能力：明细展开后指纹只出现一次", capsPrints === 1, `实测 ${capsPrints} 次（摘要行 1 次，明细不再重复）`);
+
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "FFmpeg" }).click();
+  await page.waitForTimeout(140);
+  const ffNotes = await noteCount();
+  add("FFmpeg：常驻说明段不超过 1 条", ffNotes <= 1, `实测 ${ffNotes} 条`);
+
+  /* 八组通用防线：每组常驻说明段不超过 1 条（诊断组的通道/版本状态行算 1 条）。 */
+  const perSection = [];
+  for (const label of LABELS) {
+    await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: label }).click();
+    await page.waitForTimeout(110);
+    perSection.push(`${label}:${await noteCount()}`);
+  }
+  add(
+    "八组常驻说明段都不超过 1 条",
+    perSection.every((entry) => Number(entry.split(":")[1]) <= 1),
+    perSection.join(" "),
+  );
+
   /* 关于页的版本号必须是运行时值，不能再是写死的 0.1.0（1.5.0 的包里读到 0.1.0 是展示不符）。 */
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "关于" }).click();
   await page.waitForTimeout(120);

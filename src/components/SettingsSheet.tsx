@@ -35,13 +35,14 @@ const SECTION_HELP: Partial<Record<SectionId, string>> = {
   appearance:
     "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
   task:
-    "每个面板默认「加序号」：同名时生成「文件名 (1).ext」，绝不覆盖已有文件。跳过 / 覆盖需在面板的「输出命名」里显式选择。批次完成后可以自动打开输出目录；关机是系统级动作，需进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 才会真正下发 shutdown /s /t 60，否则只记录不执行。",
+    "每个面板默认「加序号」：同名时生成「文件名 (1).ext」，绝不覆盖已有文件。跳过 / 覆盖需在面板的「输出命名」里显式选择。批次完成后可以自动打开输出目录。",
   ffmpeg:
     "路径留空时按内置搜索顺序自动查找。构建许可必须与发行变体匹配：GPL 版只接受 GPL 构建（含 libx264 / libx265），LGPL 版只接受 LGPL 构建；含 nonfree 组件的构建任何变体都不接受。下载源只影响引导页的取包地址。",
   license:
     "GPL 版：allowGpl 编译期固定为 true，设置项与环境变量都不能关闭，只接受 GPL 构建的 FFmpeg。LGPL 发布版：编译期固定拒绝 GPL / nonfree，没有开关；如需 x264 / x265 软件编码请改用 GPL 版。开发版可临时放行，仅用于本机验证，不得随包分发。",
   preset:
     "预设包含面板参数、输出命名策略与「批次完成后」动作，不含本机路径、输出目录或凭据。导入时会校验版本、字段白名单与字段类型，非法字段逐条报错，不会被静默忽略。",
+  diag: "安装前会校验包的大小、SHA-256 与 minisign 签名；公钥随包内置（src-tauri/updater.pub），缺失时只允许检查与下载，安装会被拒绝。",
 };
 
 export function SettingsSheet({
@@ -344,7 +345,10 @@ export function SettingsSheet({
               </button>
             </div>
           </Field>
-          <Field label="批次完成后">
+          <Field
+            label="批次完成后"
+            help="关机是系统级动作：需进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 才会真正下发 shutdown /s /t 60，否则只记录不执行。"
+          >
             <select
               className="select"
               value={settings.afterAction}
@@ -363,15 +367,10 @@ export function SettingsSheet({
             >
               <option value="none">什么都不做</option>
               <option value="open-folder">自动打开输出目录</option>
-              <option value="shutdown">关机（默认只构造命令，不执行）</option>
+              <option value="shutdown">关机（需环境变量授权）</option>
             </select>
           </Field>
         </div>
-        {settings.afterAction === "shutdown" ? (
-          <div className="note warn">
-            关机动作默认被环境变量保护：只有当进程环境里存在 TRANSMUTIO_ALLOW_SHUTDOWN=1 时才会真正下发 shutdown /s /t 60；否则只记录不执行。
-          </div>
-        ) : null}
       </>
     ),
 
@@ -382,7 +381,11 @@ export function SettingsSheet({
             label="可执行文件路径（留空自动查找）"
             tag={pathIgnored ? "未生效" : undefined}
             tone="danger"
-            hint={pathIgnored ? `设置里填的没有被采用：当前实际用的是 ${effectiveFfmpegPath || "自动查找结果"}` : undefined}
+            help={
+              pathIgnored
+                ? `设置里填的没有被采用：当前实际用的是 ${effectiveFfmpegPath || "自动查找结果"}。`
+                : undefined
+            }
           >
             <div className="row-inline">
               <input
@@ -458,11 +461,16 @@ export function SettingsSheet({
                   <b>LGPL · 无 libx264 / libx265</b>
                 </div>
               )}
-              {tools.warnings.map((warning) => (
-                <div key={warning} className="note warn">
-                  {warning}
-                </div>
-              ))}
+              {/* 「路径不存在」这条后端提示由上面的「未生效」标与问号表达，同一件事不在这屏说第二遍（U-97）。
+                  后端两处文案：「设置的 ffmpeg 路径不存在: X」（resolve）、「指定的 ffmpeg 路径不存在。」（显式路径），
+                  这里按「ffmpeg 路径不存在」一段判，别只认其中一种写法。 */}
+              {tools.warnings
+                .filter((warning) => !(pathIgnored && /ffmpeg 路径不存在/.test(warning)))
+                .map((warning) => (
+                  <div key={warning} className="note warn">
+                    {warning}
+                  </div>
+                ))}
             </>
           ) : (
             <div className="note warn">尚未解析 FFmpeg 位置。</div>
@@ -549,15 +557,12 @@ export function SettingsSheet({
                 </span>
               </div>
             ))}
-            <div className="kv">
-              <span>指纹</span>
-              <b>{caps.fingerprint}</b>
-            </div>
             {caps.notes.map((note) => (
               <div key={note} className="note">
                 {note}
               </div>
             ))}
+            {/* 指纹已经在摘要行里报过（U-97）：同一事实不在同一屏出现两次。 */}
           </div>
         ) : null}
       </>
