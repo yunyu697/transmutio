@@ -2083,3 +2083,43 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 - **探针正则漏 `trim()`。** `.cb-sum` 的 `textContent` 前导带空白，`^(未启用|未选水印图)` 永不命中；加 `.trim()` 后读到「未启用」/「未选水印图」。
 - **PowerShell 的 `.Replace` 对 CRLF 静默不命中。** 搜 `\`n` 的串在 CRLF 文件里匹配 0 次也不报错，改用 `[Text.RegularExpressions.Regex]::Replace` 才动到文件 —— 批量改文本一律「先数命中、再替换、再核长度」。
 
+## 48. 明细搜索认厂商；硬件解码三链路与引导页两处实证（批 C：P-07 / P-08 / P-09，2026-12-25）
+
+### 48.1 问题
+
+- **P-09**：P-01 把明细按族分组之后，「按厂商找」这条路口被组头独占了 —— 厂商名只写在 `.cap-group`（`NVENC · NVIDIA`、`AMF · AMD`、`VAAPI · Linux`…），`.cap-row` 自身文本只有 `h264_amf · 硬件`。搜索只比对行文本，于是键入 `amd` / `nvidia` / `linux` 一条都不命中，用户得先记住编码器 id 才搜得到。
+- **P-07**：§40.6 只有一行代码事实（`hw_decode` 会带 `-hwaccel`）。真正要回答的是三件事：三条带滤镜的链（水印 / 烧字幕 / 变速）上 `-hwaccel` 会不会被丢；会不会带 `-hwaccel_output_format` 把帧锁在显存（滤镜就吃不到普通帧）；产物是否非空。
+- **P-08**：引导页（无 FFmpeg）从 1.5.1 起就有结构断言，但那一直是 playwright 打桩里的页面。真机第一次启动、隔离环境、没有任何缓存时长什么样，只有代码事实。
+
+### 48.2 改法
+
+- 三块里只有 P-09 动了代码：`src/components/SettingsSheet.tsx` 新增 `familyHit(family)`（搜索词是否落在族名上），`capHit` 由「空词 / 命中族名 / 命中条目文本」三路取或，组头条件 `capGroups.length > 1 || familyHit(group.family)`，占位文案加「厂商」。
+- 「只在词真落在族名上才补组头」是这版的关键取舍：无条件补头会让 `libx264` 这类精确搜索凭空多一行标题，与 §44.4 已定的「单组不出头」冲突，所以补头与命中族名绑死。
+- P-07 / P-08 不改代码，只补取证脚本：`design/audit/probe49-hw.mjs`（三链矩阵）、`design/audit/probe50-onboarding.mjs`（隔离环境引导页）。
+
+### 48.3 判据与反证
+
+- 门禁 `scripts/setup-ui-check.mjs` 160 → **162 PASS / 0 FAIL**：①搜 `linux` 命中 1 行 `VAAPI H.264`；②同一现场组头 `= ["VAAPI · Linux"]`（即「只补命中族」）。mock 的 `capsWithTrialFailures()` 补一条可用 `h264_vaapi` 当样本 ——「linux」只出现在组头，这是唯一能分辨「命中族名」与「命中行文本」的项；`capProbe()` 增 `heads`。
+- 反证形态两条：把 `familyHit` 从 `capHit` 摘掉 → 行数与组头同时红；把组头条件退回 `capGroups.length > 1` → 第二条单独红（有行无头）。后者正是「顺手加宽条件」会留下的口子。
+- `probe49` 共 18 条：UI 层 3 条（开关 `aria-pressed=true` 且可点 / 真跑出一个任务 / 该任务执行参数 `hwDecode=true`）+ 三条链各 5 条（a 任务跑完且无硬解与滤镜错配、b 执行参数带本链字段、c 等效命令带 `-hwaccel`、d 不带 `-hwaccel_output_format`、e 产物落盘非空）。`MUTATE=1` 关掉开关得 **15/18**（三条 c 全红），证明 c 判据不是空过。
+- `probe50` 共 10 条：进的是引导页而非主界面、结论行如实、没有卡在「正在探测」、四个出口各两条（在场 + 可点）、页面无未捕获异常。
+
+### 48.4 没做的
+
+- 明细「用不了」那一组仍平铺、不补家族组头：§44 已定「要读原因不是扫读」，本轮不翻案。
+- 搜索仍是子串命中，不做拼音或别名（输 `amd` 行，输「按摩店」不行）；族名表在 `FAMILY_LABEL` 一处，要扩词就改那里。
+- P-07 的边界没继续往「能不能强行启用 cuda / vaapi」走：本机 `cuda` 明确报「没有可用的硬件解码设备」，强行开启属于给用户挖坑，不做。
+
+### 48.5 实机取证
+
+- 1.8.4 官方 CLI 包（portable 7,966,720 B / sha256 `a6995edc…0cf90a`）上复跑：P-07 **18/18 PASS**、P-08 **10/10 PASS**（与 1.8.3 读数一致 —— 批 C 只动了设置弹窗，不动视频链与引导页）。
+- 机侧两张原图：明细搜 `amd` → 组头 `AMF · AMD` + 三行（`h264_amf` / `hevc_amf` 可用、`av1_amf` 带「本机显卡不支持这个编码」），输入框占位已是「搜索编码器 / 解码器 / 厂商」；无 FFmpeg 引导页 → 卡片居中、结论行一行、四出口、右下 `v1.8.4 · windows/x86_64`。
+- 起包全部屏幕外：`visibleMs=0 visibleSamples=0 fgKept=True stolen=False reclaimed=0`（P-08 的隔离包位次 `positioned=501`）。
+
+### 48.6 本轮脚本自错（入坑台账）
+
+- **`verify:ui` 打的是已构建产物。** 改完前端先跑门禁得 2 FAIL，其实是旧 `dist` 还没重建 —— 顺序必须是 `npm run build` → `verify:ui`，不是反过来。
+- **空文本 `clickText` 会静默定位到不可见元素。** `probe49` 第一版残留一行 `clickText(".switchrow button.switch", "")`，选择器命中了「硬件解码」那个开关但元素不可见，直接 30s 超时；改成按 `aria-label` 定位并先滚进视口。
+- **`enqueue_jobs` 收的是 `{specs:[…]}`，不是数组。** 传数组时 IPC 报 `expected a value for key specs but the IPC call used a bytes payload` —— 这种报错完全不提形状，只在读后端签名时才看得出来。
+- 另两条属取证路线取舍：走 `plugin:dialog|open` 桩去选字幕 / 水印图并不生效（桩返回后 `open()` 仍拿到 null，真弹窗还会抢前台），所以链层改走 `enqueue_jobs`；水印面板默认是**文字水印**，「选择水印图片」按钮本来就不存在，第一版假设错了。
+

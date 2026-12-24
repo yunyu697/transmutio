@@ -110,6 +110,21 @@ const capsWithTrialFailures = () =>
         detail: RAW_TRIAL_LOG,
       },
       /* U-99：设备在、但被别人占着——这档必须和「没有权限」分开说。 */
+      /* U-116（P-09）：家族名里带厂商/平台（VAAPI · Linux），条目文字里没有。
+         搜索「linux」只能靠家族名命中——这是那条判据的唯一可分辨样本。 */
+      {
+        id: "h264_vaapi",
+        codec: "h264",
+        label: "VAAPI H.264",
+        vendor: "intel",
+        hardware: true,
+        license: "lgpl",
+        allowed: true,
+        compiled: true,
+        available: true,
+        reason: null,
+        detail: null,
+      },
       {
         id: "hevc_nvenc",
         codec: "hevc",
@@ -1418,6 +1433,7 @@ async function assertSettingsModal(page, add) {
           seg: [...body.querySelectorAll(".cap-filter .segmented button")].map((el) => el.textContent.trim()),
           filterText: (body.querySelector(".cap-filter")?.textContent ?? "").replace(/\s+/g, ""),
           query: body.querySelector(".cap-search input")?.value ?? null,
+          heads: [...body.querySelectorAll(".cap-group")].map((el) => (el.textContent ?? "").trim()),
         };
       });
     const capFilterBtn = (label) => page.locator(".settings-pane-body .cap-filter .segmented button").filter({ hasText: label }).first();
@@ -1442,6 +1458,21 @@ async function assertSettingsModal(page, add) {
         /* 命中集合跨可用与不可用两组，不能拿「默认视图只列可用」的行数当基线比大小。 */
         capSearched.rows.length > 0 && capSearched.rows.every((row) => /nvenc/i.test(row)) && capSearched.more === "",
         `默认 ${capBase.rows.length} 行 + 折起 ${capBase.more} → 搜索 ${capSearched.rows.length} 行：${capSearched.rows.join(" | ").slice(0, 100)}`,
+      );
+      /* U-116（P-09）：搜索认家族名。「linux」只出现在组头「VAAPI · Linux」里，
+         条目文字里没有——命中只能来自家族名，且组头必须一起补出来。 */
+      await capSearch.fill("linux");
+      await page.waitForTimeout(160);
+      const capFamily = await capProbe();
+      add(
+        "硬件能力：搜索厂商名命中整族条目",
+        capFamily.rows.length === 1 && /VAAPI H\.264/.test(capFamily.rows[0]),
+        `${capFamily.rows.length} 行：${capFamily.rows.join(" | ").slice(0, 100)}`,
+      );
+      add(
+        "硬件能力：搜索厂商名时组头一并补出（且只补命中族）",
+        capFamily.heads.length === 1 && capFamily.heads[0] === "VAAPI · Linux",
+        `组头 ${JSON.stringify(capFamily.heads)}`,
       );
       await capSearch.fill("");
       await page.waitForTimeout(120);

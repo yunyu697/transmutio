@@ -278,8 +278,12 @@ export function SettingsSheet({
   /* U-105：搜索认名字、id 与原因三处，筛选只管状态；两者叠加。
      命中为空时给一行话，不留空白、也不补一段解释。 */
   const capNeedle = capQuery.trim().toLowerCase();
-  const capHit = (item: { title: string; sub?: string }) =>
-    capNeedle === "" || `${item.title} ${item.sub ?? ""}`.toLowerCase().includes(capNeedle);
+  /* U-116（P-09）：搜索也认家族名。键入「amd」「nvidia」「linux」时，整族条目一并命中；
+     组头只在搜索词真的落在某族名上时才补出来（否则单组照旧不出头）。 */
+  const familyHit = (family: CapFamily) =>
+    capNeedle !== "" && FAMILY_LABEL[family].toLowerCase().includes(capNeedle);
+  const capHit = (item: { title: string; sub?: string; family: CapFamily }) =>
+    capNeedle === "" || familyHit(item.family) || `${item.title} ${item.sub ?? ""}`.toLowerCase().includes(capNeedle);
   const capReadyView = capReady.filter(capHit);
   const capBlockedView = capBlocked.filter(capHit);
   /* U-107：能用的项按家族分组；只剩一组时不出组头（一行小标题换不来任何信息）。 */
@@ -649,7 +653,7 @@ export function SettingsSheet({
                 <input
                   value={capQuery}
                   onChange={(event) => setCapQuery(event.target.value)}
-                  placeholder="搜索编码器 / 解码器"
+                  placeholder="搜索编码器 / 解码器 / 厂商"
                   aria-label="搜索编码器与解码器"
                 />
               </label>
@@ -668,7 +672,7 @@ export function SettingsSheet({
             </div>
             {capFilter !== "blocked"
               ? capGroups.flatMap((group) => [
-                  capGroups.length > 1 ? (
+                  capGroups.length > 1 || familyHit(group.family) ? (
                     <div key={`g-${group.family}`} className="cap-group">
                       {FAMILY_LABEL[group.family]}
                     </div>
