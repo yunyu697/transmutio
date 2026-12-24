@@ -217,17 +217,19 @@ check(
     : "api.ts 定义 SubtitleParams（11 个 camelCase 字段）、VideoParams.subtitle 与 Capabilities.subtitleBurn",
 );
 
-// 「开始」按钮的禁用条件：必须含三条字幕约束的合成 subtitleBlocked，但**不该**再含 !files.length。
+// 「开始」按钮的禁用条件：三条字幕约束必须接进按钮，但**不该**再含 !files.length。
 // 空清单时这颗按钮改成「加入文件」（onClick 走 addFiles），「没文件不能开始」这条承诺
 // 已经从 disabled 搬到行为上——2026-12-07 之前这条断言按字面 JSX 匹配整行，重构后一直假红。
+// U-92 起按钮不再直接列三个标志，而是吃一个 `blocker`（前置条件只算一次，按钮 / title /
+// 底栏那一行共用它）：所以这里断言两件事——按钮 disabled 里有 blocker，且 blocker 里含三条约束。
 const subtitleDisabledExpr =
-  (videoPanel.match(/disabled=\{[^}]*\}/g) || []).find((m) => m.includes("subtitleBlocked")) ?? "";
+  (videoPanel.match(/disabled=\{[^}]*\}/g) || []).find((m) => m.includes("blocker")) ?? "";
 const subtitleBlockTokens = [
   "SUBTITLE_SOFT_CONTAINERS",
   "subtitleSoftContainerBad",
   "subtitleSpeedConflict",
   "不承载内嵌字幕轨",
-  "请改 MP4/MKV/MOV 或改用烧录",
+  "改 MP4 / MKV / MOV，或把字幕改成烧录",
   "变速时不能烧录字幕",
 ];
 const missingSubtitleBlock = subtitleBlockTokens.filter((token) => !videoPanel.includes(token));
@@ -237,8 +239,8 @@ check(
   missingSubtitleBlock.length
     ? `缺少 ${missingSubtitleBlock.join(", ")}`
     : subtitleDisabledExpr.length === 0
-      ? "开始按钮的 disabled 里没有 subtitleBlocked（三条字幕约束没接进按钮）"
-      : "soft 容器白名单、容器不兼容提示、变速 + 烧录提示与开始按钮禁用均在 VideoPanel 中",
+      ? "开始按钮的 disabled 里没有 blocker（三条字幕约束没接进按钮）"
+      : "soft 容器白名单、容器不兼容提示、变速 + 烧录提示与开始按钮禁用（blocker）均在 VideoPanel 中",
 );
 check(
   "空清单时主按钮改为「加入文件」，不靠置灰",
