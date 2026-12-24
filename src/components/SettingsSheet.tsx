@@ -31,6 +31,13 @@ type SectionId = (typeof SECTIONS)[number]["id"];
  * 以前「明暗 / 配色」的关系与「界面语言只有简中」是面板下方两段常驻说明，占版面又没人读第二遍；
  * 现在只在需要时展开，默认界面上只有一个 ?。
  */
+/** 探测时间只给人看「哪天几点」：原始缓存指纹是排查用的机器串，收进本组问号（U-102）。 */
+function probeStamp(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 const SECTION_HELP: Partial<Record<SectionId, string>> = {
   appearance:
     "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
@@ -38,6 +45,7 @@ const SECTION_HELP: Partial<Record<SectionId, string>> = {
     "每个面板默认「加序号」：同名时生成「文件名 (1).ext」，绝不覆盖已有文件。跳过 / 覆盖需在面板的「输出命名」里显式选择。批次完成后可以自动打开输出目录。",
   ffmpeg:
     "路径留空时按内置搜索顺序自动查找。构建许可必须与发行变体匹配：GPL 版只接受 GPL 构建（含 libx264 / libx265），LGPL 版只接受 LGPL 构建；含 nonfree 组件的构建任何变体都不接受。下载源只影响引导页的取包地址。",
+  caps: "探测器取一小段样本，让每个编码器真编一次、每个解码加速真解一次；结果缓存，本机硬件或 FFmpeg 构建变了才重探。",
   license:
     "GPL 版：allowGpl 编译期固定为 true，设置项与环境变量都不能关闭，只接受 GPL 构建的 FFmpeg。LGPL 发布版：编译期固定拒绝 GPL / nonfree，没有开关；如需 x264 / x265 软件编码请改用 GPL 版。开发版可临时放行，仅用于本机验证，不得随包分发。",
   preset:
@@ -79,6 +87,8 @@ export function SettingsSheet({
   const [ffmpegPath, setFfmpegPath] = useState(settings.ffmpegPath);
   /** 硬件能力明细默认收起：35 项编码器明细会把下面的设置推到很远，只留摘要。 */
   const [capDetailOpen, setCapDetailOpen] = useState(false);
+  /** 明细里的「用不了」那一组：默认折起，展开才给每项原因（U-102）。 */
+  const [capBlockedOpen, setCapBlockedOpen] = useState(false);
   /**
    * 展开明细时锁住弹窗高度（px）。弹窗高度是内容撑的、又垂直居中，
    * 展开后整张面板会长高并把顶边往上顶 179px——刚点的那颗按钮跟着跑掉（U-53）。
@@ -183,7 +193,49 @@ export function SettingsSheet({
   const capAudioTotal = caps ? caps.audioEncoders.length : 0;
   const capDecodeOk = caps ? caps.decodeAccels.filter((item) => item.available).length : 0;
   const capDecodeTotal = caps ? caps.decodeAccels.length : 0;
-  const capDetailCount = capTotal + capAudioTotal + capDecodeTotal;
+  /* 明细默认只给能用的：35 项同权重平铺，把真正能选的埋在几十行红点里（U-102）。
+     用不了的折成一行入口，原因仍在，点开才出现。 */
+  const capReady: { key: string; title: string; sub?: string }[] = [];
+  const capBlocked: { key: string; title: string; sub: string }[] = [];
+  if (caps) {
+    caps.videoEncoders.forEach((encoder) => {
+      if (encoder.available && encoder.allowed) {
+        capReady.push({
+          key: `v-${encoder.id}`,
+          title: encoder.label,
+          sub: `${encoder.id} · ${encoder.hardware ? "硬件" : "软件"}`,
+        });
+      } else {
+        capBlocked.push({
+          key: `v-${encoder.id}`,
+          title: encoder.label,
+          sub: `${encoder.id} · ${encoder.reason ?? "不可用"}`,
+        });
+      }
+    });
+    caps.audioEncoders.forEach((encoder) => {
+      if (encoder.available && encoder.allowed) {
+        capReady.push({ key: `a-${encoder.id}`, title: encoder.label });
+      } else {
+        capBlocked.push({
+          key: `a-${encoder.id}`,
+          title: encoder.label,
+          sub: `${encoder.id} · ${encoder.reason ?? "不可用"}`,
+        });
+      }
+    });
+    caps.decodeAccels.forEach((accel) => {
+      if (accel.available) {
+        capReady.push({ key: `d-${accel.id}`, title: `解码 ${accel.label}` });
+      } else {
+        capBlocked.push({
+          key: `d-${accel.id}`,
+          title: `解码 ${accel.label}`,
+          sub: `${accel.id} · ${accel.reason ?? "不可用"}`,
+        });
+      }
+    });
+  }
 
   /* 设置里存的路径与实际生效的不是同一条：U-94 只在点了「应用并探测」时弹一次 toast，
      刷新之后界面上没有任何痕迹，输入框里的坏路径看着像正在用。这里给它一枚常驻状态标。 */
@@ -495,7 +547,7 @@ export function SettingsSheet({
               </div>
               <div className="cap-sum-meta">
                 {caps
-                  ? `探测于 ${new Date(caps.probedAt).toLocaleString("zh-CN")} · ${caps.cacheHit ? "缓存命中" : "重新探测"} · 指纹 ${caps.fingerprint}`
+                  ? `${probeStamp(caps.probedAt)} 探测${caps.cacheHit ? " · 沿用上次结果" : ""}`
                   : "—"}
               </div>
             </div>
@@ -513,10 +565,11 @@ export function SettingsSheet({
                     // 开：先记下当前高度再撑开内容；关：解除锁定，弹窗回到原高。
                     setLockedH(next ? (modalRef.current?.offsetHeight ?? null) : null);
                     setCapDetailOpen(next);
+                    if (!next) setCapBlockedOpen(false);
                   }}
                 >
                   <Icon name="chevron-right" size={12} className={capDetailOpen ? "rot90" : undefined} />
-                  {capDetailOpen ? "收起明细" : `展开明细（${capDetailCount} 项）`}
+                  {capDetailOpen ? "收起明细" : "展开明细"}
                 </button>
               ) : null}
             </div>
@@ -524,45 +577,43 @@ export function SettingsSheet({
         </div>
         {caps && capDetailOpen ? (
           <div className="cap-detail settings-sec">
-            {caps.videoEncoders.map((encoder) => (
-              <div key={encoder.id} className="cap-row">
-                <span className={`enc-dot ${encoder.available && encoder.allowed ? "ok" : "bad"}`} />
+            {capReady.map((item) => (
+              <div key={item.key} className="cap-row">
+                <span className="enc-dot ok" />
                 <span className="nm">
-                  {encoder.label}
-                  <small>
-                    {encoder.id} · {encoder.hardware ? "硬件" : "软件"} · {encoder.license}
-                    {encoder.reason ? ` · ${encoder.reason}` : " · 试编通过"}
-                  </small>
+                  {item.title}
+                  {item.sub ? <small>{item.sub}</small> : null}
                 </span>
               </div>
             ))}
-            {caps.audioEncoders.map((encoder) => (
-              <div key={`a-${encoder.id}`} className="cap-row">
-                <span className={`enc-dot ${encoder.available && encoder.allowed ? "ok" : "bad"}`} />
-                <span className="nm">
-                  {encoder.label}
-                  <small>
-                    {encoder.id} · {encoder.license}
-                    {encoder.reason ? ` · ${encoder.reason}` : " · 试编通过"}
-                  </small>
-                </span>
-              </div>
-            ))}
-            {caps.decodeAccels.map((accel) => (
-              <div key={`d-${accel.id}`} className="cap-row">
-                <span className={`enc-dot ${accel.available ? "ok" : "bad"}`} />
-                <span className="nm">
-                  解码 {accel.label}
-                  <small>{accel.available ? "真实样本验证通过" : accel.reason ?? "不可用"}</small>
-                </span>
-              </div>
-            ))}
+            {capBlocked.length ? (
+              <button
+                type="button"
+                className="cap-more"
+                aria-expanded={capBlockedOpen}
+                onClick={() => setCapBlockedOpen(!capBlockedOpen)}
+              >
+                <Icon name="chevron-right" size={12} className={capBlockedOpen ? "rot90" : undefined} />
+                {capBlockedOpen ? "收起用不了的项" : `另有 ${capBlocked.length} 项目前用不了`}
+              </button>
+            ) : null}
+            {capBlockedOpen
+              ? capBlocked.map((item) => (
+                  <div key={item.key} className="cap-row">
+                    <span className="enc-dot bad" />
+                    <span className="nm">
+                      {item.title}
+                      <small>{item.sub}</small>
+                    </span>
+                  </div>
+                ))
+              : null}
             {caps.notes.map((note) => (
               <div key={note} className="note">
                 {note}
               </div>
             ))}
-            {/* 指纹已经在摘要行里报过（U-97）：同一事实不在同一屏出现两次。 */}
+            {/* 指纹已经收进本组问号（U-102）：同一事实不在同一屏出现两次。 */}
           </div>
         ) : null}
       </>
@@ -793,7 +844,13 @@ export function SettingsSheet({
             <div className="settings-pane-head">
               <div className="settings-pane-title">
                 <h2>{current.label}</h2>
-                {SECTION_HELP[current.id] ? <Help>{SECTION_HELP[current.id]}</Help> : null}
+                {SECTION_HELP[current.id] ? (
+                  <Help>
+                    {current.id === "caps" && caps
+                      ? `${SECTION_HELP[current.id]}本机缓存指纹：${caps.fingerprint}`
+                      : SECTION_HELP[current.id]}
+                  </Help>
+                ) : null}
               </div>
               <p>{current.hint}</p>
             </div>

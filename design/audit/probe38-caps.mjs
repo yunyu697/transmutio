@@ -23,7 +23,8 @@ const check = (ok, label, detail = "") => {
 };
 /** 中文短语的界线：不出现连续 4 个拉丁字母、不出现 ffmpeg 日志特征。
     小字前半段是 `id · 硬件/软件 · 许可`，只有后面才是「原因」，判据只认原因那一段。 */
-const reasonOf = (small) => small.split(" · ").slice(3).join(" · ");
+/* U-102 起明细分两组：小字只剩 `id · 硬件|软件` 或 `id · 原因`，原因从第二段开始。 */
+const reasonOf = (small) => small.split(" · ").slice(1).join(" · ");
 const looksHuman = (text) =>
   !/[A-Za-z]{4,}/.test(text.replace(/FFmpeg/g, "")) &&
   !/\[out#|\[vost#|\[h264|Invalid argument|Nothing was written|@ 0000/.test(text);
@@ -44,6 +45,12 @@ let prints = null;
 if (await detail.count()) {
   await detail.click();
   await page.waitForTimeout(520);
+  /* 用不了的那一组默认折起（U-102），先展开再读行。 */
+  const moreBtn = page.locator(".settings-pane-body .cap-more").first();
+  if (await moreBtn.count()) {
+    await moreBtn.click();
+    await page.waitForTimeout(360);
+  }
   rows = await page.evaluate(() =>
     [...document.querySelectorAll(".settings-pane-body .cap-row")].map((el) => ({
       text: (el.innerText || "").replace(/\s+/g, " ").trim(),
@@ -80,7 +87,8 @@ if (await detail.count()) {
 }
 
 const nvenc = rows.find((row) => row.text.includes("h264_nvenc")) ?? { text: "", small: "" };
-const d3d = rows.find((row) => row.text.includes("D3D11VA")) ?? { text: "", small: "" };
+/* 硬解这里取仍不可用的那一档（CUDA / NVDEC）：D3D11VA、DXVA2 在本机已验可通过，会落进「能用」组、没有小字。 */
+const d3d = rows.find((row) => row.text.includes("CUDA")) ?? { text: "", small: "" };
 const allRows = rows.map((row) => row.text).join(" | ");
 
 /* 1. 不可用的编码器只报分类短语 */
@@ -90,11 +98,12 @@ check(
   "1. NVENC 不可用只报人话短语",
   nvencReason || "未读到 NVENC 行",
 );
-/* 2. 硬解同理：解码行的小字整段就是原因 */
+/* 2. 硬解同理：小字第二段起才是原因（U-102 起前面还带 `id · `） */
+const decodeReason = reasonOf(d3d.small);
 check(
-  d3d.small.length > 0 && looksHuman(d3d.small),
-  "2. 硬解不可用只报人话短语",
-  d3d.small || "未读到 D3D11VA 行",
+  decodeReason.length > 0 && looksHuman(decodeReason),
+  "2. 硬解不可用只报人话短语（CUDA / NVDEC 那档）",
+  decodeReason || "未读到 CUDA 硬解行",
 );
 /* 3. 整个明细里没有 ffmpeg 原始日志的痕迹 */
 check(
@@ -129,7 +138,7 @@ check(
   failed.map((enc) => enc.reason).join(" / ").slice(0, 120) || "无失败项",
 );
 /* 5. 指纹仍然只出现一次（上一轮的判据不回归） */
-check(prints === 1, "5. 明细展开后指纹只出现一次", `实测 ${prints} 次`);
+check(prints === 0, "5. 明细里不再印缓存指纹（已收进组问号）", `实测 ${prints} 次`);
 
 /* 6. 组内常驻说明段不超过 1 条 */
 const notes = await page.evaluate(() => {

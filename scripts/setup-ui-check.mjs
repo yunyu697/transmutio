@@ -995,25 +995,63 @@ async function assertSettingsModal(page, add) {
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "硬件能力" }).click();
   await page.waitForTimeout(160);
   const detailBtn = page.locator(".settings-pane-body button").filter({ hasText: /展开明细|收起明细/ }).first();
-  let capsPrints = null;
+  let capPrints = null;
+  let capRawPrint = null;
+  let capMore = null;
+  let capReadyRows = [];
+  let capBlockedRows = [];
   let capRows = [];
   if (await detailBtn.count()) {
     await detailBtn.click();
     await page.waitForTimeout(260);
-    capsPrints = await page.evaluate(() => {
+    /* U-102：明细默认只给能用的；原始缓存指纹收进本组问号，界面正文里一条不留。 */
+    const view = await page.evaluate(() => {
       const body = document.querySelector(".settings-pane-body");
-      return ((body.innerText || "").match(/指纹/g) || []).length;
+      const text = (body.innerText || "").replace(/\s+/g, " ");
+      const more = body.querySelector(".cap-more");
+      return {
+        prints: (text.match(/指纹/g) || []).length,
+        raw: (text.match(/mock\|v2|v5\|9\.1-full_build/) || []).length,
+        more: more ? (more.textContent || "").replace(/\s+/g, " ").trim() : "",
+        ready: [...body.querySelectorAll(".cap-row")].map((el) => (el.innerText || "").replace(/\s+/g, " ").trim()),
+        helpFull: (() => {
+          const h = document.querySelector(".settings-pane-title .help-body");
+          return h ? (h.textContent || "").replace(/\s+/g, " ") : "";
+        })(),
+      };
     });
-    /* 整行取文本：解码行的人话在 small 里、名字在 .nm 里，分开取会少认一半。 */
-    capRows = await page.evaluate(() =>
-      [...document.querySelectorAll(".settings-pane-body .cap-row")].map((el) =>
-        (el.innerText || "").replace(/\s+/g, " ").trim(),
-      ),
-    );
+    capPrints = view.prints;
+    capRawPrint = view.raw;
+    capMore = view.more;
+    capReadyRows = view.ready;
+    add("硬件能力：明细默认只列能用的", view.ready.every((row) => !/用不了|不可用|没有可用/.test(row)), view.ready.join(" | ").slice(0, 140) || "无可用项");
+    add("硬件能力：用不了的折成一行入口", /另有 \d+ 项目前用不了/.test(view.more), view.more || "没有折叠入口");
+    add("硬件能力：原始缓存指纹不进界面正文", view.raw === 0 && capPrints === 0, `正文去掉指纹 0 次、原始串 ${view.raw} 次`);
+    add("硬件能力：指纹收在组问号里", /缓存指纹：mock/.test(view.helpFull), view.helpFull.slice(-60) || "问号里没有指纹");
+    /* 展开「用不了」那一组，原因仍要读得到。 */
+    const moreBtn = page.locator(".settings-pane-body .cap-more").first();
+    if (await moreBtn.count()) {
+      await moreBtn.click();
+      await page.waitForTimeout(220);
+      /* 整行取文本：解码行的人话在 small 里、名字在 .nm 里，分开取会少认一半。 */
+      capBlockedRows = await page.evaluate(() =>
+        [...document.querySelectorAll(".settings-pane-body .cap-row")].map((el) =>
+          (el.innerText || "").replace(/\s+/g, " ").trim(),
+        ),
+      );
+      const moreText = await page.evaluate(() =>
+        ((document.querySelector(".settings-pane-body .cap-more") || {}).textContent || "").replace(/\s+/g, " ").trim(),
+      );
+      add("硬件能力：展开后用不了的项带原因", /收起用不了的项/.test(moreText), moreText || "折叠入口没变成收起");
+    }
+    capRows = capBlockedRows;
+    if (await moreBtn.count()) {
+      await moreBtn.click();
+      await page.waitForTimeout(160);
+    }
     await detailBtn.click();
     await page.waitForTimeout(200);
   }
-  add("硬件能力：明细展开后指纹只出现一次", capsPrints === 1, `实测 ${capsPrints} 次（摘要行 1 次，明细不再重复）`);
 
   /* U-98：试编失败的原因只报人话分类，原始 FFmpeg 日志不进界面（它在 detail 里，随能力缓存落盘）。 */
   const nvencRow = capRows.find((row) => row.includes("h264_nvenc")) ?? "";

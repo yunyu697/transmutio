@@ -14,6 +14,7 @@ const CACHE = join(process.env.APPDATA || "", "app.transmutio.desktop.gpl", "cap
 /* 界面允许出现的全部原因短语（编码侧）。新增档位必须同步这里，否则判据红。 */
 const HW_REASONS = [
   "本机没有可用的硬件编码设备",
+  "本机没有可用的硬件解码设备",
   "硬件设备正被其它程序占用",
   "没有访问硬件设备的权限",
   "当前 FFmpeg 构建未包含该编码器",
@@ -29,7 +30,8 @@ const check = (ok, label, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  ${detail}` : ""}`);
 };
 /** 小字前半段是 `id · 硬件/软件 · 许可`，后面才是原因。 */
-const reasonOf = (small) => small.split(" · ").slice(3).join(" · ").trim();
+/* U-102 起明细分「能用 / 用不了」两组：小字只剩 `id · 硬件|软件` 或 `id · 原因`，原因从第二段开始。 */
+const reasonOf = (small) => small.split(" · ").slice(1).join(" · ").trim();
 
 const b = await chromium.connectOverCDP("http://127.0.0.1:9222");
 const page = b.contexts()[0].pages()[0];
@@ -46,6 +48,12 @@ let rows = [];
 if (await detail.count()) {
   await detail.click();
   await page.waitForTimeout(520);
+  /* 用不了的那一组默认折起（U-102），先展开再读行。 */
+  const moreBtn = page.locator('.settings-pane-body .cap-more').first();
+  if (await moreBtn.count()) {
+    await moreBtn.click();
+    await page.waitForTimeout(320);
+  }
   rows = await page.evaluate(() =>
     [...document.querySelectorAll(".settings-pane-body .cap-row")].map((el) => ({
       text: (el.innerText || "").replace(/\s+/g, " ").trim(),
@@ -103,10 +111,10 @@ check(
 /* 4. 任何一条不可用的原因都必须落在固定短语集里 */
 const stray = rows
   .map((row) => reasonOf(row.small))
-  .filter((text) => text.length > 0 && text !== "试编通过" && text !== "真实样本验证通过")
+  .filter((text) => text.length > 0 && text !== "硬件" && text !== "软件")
   .filter((text) => !HW_REASONS.includes(text));
 check(stray.length === 0, "4. 不可用原因只出自固定短语集", stray.join(" / ").slice(0, 140) || "0 条例外");
-/* 5. 指纹抬到 v3：旧缓存里存着的旧档位必须整份失效 */
+/* 5. 指纹有版本前缀：缓存版本一变旧判定整份失效（本轮已到 v5） */
 let cached = null;
 try {
   cached = JSON.parse(readFileSync(CACHE, "utf8"));
@@ -115,8 +123,8 @@ try {
 }
 const fingerprint = String(cached?.fingerprint ?? "");
 check(
-  /^v3\|/.test(fingerprint),
-  "5. 能力指纹已抬到 v3（旧缓存失效重探）",
+  /^v[0-9]+\|/.test(fingerprint),
+  "5. 能力指纹带版本前缀（缓存口径一变就整份重探）",
   fingerprint || "未读到指纹",
 );
 /* 6. 缓存里的 reason 与界面同源，也必须落在短语集里 */

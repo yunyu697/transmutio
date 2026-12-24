@@ -18,6 +18,7 @@ const UNSUPPORTED = "本机显卡不支持这个编码";
 const MISSING = "当前 FFmpeg 构建未包含该编码器";
 const HW_REASONS = [
   "本机没有可用的硬件编码设备",
+  "本机没有可用的硬件解码设备",
   "硬件设备正被其它程序占用",
   "没有访问硬件设备的权限",
   MISSING,
@@ -31,7 +32,8 @@ const check = (ok, label, detail = "") => {
   results.push({ ok, label, detail });
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  ${detail}` : ""}`);
 };
-const reasonOf = (small) => small.split(" · ").slice(3).join(" · ").trim();
+/* U-102 起明细分两组：小字只剩 `id · 硬件|软件` 或 `id · 原因`，原因从第二段开始。 */
+const reasonOf = (small) => small.split(" · ").slice(1).join(" · ").trim();
 
 /* ---- 1. 能力缓存 ---- */
 let cached = null;
@@ -81,6 +83,12 @@ let rows = [];
 if (await detail.count()) {
   await detail.click();
   await page.waitForTimeout(520);
+  /* 用不了的那一组默认折起（U-102），先展开再读行。 */
+  const moreBtn = page.locator(".settings-pane-body .cap-more").first();
+  if (await moreBtn.count()) {
+    await moreBtn.click();
+    await page.waitForTimeout(360);
+  }
   const grab = () =>
     page.evaluate(() =>
       [...document.querySelectorAll(".settings-pane-body .cap-row")].map((el) => ({
@@ -121,15 +129,15 @@ check(
   "5. 明细里 av1_amf 也显示「本机显卡不支持这个编码」",
   amfRow ? reasonOf(amfRow.small) : "未读到 av1_amf 行",
 );
-const d3dReasons = ["h264_d3d12va", "hevc_d3d12va"].map(rowOf).filter(Boolean).map((r) => reasonOf(r.small));
+const d3dSmalls = ["h264_d3d12va", "hevc_d3d12va"].map(rowOf).filter(Boolean).map((r) => r.small);
 check(
-  d3dReasons.length === 2 && d3dReasons.every((t) => t === "试编通过"),
-  "6. 明细里两个 D3D12VA 行写「试编通过」",
-  d3dReasons.join(" / ") || "未读到 D3D12VA 行",
+  d3dSmalls.length === 2 && d3dSmalls.every((t) => /· 硬件$/.test(t)),
+  "6. 两个 D3D12VA 行落在「能用」那一组（小字只剩 id · 硬件）",
+  d3dSmalls.join(" / ") || "未读到 D3D12VA 行",
 );
 const stray = rows
   .map((row) => reasonOf(row.small))
-  .filter((text) => text.length > 0 && text !== "试编通过" && text !== "真实样本验证通过")
+  .filter((text) => text.length > 0 && text !== "硬件" && text !== "软件")
   .filter((text) => !HW_REASONS.includes(text));
 check(stray.length === 0, "7. 不可用原因只出自固定短语集", stray.join(" / ").slice(0, 140) || "0 条例外");
 

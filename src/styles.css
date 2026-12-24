@@ -3049,6 +3049,27 @@ input[aria-invalid="true"],
   margin-top: 1px;
   white-space: normal;
 }
+/* 明细里的「另有 N 项用不了」：折起用不了的那一组，行高与 .cap-row 对齐，
+   命中区不小于 24（U-102）。 */
+.cap-more {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  width: 100%;
+  min-height: var(--ds-space-9);
+  padding: var(--ds-space-3) 0;
+  border: 0;
+  border-bottom: 1px dashed var(--ds-color-line);
+  background: none;
+  color: var(--ds-color-text-muted);
+  font-family: inherit;
+  font-size: var(--ds-type-role-body);
+  text-align: left;
+  cursor: pointer;
+}
+.cap-more:hover {
+  color: var(--ds-color-text);
+}
 .kv {
   display: flex;
   gap: var(--ds-space-4);
