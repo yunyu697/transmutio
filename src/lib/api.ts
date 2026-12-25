@@ -880,5 +880,7 @@ export const api = {
       preferred: preferred ?? null,
     }),
   updateInstall: () => invoke<UpdateInstallResult>("update_install"),
+  /** 关闭确认：「退出并中断」——置位后由后端真的关窗，这次不再拦。 */
+  confirmExit: () => invoke<void>("confirm_exit"),
   openHomepage: () => invoke<void>("open_homepage"),
 };

@@ -2840,6 +2840,34 @@ input[aria-invalid="true"],
   box-shadow: var(--ds-elevation-3);
   animation: ff-slide-up var(--ds-dur-3) var(--ds-ease-standard) both;
 }
+/* 关闭确认（P-44）：复用设置弹窗的居中层，卡片只放一句后果 + 两个出口。
+   宽度按最长一行文案定，不用 880 那种面板宽度——这张卡没有分组，宽了只是空。 */
+.confirm-modal {
+  width: 420px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-6);
+  background: var(--ds-color-bg-2);
+  border: 1px solid var(--ds-color-line);
+  border-radius: var(--ds-radius-role-panel);
+  box-shadow: var(--ds-elevation-3);
+  animation: ff-slide-up var(--ds-dur-3) var(--ds-ease-standard) both;
+}
+.confirm-modal b {
+  font-size: var(--ds-type-role-card);
+}
+.confirm-modal p {
+  margin: 0;
+  color: var(--ds-color-text-2);
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-3);
+  margin-top: var(--ds-space-3);
+}
 .settings-head {
   height: var(--ds-layout-toolbar-sm);
   flex: 0 0 auto;

@@ -18,6 +18,7 @@ pub mod preview;
 pub mod probe;
 mod setup;
 pub mod setup_check;
+pub mod shutdown;
 pub mod tools;
 pub mod updater;
 pub mod window_chrome;
@@ -627,7 +628,11 @@ pub fn run(open_paths: Vec<String>) {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Arc::new(AppState::default()))
+        // 关闭链路的状态：用户是否已确认「退出并中断」。
+        .manage(shutdown::ShutdownState::default())
         .manage(OpenPaths(std::sync::Mutex::new(open_paths)))
+        // 关闭的统一入口：拦一次（有任务在跑）或放行并落盘（先历史后几何）。
+        .on_window_event(|window, event| shutdown::handle(window, event))
         .setup(|app| {
             let handle = app.handle().clone();
             // 窗口创建后补齐标题栏颜色；底色与明暗已在创建前按上次设置写进窗口配置。
@@ -724,10 +729,14 @@ pub fn run(open_paths: Vec<String>) {
             updater::update_download,
             updater::update_install,
             updater::open_homepage,
-            window_chrome::set_window_chrome
+            window_chrome::set_window_chrome,
+            shutdown::confirm_exit
         ])
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while running tauri application")
+        // 退出相关的 `RunEvent` 只留痕（P-46）：单实例隐藏窗被关时会不会走 ExitRequested，
+        // 这条路径桌面点不到，只能靠 shutdown-trace.txt 事后判读。拿到读数再决定修不修。
+        .run(|app, event| shutdown::trace_run_event(app, &event));
 }
 
 #[cfg(test)]

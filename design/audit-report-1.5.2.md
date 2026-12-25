@@ -3000,3 +3000,63 @@ hwnd=1451374  vis=True  cls=Tao Thread Event Target  title=
 产品代码零改动：改的是两个取证脚本 + 文档。仓库规矩是「VERSION 一动就必须发出去」，所以这轮不动 `1.9.5`、不打 tag、不出包——把版本留给真有产品改动的批 P（P-44/P-45/P-46，见 `design/PLAN-1.9.md` 第七节）。
 
 两处自错进坑台账：**「依赖在 Cargo.toml 里」不等于「这条路径用得上它」**、**取证只看进程不看窗口等于把两种故障混成一种**。
+
+## 六十一、批 P（1.9.6）：关闭这件事收口——先落盘、再问人、最后看清退出
+
+批 P 的三块都围绕同一条链：用户点关闭之后到底发生了什么。1.9.5 里这条链是散的——几何由一个模块的 `CloseRequested` 收，任务历史靠 400 ms 合并窗口「等下一次状态变化」，而「还有任务在跑」这件事没人管。这一轮把它收成一个模块（`src-tauri/src/shutdown.rs`），三件事按顺序排。
+
+### 61.1 P-45 落盘顺序：先历史，再几何
+
+**旧行为**：`window_geometry::install` 在自己的 `CloseRequested` 里 flush 矩形；任务历史完全依赖 `history_writer` 的 400 ms 合并窗口——上一轮（P-40）能落盘，是因为关窗前恰好又发生了一次状态变化。进程一退就没有「下一次」，窗口里最后那几条就成了纯粹的概率。
+
+**现在**：
+
+- `CloseRequested` 从几何模块搬走，由 `shutdown::handle` 统一处理；几何模块只留 `flush_now(app)` 一个入口（slot 与路径在 `install` 时 `manage` 进 app state，关闭时取用）。
+- `jobs::flush_history_now(&AppState)` 同步写一次历史：`write_history` 改成返回 `bool`（`rename` 成功才算成），路径存在 `AppState.history_path`（原来只在写盘 task 的局部变量里）。用 `try_lock` 不等待——关闭回调里不能阻塞事件循环，拿不到锁就如实返回 `false`，不假装成功。
+- 顺序由 `shutdown::close_sequence(history, geometry)` 这个纯函数固定，三步单测钉住：**先历史后几何**、历史失败几何照做、几何失败历史照做。真实关闭只发生一次，机侧复现不了顺序，只能靠单测。
+
+**读数**（`shutdown-trace.txt`，机侧真包）：`close-pass pending=2 history=true geometry=true` —— 两步都成功，且顺序由单测锁死。
+
+### 61.2 P-44 关闭前问一次：还有 N 个任务在跑
+
+**旧行为**：`CloseRequested` 只 flush 几何就放行。`queued|running` 的任务下次启动被 `mark_interrupted` 标成中断，用户视角是「我只关了窗，回来任务全废了」。
+
+**现在**：
+
+- 后端：`pending = inner.running + queue.len()`；`pending > 0 && 未确认` 时 `api.prevent_close()` + emit `app:close-blocked`（带数量）。拿不到锁按 0 处理——宁可少拦一次，也不能因为一次读锁失败让窗口关不掉。
+- 前端：`CloseGuard` 只在被拦时渲染。一句后果（「退出会把这些任务标记为中断。」）+ 两个出口，**默认焦点与 Esc 都给「继续跑」**——误触关闭的人最需要的是这次别退。
+- 确认后 `confirm_exit` 置位再 `close()`，走正常关闭链路（仍会先落盘）。
+- 弹层沿用设置弹窗的居中层（`.settings-backdrop`）与 `.btn` 系列，只新增一张窄卡 `.confirm-modal`（420 px，宽度按最长一行文案定，没有分组就不该用面板宽度）。
+
+**机侧判据**（`probe68-closeguard.ps1` + `.mjs`，1.9.6 官方包，一次跑通 6/6）：
+
+| 判据 | 读数 |
+|---|---|
+| 有任务排队时点关闭，窗口不消失、进程不退 | `windowAlive=True processAlive=True` |
+| 确认层弹出并说清数量 | `title=还有 2 个任务在跑` |
+| 两个出口都在，且先给「继续跑」 | `继续跑 / 退出并中断` |
+| 点「继续跑」后层收起、任务还在队列 | `open=false`、`在跑/排队=2` |
+| 再点关闭 → 「退出并中断」→ 进程真的退 | `exitMs=199`（从点击那一刻算） |
+| 重启后该任务是 failed + interrupted | `status=failed errorKind=interrupted` |
+
+造「有任务在跑」不用真转码：先 `set_job_paused` 停住队列，再入队两个图片任务，它们停在 `queued`——正是 `pending>0` 的状态，且不会因为转码快慢让取证不可复现。机侧原图：`design/audit/samples/p68-guard.png`。
+
+### 61.3 P-46 读数：ExitRequested 发了，Exit 没到
+
+这一块按计划只做观测（`shutdown-trace.txt`，便携包是 GUI 子系统，`eprintln!` 没人接）。两条路径的读数：
+
+| 路径 | trace | 进程 |
+|---|---|---|
+| 只关主窗（= 用户点关闭） | `close-pass` → `ExitRequested` → `Exit` | **150 ms 退出**（probe67 `-Assert` PASS） |
+| 三个顶层窗口全关（外部脚本 / 会话结束） | `close-pass` → `ExitRequested`，**没有 `Exit`** | 窗口全消失，进程挂住（30 线程），10 s 后由探针清理强杀 |
+
+结论比登记时更具体：**不是「Tauri 没发退出信号」，退出信号发了，但进程没走完退出流程**。所以 P-46 不该按「补发退出」去修。
+
+这一轮不改，理由写在明处：桌面可达路径（点关闭）150 ms 正常退出且有 `Exit`；挂住只出现在「所有窗口被外部同时关掉」这条桌面上点不到的路径，而 Windows 注销/关机对这种不响应 `WM_ENDSESSION` 的进程有超时兜底强杀。要修就是在 `ExitRequested` 之后挂一个超时 `process::exit(0)`——那是对退出路径的再改造（跳过 `Exit` 期间的清理），收益只落在一个不可达路径上。列为 **P-47 候选**，等真有注销场景的投诉再动。
+
+### 61.4 门禁与版本
+
+- `cargo test --lib`：**216 passed / 0 failed**（1.9.5 的 213 + 关闭顺序 3 条）。
+- `npm run build`：6 道源码判据（`check:colors` / `placeholder-units` / `px-readout` / `pct-readout` / `head-line` / `measure-imports`）全过 + `tsc --noEmit` + vite。
+- 官方 CLI `build:gpl` 出包（`[tauri build (gpl)] 完成（228s）`）：portable **8,061,952 B** / sha256 `0b98b2cd…3adf1`，msi 4,861,952 B，setup 3,159,743 B。
+- 版本 1.9.6（四处同步，`version-sync` 已注入）。

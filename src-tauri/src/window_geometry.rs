@@ -147,19 +147,40 @@ pub fn install(app: &tauri::AppHandle) -> Option<Geometry> {
         saved_at: Instant::now(),
     }));
     let path = geometry_path(app);
+    // 关闭那一刻要用的东西（slot + 路径）交给 app state：
+    // 关闭协调在 `shutdown` 模块里统一做，几何模块不再单独挂 CloseRequested。
+    app.manage(GeometrySlot {
+        slot: slot.clone(),
+        path: path.clone(),
+    });
     let slot_for_event = slot.clone();
     let window_for_event = window.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
             remember(&window_for_event, &slot_for_event, &path);
         }
-        WindowEvent::CloseRequested { .. } => {
-            // 关闭这一刻是最准的一帧：最大化状态下也要把「还原后的矩形」留下。
-            flush(&window_for_event, &slot_for_event, &path);
-        }
         _ => {}
     });
     applied
+}
+
+/// 关闭时几何落盘要用的槽位；由 `install` 注册进 app state，`flush_now` 取用。
+pub struct GeometrySlot {
+    slot: std::sync::Arc<Mutex<Tracker>>,
+    path: Option<PathBuf>,
+}
+
+/// 关闭链路调用：把当前矩形落盘一次。返回是否拿到窗口与槽位（写盘失败仍是 `true`，
+/// 因为写盘本身不阻塞关闭，只是这一次没记住）。
+pub fn flush_now(app: &tauri::AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let Some(state) = app.try_state::<GeometrySlot>() else {
+        return false;
+    };
+    flush(&window, &state.slot, &state.path);
+    true
 }
 
 #[derive(Debug)]

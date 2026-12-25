@@ -143,6 +143,8 @@ pub struct AppState {
     /// 任务历史落盘通道：每次状态变化只投一个「有变化」的信号，由写盘 task 合并后写一次；
     /// 为空表示不落盘（无窗口检查、headless）。
     pub history: std::sync::Mutex<Option<mpsc::UnboundedSender<()>>>,
+    /// 历史文件路径：关闭时要显式 flush 一次，路径得存在这里（原来只在写盘 task 的局部变量里）。
+    pub history_path: std::sync::Mutex<Option<PathBuf>>,
 }
 
 impl Default for AppState {
@@ -154,6 +156,7 @@ impl Default for AppState {
             log_dir: Mutex::new(None),
             after_action: Mutex::new("none".into()),
             history: std::sync::Mutex::new(None),
+            history_path: std::sync::Mutex::new(None),
         }
     }
 }
@@ -4403,22 +4406,44 @@ pub fn load_history(path: &Path) -> Vec<Job> {
 }
 
 /// 全量覆盖写；先写 `.tmp` 再 rename，读到的永远是完整文件。
-fn write_history(path: &Path, jobs: &[Job]) {
+/// 返回是否真的落盘成功——关闭前的显式 flush 要拿这个结果做判断，不能「写了就当成了」。
+fn write_history(path: &Path, jobs: &[Job]) -> bool {
     let start = jobs.len().saturating_sub(HISTORY_KEEP);
     let payload = HistoryFile {
         version: 1,
         jobs: jobs[start..].to_vec(),
     };
     let Ok(text) = serde_json::to_string(&payload) else {
-        return;
+        return false;
     };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, text).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
+    if std::fs::write(&tmp, text).is_err() {
+        return false;
     }
+    std::fs::rename(&tmp, path).is_ok()
+}
+
+/// 关闭前显式落一次历史（P-45）。
+///
+/// 为什么不能只靠 `history_writer` 的 400 ms 合并窗口：那个窗口是靠「下一次状态变化还会再写」
+/// 兜底的；进程一退就没有下一次了，窗口内最后那几条状态就永远写不进去。
+/// 这里同步写一次，把「关闭这一刻的快照」钉在磁盘上。
+///
+/// 用 `try_lock` 而不是等待：关闭回调里不能阻塞事件循环。
+/// 拿不到锁说明正好有任务在改状态——返回 false，由调用方记录，不假装成功。
+pub fn flush_history_now(state: &AppState) -> bool {
+    let Some(path) = state.history_path.lock().ok().and_then(|p| p.clone()) else {
+        return false;
+    };
+    let Ok(inner) = state.inner.try_lock() else {
+        return false;
+    };
+    let snapshot = inner.jobs.clone();
+    drop(inner);
+    write_history(&path, &snapshot)
 }
 
 /// 启动时接上落盘：读回历史 → 标中断 → 塞回内存（排在本次新任务之前）→ 建写盘通道。
@@ -4444,6 +4469,10 @@ pub fn install_history(
     if let Ok(mut slot) = state.history.lock() {
         *slot = Some(tx);
     }
+    // 路径也存一份：关闭时要显式 flush，不能只有写盘 task 知道路径。
+    if let Ok(mut slot) = state.history_path.lock() {
+        *slot = Some(path);
+    }
     (restored_count, rx)
 }
 
@@ -4461,7 +4490,8 @@ pub async fn history_writer(
             let inner = state.inner.lock().await;
             inner.jobs.clone()
         };
-        write_history(&path, &snapshot);
+        // 失败只丢这一次快照，下一次状态变化还会再写——绝不让它影响任务本身。
+        let _ = write_history(&path, &snapshot);
     }
 }
 

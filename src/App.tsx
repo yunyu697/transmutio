@@ -12,6 +12,7 @@ import { Icon } from "./components/Icon";
 import { MethodGrid } from "./components/MethodGrid";
 import { TaskList } from "./components/TaskList";
 import { SettingsSheet } from "./components/SettingsSheet";
+import { CloseGuard } from "./components/CloseGuard";
 import { ContextMenu, type MenuEntry } from "./components/ContextMenu";
 import { filesSurface, scenesSurface } from "./lib/surfaceMenu";
 import { guardNumberBlur, guardNumberInput } from "./lib/numberGuard";
@@ -90,6 +91,8 @@ export default function App() {
   const pendingOpen = useRef<string[]>([]);
   /** 每次取到新路径递增，用来触发一次投递尝试。 */
   const [openToken, setOpenToken] = useState(0);
+  /** 关闭被拦下的任务数（null = 没弹确认）。后端点关闭时发 `app:close-blocked`。 */
+  const [closePending, setClosePending] = useState<number | null>(null);
   /** 已经提示过「这批文件不在当前方法里」的签名，避免同一批反复弹。 */
   const openNotice = useRef("");
 
@@ -546,6 +549,16 @@ export default function App() {
       void subscription.then((off) => off());
     };
   }, [pullOpenPaths]);
+
+  // 后端拦下了关闭（还有任务在跑）：弹一次确认，让用户自己决定退不退。
+  useEffect(() => {
+    const subscription = listen<number>("app:close-blocked", (event) => {
+      setClosePending(event.payload ?? 0);
+    });
+    return () => {
+      void subscription.then((off) => off());
+    };
+  }, []);
 
   // 外部送进来的文件：先按类型选落点，再等面板把队列注册好之后投进去。
   useEffect(() => {
@@ -1147,6 +1160,18 @@ export default function App() {
             </div>
           ))}
         </div>
+      ) : null}
+
+      {/* 关闭确认：后端拦住关闭后发 `app:close-blocked`，这里问一句再决定退不退。 */}
+      {closePending !== null ? (
+        <CloseGuard
+          pending={closePending}
+          onCancel={() => setClosePending(null)}
+          onConfirm={() => {
+            setClosePending(null);
+            void api.confirmExit();
+          }}
+        />
       ) : null}
     </div>
   );
