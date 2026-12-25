@@ -92,6 +92,14 @@ export function GifFrames({
   const loopText =
     gif.loopCount === 0 ? "循环 0（无限）" : `循环 ${gif.loopCount}（共 ${gif.loopCount + 1} 遍 · ${dur(total * (gif.loopCount + 1))}）`;
 
+  /* U-138：原来写 `目标宽 {targetWidth || "—"} px`，宽度没算出来时屏幕上就是「目标宽 — px」，
+     一个带单位的假读数。没值就不写这一段，第二行剩下的部分照旧拼。 */
+  const frameFact = distinct.length === 1 ? `画幅 ${distinct[0]}` : mixed ? "" : `画幅 ${UNKNOWN}`;
+  const sizeFact = targetWidth
+    ? `目标宽 ${targetWidth} px${gif.maxWidth > 0 ? "（右栏设定）" : "（首图宽）"}`
+    : "";
+  const secondLine = [sizeFact, frameFact].filter(Boolean).join(" · ");
+
   return (
     <div data-pv="gf" className="pv-stage gf">
       <div className="cb-head">
@@ -103,9 +111,12 @@ export function GifFrames({
         </div>
         <div className="cb-sum">
           {files.length} 帧 · 一遍 {dur(total)} · {loopText}
-          <br />
-          目标宽 {targetWidth || "—"} px{gif.maxWidth > 0 ? "（右栏设定）" : "（首图宽）"}
-          {distinct.length === 1 ? ` · 画幅 ${distinct[0]}` : mixed ? "" : ` · 画幅 ${UNKNOWN}`}
+          {secondLine ? (
+            <>
+              <br />
+              {secondLine}
+            </>
+          ) : null}
         </div>
       </div>
 

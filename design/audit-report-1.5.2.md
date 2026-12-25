@@ -2205,7 +2205,7 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 
 ### 50.5 实机取证
 
-- `npm run build:gpl`（官方 CLI）出 1.8.6 GPL 三件套后，`design/audit/launch-behind.ps1` 屏幕外起包，`probe53-settings185.mjs` 读设置页；读数见 §50.6 与发行说明。
+- **1.8.6**：`npm run build:gpl`（官方 CLI）出三件套后，`design/audit/launch-behind.ps1` 屏幕外起包，读设置页三页（原图 `samples/settings186-{caps,diag,about}.png`）：硬件能力 880×344 kv=3、诊断与更新 880×344 kv=4、关于 880×357 kv=8。关于页八行按机侧原图逐行是 `版本 Transmutio v1.8.6` / `发行变体 Transmutio GPL（GPL）` / `许可 GPL-2.0-or-later（以所选 FFmpeg 构建为准）` / `更新通道 transmutio-gpl-stable` / `应用标识 app.transmutio.desktop.gpl` / **`FFmpeg 构建配置 — · gpl`** / `技术栈 Tauri 2 · React 19 · TypeScript` / `架构 windows/x86_64` —— 第六行即 U-132 现场：那个字段后端从没填过，破折号后面还跟着变体名，最像真读数。
 - 起包读数要求与既有轮次一致：`offscreen=True visibleMs=0 visibleSamples=0 stolen=False fgKept=True`（不占前台）。
 - 1.8.7 实机读数（官方 CLI 包，屏幕外）：`pid=35996 hwnd=52036718 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=613 reclaimed=0 stolen=False fgKept=True`。
 - 四页 kv（`samples/settings187-*.png`）：外观与语言 880×549 kv=1 `当前生效 浅色 · 深海`；硬件能力 880×344 kv=3（六家厂商 0/3 · 2/3 · 0/3 · 0/2 · 2/2 · 0/3 全长串，键名单行）；诊断与更新 880×344 kv=4 `当前版本 1.8.7 / 更新通道 transmutio-gpl-stable / 平台 windows/x86_64 / 签名校验 公钥已配置，安装前验签`；关于 880×357 kv=8，其中 `FFmpeg 9.1-full_build-www.gyan.dev · GPL` —— 1.8.6 那行 `FFmpeg 构建配置 — · gpl` 已消失，四页无一处 `—` 占位符。
@@ -2304,3 +2304,55 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 
 - 后台出包第一次写成 `Start-Process pwsh -ArgumentList ...,'-Command',<拼好的命令串>`：命令串里的引号在拼命令行时被吞，进程秒退、无任何日志。改成 `.ps1` 脚本文件后仍不写日志——根因是 `-ArgumentList` 数组会被空格拼成一条命令行，**带空格的路径没加引号**（仓库路径含 `Tyler Zhang`），路径被空格截断。加内嵌引号后进程正常存活、日志开始写。
 - 压力位写真实 DOM（见 U-137）：先是让整段断言崩在一条无 catch 的 `locator.click` 上，连「到底是哪一步让弹窗消失」都看不到；补了 `clickTab()` 诊断入口才看到 ErrorBoundary 那句 `Failed to execute 'removeChild' on 'Node'`。
+
+---
+
+## 53 第五十三轮·批 I：带单位的破折号清零（1.8.9）
+
+### 53.1 问题
+
+- U-135 清掉的是设置页 kv 的**整值** `—`，全站还有 18 处字面量 `—`。逐处过完，A 类 5 处共性很清楚：破折号不是独立成格，而是被单位、斜杠或中间点接上，屏幕上读成一条带单位的读数。
+  - 体积预估：`每个文件约原体积 —%`（`%` 直接贴在破折号后）
+  - GIF 帧序：`目标宽 — px`
+  - 状态栏：`v1.8.8 · —/—`（两个破折号被 `/` 拼成一段）
+  - 引导页检测行：`— · 版本未知`（两个空读数拼一句）
+  - 任务行悬停：`质量 — · 尝试 — 次`（破折号被「次」当了单位）
+- U-139：U-132 / U-135 那套判据只覆盖设置页 kv 的整值与 `— ·` 开头，面板、状态栏、tooltip 全在覆盖面外——所以上一轮清干净了设置页，这 5 处照样攒着。
+
+### 53.2 改法
+
+统一口径是「没值就不写这一段」，不是把 `—` 换个字：
+
+| 位置 | 文件 | 改法 |
+|---|---|---|
+| 状态栏版本行 | `src/App.tsx` | 版本与 `platform/arch` 两段数组拼装，`tools` 没到只写版本 |
+| 体积预估 | `src/panels/VideoPanel.tsx` | 百分比句仅在 `sizePct != null` 时出，后半句照旧 |
+| GIF 帧序第二行 | `src/components/GifFrames.tsx` | `sizeFact` / `frameFact` 拼装，无宽度只留画幅；两项都空则整行不出 |
+| 引导页检测行 | `src/components/SetupWizard.tsx` | 文件不存在给状态词「未找到 ffmpeg」，与设置页同口径 |
+| 任务行未达标悬停 | `src/components/TaskList.tsx` | 质量 / 尝试次两段数组拼装，都为空则不出 `title` |
+
+### 53.3 判据与反证
+
+- 新增 `scripts/check-placeholder-units.mjs`：扫 `src/**/*.{ts,tsx}`，命中「字面量 `"—"` → JSX 收尾 `}` → 紧接 `/ · % px Hz kHz dB dBFS ms 秒 次 声道 张 帧`」即红；接进 `npm run build`（`check:colors` 之后），`ship` 先 build 故必跑。
+- 现状：67 个文件 / 0 处。反证：把 `TaskList.tsx` 的 title 改回 `?? "—"` 形态 → 红 1 处（`TaskList.tsx:355`），恢复后绿。
+- 这条判据是**源码级**而不是页面级：页面级要在面板里造出「尺寸读不出来」的现场，短 mock 数据下必空转（DT-2106 那类），源码级不依赖数据。
+
+### 53.4 没做的
+
+- B 类 13 处按原样保留，三类：①整格孤立的 `—`（表格输出列、帧号、像素对比格），这是表格空值的标准画法；②变量形态 `const UNKNOWN = "—"`（`measure.ts`）被调用点引用处；③函数默认返回值（`outputOf` / `TaskList` 的状态映射）。
+- 源码判据只管字面量形态，变量形态（`${UNKNOWN}`）不覆盖：要覆盖得做数据流，收益不抵成本；已在判据注释与 U-139 里写明边界。
+- 历史欠账 §50.5 在本轮补完：1.8.6 三页尺寸与关于页八行按 `samples/settings186-about.png` 原图逐行落文，不再写「读数见 §50.6」。
+
+### 53.5 实机取证
+
+- 官方 CLI `build:gpl` **一次成功**（`[build] exit=0 2026-12-25T14:53:37`）：portable 7,974,400 B / sha256 `e6287db3…06c1a6`、msi 4,526,080 B、setup 3,128,379 B。
+- 屏幕外起包：`pid=98160 hwnd=79761864 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=601 reclaimed=0 stolen=False fgKept=True`。
+- 状态栏（`probe55-statline.mjs`，原图 `samples/statline189-app.png`，条高 28）整条文本：`FFmpeg 9.1-full_build-www.gyan.dev` / `Transmutio GPL · x264/x265 可用` / `软编 6 · 硬编 4` / `并发 4 · 运行 0 · 排队 0` / `v1.8.9 · windows/x86_64` —— **破折号 0 处**；1.8.8 之前这里在有/无工具两种状态下分别印过 `—/—` 与 `软编 —`。
+- 关于页回归 880×357 kv=8：`版本 Transmutio v1.8.9` / … / `FFmpeg 9.1-full_build-www.gyan.dev · GPL`（`samples/statline189-about.png`）。
+- `probe54-fact-pages.mjs`（`PREFIX=settings189`）六页尺寸与 kv 数与 1.8.8 **逐项一致**（外观 880×549 kv=1 / FFmpeg 880×453 kv=5 / 硬件 880×344 kv=3 / 许可策略 880×344 kv=7 / 诊断 880×344 kv=4 / 关于 880×357 kv=8），设置页无回退。
+- 面板三处（体积预估、GIF 帧序、任务行悬停）本轮没有机侧现场：它们的「读不出来」条件在正常文件与已装 FFmpeg 下不发生，造现场要往产品里塞坏数据。这三处由 `check-placeholder-units` 在源码层守（U-139），不靠截图。
+
+### 53.6 本轮脚本自错
+
+- 反证第一版用 here-string 精确替换 `TaskList.tsx`，缩进对不上，`changed=False`——脚本没改到代码，红绿自然都报「通过」。这类「假绿」比判据漏检更危险：它给了一个绿。改成正则替换并**先打印 `changed`** 才继续跑。
+- 判据第一版没排除注释行，把自己注释里写的反例（`目标宽 {targetWidth || "—"} px`）当成真命中，报了 2 处。说明「注释里写反例」会污染判据，判据必须区分说明文本与代码。

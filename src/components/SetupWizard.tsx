@@ -365,8 +365,12 @@ export function SetupWizard({
                 {busy === "pick" ? "选择中…" : busy === "inspect" ? "校验中…" : "选择 ffmpeg"}
               </button>
               {inspection ? (
+                /* U-138：不存在时原来印「— · 版本未知」，两个空读数拼成一句。现在给状态词，
+                   与设置页「未找到」同一口径。 */
                 <span className="setup-meta">
-                  {inspection.exists ? bytes(inspection.size) : "—"} · {inspection.version || "版本未知"}
+                  {inspection.exists
+                    ? [bytes(inspection.size), inspection.version || "版本未知"].join(" · ")
+                    : "未找到 ffmpeg"}
                 </span>
               ) : null}
             </div>

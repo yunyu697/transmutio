@@ -348,9 +348,16 @@ export function TaskList({
                     <i />
                     {STATUS_LABEL[job.status]}
                     {job.kind === "image-compress" && job.status === "done" && job.targetMet === false ? (
+                      /* U-138：悬停里原来是「质量 — · 尝试 — 次」，破折号被「次」当了单位。
+                         没值的那一段不写，两段都没有就不出 title。 */
                       <span
                         className="tunmet"
-                        title={`质量 ${job.qualityUsed ?? "—"} · 尝试 ${job.attemptsUsed ?? "—"} 次`}
+                        title={[
+                          job.qualityUsed ? `质量 ${job.qualityUsed}` : "",
+                          job.attemptsUsed ? `尝试 ${job.attemptsUsed} 次` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       >
                         未达标
                       </span>

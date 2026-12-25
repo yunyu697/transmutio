@@ -2235,9 +2235,15 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           ) : busyCount ? (
             <>队列还有 {busyCount} 个任务 · 参数只作用于新加入的文件</>
           ) : estimate ? (
+            /* U-138：`sizePct ?? "—"` 后面直接贴着 `%`，没估出来时印「约原体积 —%」，
+               破折号成了带单位的读数。没有这一项就整句不写，其余照旧。 */
             <>
-              每个文件约原体积 <b>{sizePct ?? "—"}%</b> · 共 {bytes(estimate.bytes)} · 时长{" "}
-              {dur(estimate.duration)}
+              {sizePct != null ? (
+                <>
+                  每个文件约原体积 <b>{sizePct}%</b> ·{" "}
+                </>
+              ) : null}
+              共 {bytes(estimate.bytes)} · 时长 {dur(estimate.duration)}
             </>
           ) : files.length ? (
             <>已加入 {files.length} 个文件</>

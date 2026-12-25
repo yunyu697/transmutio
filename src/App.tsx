@@ -979,9 +979,12 @@ export default function App() {
             并发 {settings.concurrency} · 运行 {taskState.stats.running} · 排队 {taskState.stats.queued}
           </span>
         ) : null}
+        {/* U-138：工具还没读到时原来印「v1.8.8 · —/—」，破折号被斜杠拼成一句最像读数。
+            没读到就不写这一节，读到了再出。 */}
         <span>
-          {appVersion ? `v${appVersion} · ` : ""}
-          {tools?.platform ?? "—"}/{tools?.arch ?? "—"}
+          {[appVersion ? `v${appVersion}` : "", tools ? `${tools.platform}/${tools.arch}` : ""]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </div>
 
