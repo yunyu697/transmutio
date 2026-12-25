@@ -44,7 +44,11 @@ export function SetupWizard({
   const [inspection, setInspection] = useState<FfToolInspection | null>(null);
   const [expectedHash, setExpectedHash] = useState("");
   const [busy, setBusy] = useState<"pick" | "inspect" | "install" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /* 失败原因就地显示在触发它的那一步：以前统一堆在卡片最底部，选错文件时那行落在
+     「合规与许可」下面，长页里根本看不到，看着就像点了没反应（U-124）。 */
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
   // 内置下载器：清单来自后端（编译期内置），进度经事件推送。
   const [plan, setPlan] = useState<ToolsPlan | null>(null);
   const [dlSource, setDlSource] = useState(settings.ffmpegDownloadSource);
@@ -110,26 +114,28 @@ export function SetupWizard({
   const sourceUrl = settings.ffmpegSourceUrl.trim() || flavor?.defaultSourceUrl || DEFAULT_SOURCE;
 
   const openSource = async () => {
+    setSourceError(null);
     try {
       const { openUrl } = await import("@tauri-apps/plugin-opener");
       await openUrl(sourceUrl);
     } catch (e) {
-      setError(`打开下载页失败：${e instanceof Error ? e.message : String(e)}`);
+      setSourceError(`打开下载页失败：${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
   const openPage = async (url: string) => {
+    setManualError(null);
     try {
       const { openUrl } = await import("@tauri-apps/plugin-opener");
       await openUrl(url);
     } catch (e) {
-      setError(`打开下载页失败：${e instanceof Error ? e.message : String(e)}`);
+      setManualError(`打开下载页失败：${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
   const pick = async () => {
     setBusy("pick");
-    setError(null);
+    setPickError(null);
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const picked = await open({
@@ -141,14 +147,19 @@ export function SetupWizard({
       setBusy("inspect");
       const info = await api.inspectFfmpeg(picked);
       setInspection(info);
-      if (!info.exists) setError("文件不存在，请重新选择");
-      else if (info.nonfree) setError("该构建包含 nonfree 组件，任何变体都不接受");
+      /* 许可不符也在这里就地报：原来这行挂到卡片底部「合规与许可」下面，长页里看不见（U-124）。 */
+      if (!info.exists) setPickError("文件不存在，请重新选择");
+      else if (info.nonfree) setPickError("该构建包含 nonfree 组件，任何变体都不接受");
       else if (info.gpl && !effectiveAllowGpl)
-        setError("该构建为 GPL：当前是 LGPL 版，请改用 GPL 版（Transmutio GPL）");
+        setPickError(
+          `该构建为 GPL：当前是 LGPL 版，请改用 GPL 版（Transmutio GPL）${
+            flavor?.devOverrideAvailable ? "；本机开发可点下方「仅本机开发：允许 GPL」" : ""
+          }`,
+        );
       else if (!info.gpl && isGplVariant)
-        setError("该构建为 LGPL：GPL 版需要 GPL 构建的 FFmpeg（含 libx264/libx265）");
+        setPickError("该构建为 LGPL：GPL 版需要 GPL 构建的 FFmpeg（含 libx264/libx265）");
     } catch (e) {
-      setError(String(e instanceof Error ? e.message : e));
+      setPickError(String(e instanceof Error ? e.message : e));
     } finally {
       setBusy(null);
     }
@@ -157,7 +168,7 @@ export function SetupWizard({
   const install = async () => {
     if (!inspection) return;
     setBusy("install");
-    setError(null);
+    setPickError(null);
     try {
       const info = await api.installFfmpeg({
         ffmpegPath: inspection.path,
@@ -168,7 +179,7 @@ export function SetupWizard({
       setInspection(null);
       onInstalled(info);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setPickError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
@@ -177,6 +188,11 @@ export function SetupWizard({
   const gplBlocked = Boolean(tools && !tools.build.lgplOk);
   const lglBuildOnGplVariant = Boolean(isGplVariant && tools?.ffmpeg?.exists && tools.build.lgplOk);
   const found = tools?.ffmpeg ?? null;
+  /* 这个构建能不能落位：不能落位时按钮既禁点，也不许自称「校验通过」（U-125）。 */
+  const pickBlocked = Boolean(
+    inspection &&
+      (inspection.nonfree || (inspection.gpl && !effectiveAllowGpl) || (isGplVariant && !inspection.gpl)),
+  );
 
   return (
     <main className="setup">
@@ -295,6 +311,7 @@ export function SetupWizard({
                     打开下载页
                   </button>
                 ) : null}
+                {manualError ? <div className="note danger">{manualError}</div> : null}
               </>
             )}
           </li>
@@ -330,6 +347,7 @@ export function SetupWizard({
                 打开下载页
               </button>
             </div>
+            {sourceError ? <div className="note danger">{sourceError}</div> : null}
           </li>
 
           <li>
@@ -350,6 +368,7 @@ export function SetupWizard({
                 </span>
               ) : null}
             </div>
+            {pickError ? <div className="note danger">{pickError}</div> : null}
 
             {inspection?.exists ? (
               <div className="setup-inspect">
@@ -371,11 +390,13 @@ export function SetupWizard({
                   <span>SHA-256</span>
                   <code>{inspection.sha256 || "读取失败"}</code>
                 </div>
-                {inspection.notes.map((note) => (
-                  <div key={note} className="note warn">
-                    {note}
-                  </div>
-                ))}
+                {pickError
+                  ? null
+                  : inspection.notes.map((note) => (
+                      <div key={note} className="note warn">
+                        {note}
+                      </div>
+                    ))}
                 <div className="field">
                   <label htmlFor="expected-hash">
                     期望哈希（可选）<span className="tag">用于比对官方发布值</span>
@@ -391,27 +412,10 @@ export function SetupWizard({
                 <button
                   className="btn accent2"
                   onClick={() => void install()}
-                  disabled={
-                    busy !== null ||
-                    inspection.nonfree ||
-                    (inspection.gpl && !effectiveAllowGpl) ||
-                    (isGplVariant && !inspection.gpl)
-                  }
+                  disabled={busy !== null || pickBlocked}
                 >
-                  {busy === "install" ? "复制并复核…" : "校验通过，落位到应用数据目录"}
+                  {busy === "install" ? "复制并复核…" : pickBlocked ? "不可落位" : "校验通过，落位到应用数据目录"}
                 </button>
-                {isGplVariant && !inspection.gpl ? (
-                  <div className="note danger">
-                    GPL 版需要 GPL 构建的 FFmpeg（含 libx264 / libx265）；LGPL 构建不能安装在 GPL 版中。
-                  </div>
-                ) : !isGplVariant && inspection.gpl && !effectiveAllowGpl ? (
-                  <div className="note danger">
-                    GPL 构建被 LGPL 版拒绝。如需 x264/x265 软件编码，请改用 GPL 版（Transmutio GPL）。
-                    {flavor?.devOverrideAvailable
-                      ? "仅在本机开发时，可点击下方「允许 GPL」开发按钮。"
-                      : null}
-                  </div>
-                ) : null}
               </div>
             ) : null}
           </li>
@@ -449,8 +453,6 @@ export function SetupWizard({
             )}
           </Help>
         </div>
-
-        {error ? <div className="note danger">{error}</div> : null}
 
         <div className="setup-foot">
           <button className="btn ghost" onClick={onReprobe} disabled={probing || busy !== null}>

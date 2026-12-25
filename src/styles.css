@@ -1562,9 +1562,9 @@ body.fl-marquee {
   font-weight: 600;
   white-space: nowrap;
 }
-/* HIG 卡跨两列：它是第五个方案，不是第五套配色。 */
+/* HIG 卡与四套配色同宽：跨两列会把它拉成一条横幅，看着像另一类东西（U-121）。 */
 .palette.hig {
-  grid-column: 1 / -1;
+  grid-column: auto;
 }
 
 .group {
@@ -2833,7 +2833,9 @@ input[aria-invalid="true"],
   /* 高度随当前组内容走：8 组内容量相差很大，写死 640 会让「硬件能力」这类
      只有一条摘要的组在下方空出 200 多像素。超过上限才内部滚动。 */
   max-height: 86vh;
-  min-height: 400px;
+  /* 400 的下限让「许可策略」「预设」这类只有几行事实的组在卡片下面空出两百多像素（U-121）：
+     高度本来就该由内容决定，下限只保证卡片不被压成一条。 */
+  min-height: 344px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3095,6 +3097,13 @@ input[aria-invalid="true"],
 }
 .cap-more:hover {
   color: var(--ds-color-text);
+}
+/* 一组 kv 事实行：行间 6px（space-3），不是 settings-sec 的 16——两张卡之间才该是 16（U-121）。 */
+.kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  min-width: 0;
 }
 .kv {
   display: flex;

@@ -307,6 +307,36 @@ export function SettingsSheet({
   const effectiveFfmpegPath = (tools?.ffmpeg?.path ?? "").trim();
   const pathIgnored = settings.ffmpegPath.trim() !== "" && settings.ffmpegPath.trim() !== effectiveFfmpegPath;
 
+  /* 预设页原来只有两个按钮，右半边整块空着；这里把「这一份预设到底包含什么」摊成事实行（U-123）。 */
+  const presetDraft = collectPreset(settings.afterAction);
+  const presetPanelNames = Object.keys(presetDraft.panels);
+  const presetPanelLabel: Record<string, string> = {
+    video: "视频",
+    audio: "音频",
+    image: "图片",
+    merge: "合并",
+    mux: "混流",
+    gif: "GIF",
+    seq: "序列",
+    frames: "抽帧",
+    collage: "拼图",
+  };
+  const presetSummary = presetPanelNames.length
+    ? `${presetPanelNames.length} 类（${presetPanelNames.map((name) => presetPanelLabel[name] ?? name).join(" / ")}）`
+    : "暂无已保存的面板参数";
+  const presetConflict =
+    presetDraft.output.conflict === "overwrite" ? "覆盖" : presetDraft.output.conflict === "skip" ? "跳过" : "加序号";
+  const presetTemplate =
+    typeof presetDraft.output.nameTemplate === "string" && presetDraft.output.nameTemplate
+      ? presetDraft.output.nameTemplate
+      : "{name}";
+  const afterActionLabel =
+    settings.afterAction === "open-folder"
+      ? "自动打开输出目录"
+      : settings.afterAction === "shutdown"
+        ? "关机（需环境变量授权）"
+        : "什么都不做";
+
   const panes: Record<SectionId, ReactNode> = {
     appearance: (
       <>
@@ -317,7 +347,7 @@ export function SettingsSheet({
               onChange={(value) => onPatch({ brightness: value })}
               options={[
                 { value: "light", label: "浅色", icon: <Icon name="sun" size={14} /> },
-                { value: "dark", label: "深色（默认）", icon: <Icon name="moon" size={14} /> },
+                { value: "dark", label: "深色", icon: <Icon name="moon" size={14} /> },
                 { value: "system", label: "跟随系统", icon: <Icon name="display" size={14} /> },
               ]}
             />
@@ -356,7 +386,7 @@ export function SettingsSheet({
                   </button>
                 );
               })}
-              {/* HIG 不再是隐藏的默认值：作为第五张卡跨两列，让用户看得见、退得回。 */}
+              {/* HIG 不再是隐藏的默认值：作为第五张卡排在网格里，尺寸与其它卡一致（U-121）。 */}
               <button
                 type="button"
                 className={`palette hig ${settings.skin === "hig" ? "on" : ""}`}
@@ -412,7 +442,8 @@ export function SettingsSheet({
             >
               {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => (
                 <option key={value} value={value}>
-                  {value}（默认 4）
+                  {/* 默认值只在 4 上标一次：八档各挂「（默认 4）」是八行同样的噪音（U-122）。 */}
+                  {value === 4 ? "4（默认）" : String(value)}
                 </option>
               ))}
             </select>
@@ -495,13 +526,13 @@ export function SettingsSheet({
       <>
         <div className="settings-sec">
           <Field
-            label="可执行文件路径（留空自动查找）"
+            label="可执行文件路径"
             tag={pathIgnored ? "未生效" : undefined}
             tone="danger"
             help={
               pathIgnored
                 ? `设置里填的没有被采用：当前实际用的是 ${effectiveFfmpegPath || "自动查找结果"}。`
-                : undefined
+                : "留空时按「设置 → FFMPEG_PATH → 应用目录 → 资源目录 → PATH」顺序自动查找。"
             }
           >
             <div className="row-inline">
@@ -518,7 +549,8 @@ export function SettingsSheet({
             </div>
           </Field>
           <Field
-            label={flavor?.id === "gpl" ? "GPL 构建下载源（引导页使用）" : "LGPL 构建下载源（引导页使用）"}
+            label="构建下载源"
+            help="引导页下载 FFmpeg 时用的地址；留空用内置默认源。"
           >
             <input
               className="input"
@@ -531,6 +563,7 @@ export function SettingsSheet({
         <div className="settings-sec">
           {tools ? (
             <>
+              <div className="kv-list">
               <div className="kv">
                 <span>来源</span>
                 <b>{tools.ffmpeg?.source ?? "未找到"}</b>
@@ -549,9 +582,7 @@ export function SettingsSheet({
                   {tools.platform} / {tools.arch}（{tools.targetTriple}）
                 </b>
               </div>
-              <div className="kv">
-                <span>搜索</span>
-                <b>{tools.searchNote}</b>
+              {/* 查找顺序是排查用的，收进本组问号（U-121）：这一屏只留当前生效的事实。 */}
               </div>
               {tools.build.nonfree ? (
                 <div className="note danger">
@@ -729,49 +760,80 @@ export function SettingsSheet({
 
     license: (
       <div className="settings-sec">
-        {flavor?.requireGplBuild ? (
-          <>
-            <div className="kv">
-              <span>GPL 编码器</span>
-              <b>编译期固定：始终允许</b>
-            </div>
-            <div className="kv">
-              <span>更新通道</span>
-              <b>{flavor.updateChannel}</b>
-            </div>
-          </>
-        ) : flavor?.devOverrideAvailable ? (
-          <>
-            <SwitchRow
-              label="允许 GPL / nonfree 编码器"
-              hint="默认关闭。开启后仅在开发验证时可用 GPL 编码器（libx264/libx265）与 nonfree 组件，不得随安装包分发。"
-              on={settings.allowGplEncoders}
-              onChange={(value) => onPatch({ allowGplEncoders: value })}
-            />
-            {settings.allowGplEncoders ? (
-              <div className="note danger">
-                已开启 GPL / nonfree：当前能力表会放行 GPL 编码器。发布构建请保持关闭，并替换为 LGPL FFmpeg。
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <div className="kv">
-              <span>GPL 编码器</span>
-              <b>发布版固定拒绝</b>
-            </div>
-            <div className="kv">
-              <span>更新通道</span>
-              <b>{flavor?.updateChannel ?? "—"}</b>
-            </div>
-          </>
-        )}
+        <div className="kv-list">
+          <div className="kv">
+            <span>软件编码</span>
+            <b>{flavor?.requireGplBuild ? "libx264 / libx265 可用" : "libx264 / libx265 不可用（需 GPL 版）"}</b>
+          </div>
+          <div className="kv">
+            <span>硬件编码</span>
+            <b>随驱动探测（NVENC / QSV / AMF / VideoToolbox / VAAPI）</b>
+          </div>
+          <div className="kv">
+            <span>一律拒绝</span>
+            <b>含 nonfree 组件的构建{flavor?.requireGplBuild ? " · LGPL 构建的 FFmpeg" : " · GPL 构建的 FFmpeg"}</b>
+          </div>
+          <div className="kv">
+            <span>当前 FFmpeg</span>
+            <b>
+              {tools?.ffmpeg?.exists
+                ? `${tools.ffmpegVersion || tools.build.version || "版本未知"} · ${tools.build.nonfree ? "nonfree（不可用）" : tools.build.gpl === Boolean(flavor?.requireGplBuild) ? "与变体匹配" : "与变体不匹配，需替换"}`
+                : "未找到"}
+            </b>
+          </div>
+          <div className="kv">
+            <span>随包许可文件</span>
+            <b>
+              {flavor?.requireGplBuild
+                ? "GPL-2.0.txt / GPL-3.0.txt / THIRD-PARTY-NOTICES-GPL.txt"
+                : "LGPL-2.1.txt / LGPL-3.0.txt / THIRD-PARTY-NOTICES-LGPL.txt"}
+              （安装目录 licenses/）
+            </b>
+          </div>
+          <div className="kv">
+            <span>FFmpeg 分发</span>
+            <b>不随包分发，由使用者自行下载并落位</b>
+          </div>
+          <div className="kv">
+            <span>更新通道</span>
+            <b>{flavor?.updateChannel ?? "—"}</b>
+          </div>
+        </div>
+        {flavor?.devOverrideAvailable ? (
+          <SwitchRow
+            label="允许 GPL / nonfree 编码器"
+            hint="默认关闭。开启后仅在开发验证时可用 GPL 编码器（libx264/libx265）与 nonfree 组件，不得随安装包分发。"
+            on={settings.allowGplEncoders}
+            onChange={(value) => onPatch({ allowGplEncoders: value })}
+          />
+        ) : null}
+        {flavor?.devOverrideAvailable && settings.allowGplEncoders ? (
+          <div className="note danger">
+            已开启 GPL / nonfree：当前能力表会放行 GPL 编码器。发布构建请保持关闭，并替换为 LGPL FFmpeg。
+          </div>
+        ) : null}
       </div>
     ),
 
     preset: (
       <>
         <div className="settings-sec">
+          <div className="kv-list">
+            <div className="kv">
+              <span>面板参数</span>
+              <b>{presetSummary}</b>
+            </div>
+            <div className="kv">
+              <span>输出命名</span>
+              <b>
+                {presetTemplate} · 同名{presetConflict}
+              </b>
+            </div>
+            <div className="kv">
+              <span>批次完成后</span>
+              <b>{afterActionLabel}</b>
+            </div>
+          </div>
           <div className="row-inline">
             <button
               className="btn"
@@ -858,6 +920,7 @@ export function SettingsSheet({
 
     about: (
       <div className="settings-sec">
+        <div className="kv-list">
         <div className="kv">
           <span>版本</span>
           <b>{appVersion ? `Transmutio v${appVersion}` : "Transmutio（版本未知）"}</b>
@@ -895,6 +958,7 @@ export function SettingsSheet({
         <div className="kv">
           <span>架构</span>
           <b>{tools ? `${tools.platform}/${tools.arch}` : "—"}</b>
+        </div>
         </div>
       </div>
     ),
@@ -962,7 +1026,9 @@ export function SettingsSheet({
                   <Help>
                     {current.id === "caps" && caps
                       ? `${SECTION_HELP[current.id]}本机缓存指纹：${caps.fingerprint}`
-                      : SECTION_HELP[current.id]}
+                      : current.id === "ffmpeg" && tools
+                        ? `${SECTION_HELP[current.id]}${tools.searchNote}`
+                        : SECTION_HELP[current.id]}
                   </Help>
                 ) : null}
               </div>

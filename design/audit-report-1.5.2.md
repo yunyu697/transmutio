@@ -2123,3 +2123,54 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 - **`enqueue_jobs` 收的是 `{specs:[…]}`，不是数组。** 传数组时 IPC 报 `expected a value for key specs but the IPC call used a bytes payload` —— 这种报错完全不提形状，只在读后端签名时才看得出来。
 - 另两条属取证路线取舍：走 `plugin:dialog|open` 桩去选字幕 / 水印图并不生效（桩返回后 `open()` 仍拿到 null，真弹窗还会抢前台），所以链层改走 `enqueue_jobs`；水印面板默认是**文字水印**，「选择水印图片」按钮本来就不存在，第一版假设错了。
 
+
+---
+## 49. 设置弹窗逐页对稿；引导页失败路径就地报（批 E，2026-12-25）
+
+### 49.1 问题（改前实据，全部来自 1.8.4 旧包读数）
+
+设置弹窗七页从没逐页看过。起 1.8.4 旧包、用 `probe51-settings-panes.mjs` / `probe51b` / `probe51c` 逐页 dump 结构与尺寸，拿到四条硬证据：
+
+- **外观与语言**：pane body 670×397，五张配色卡实测宽度 294 / 294 / 294 / 294 / **596** —— `HIG 官方` 那张带 `.palette.hig { grid-column: 1 / -1 }`，被拉成横跨两整列的横幅，与另外四张不是一个尺寸，看着像「另一类东西」。
+- **许可策略**：pane 高 300，正文只有 2 行 kv（「GPL 编码器 编译期固定：始终允许」「更新通道 …」），合计 45 字，下面空 220px；这一页说不出「当前这个 FFmpeg 到底能不能用」。
+- **预设**：正文 9 个字，加两颗按钮（导出 / 导入），其余全是空白。用户点进来想问的「这份预设包含什么」一个字都没有。
+- **FFmpeg**：结果卡把「搜索　查找顺序：设置中的路径 → FFMPEG_PATH → 应用目录 → 资源目录 → PATH」整句当结论行摆着，且 kv 行之间视觉间距约 60px —— 一句话被拆成「标签 + 一句很长的结论」挤在同一行。
+
+引导页（`SetupWizard.tsx`）的问题在**位置**：`error` 是单一状态，统一渲染在 `.setup-foot` 上方，也就是卡片底部「合规与许可」之下。选错 ffmpeg 时这行落在长页屏幕外，用户看到的只是「点了没反应」；许可不符还同时有一条 `.setup-inspect .note.danger` 重复同一个结论。
+
+### 49.2 改法
+
+- `src/components/SettingsSheet.tsx`
+  - 外观页：明暗选项去掉「（默认）」；并发档位只在 4 上标默认（`4（默认）`），其余写纯数字。
+  - 许可策略页重写成七行事实：软件编码（libx264 / libx265）、硬件编码（随驱动探测）、一律拒绝（nonfree / LGPL 构建）、当前 FFmpeg（版本 + 与变体是否匹配，版本取 `tools.ffmpegVersion || tools.build.version || "版本未知"`）、随包许可文件、FFmpeg 分发（不随包，自行下载）、更新通道；`devOverride` 开关保留在同一页。
+  - 预设页补三行事实：面板参数 N 类（按 `collectPreset()` 实际导出的分组数）、输出命名 `{name}` · 同名加序号、批次完成后动作 —— 与导出内容同源，不另写一份文案。
+  - FFmpeg 页：两个 Field 的括注去掉，留空查找顺序与「引导页下载 FFmpeg 时用」都收进问号；结果卡删掉「搜索」那一行，四条读数包进 `.kv-list`；关于页 kv 同样包 `.kv-list`。
+- `src/styles.css`：`.palette.hig { grid-column: auto }`（五张卡同宽同形）；新增 `.kv-list { display:flex; flex-direction:column; gap: var(--ds-space-3) }`；`.settings-modal` 下限 400 → 344（短页不再在卡片下方空两百多像素）。
+- `src/components/SetupWizard.tsx`：`error` 拆成 `manualError`（手动下载页）/ `sourceError`（打开下载源）/ `pickError`（选文件与落位）三个状态，各自渲染在触发它的那一步 `li` 内；删掉明细里重复的许可 note 与卡片底部的 `{error ? …}` 整块；`pickBlocked` 一处供 `disabled` 与文案同读，禁用态文案「不可落位」；`pickError` 在场时不渲染 `.note.warn` 列表（结论已在红条，读数仍在 kv 行）。
+
+### 49.3 判据与反证
+
+`scripts/setup-ui-check.mjs` 新增 `openPane()` 与 5 条判据：五张配色卡等宽（`new Set(width).size === 1`）、并发档位只标一次默认、许可策略页 ≥4 行且含「当前 FFmpeg」与 nonfree、预设页 ≥3 行且含「面板参数」、每页不空（事实内容 ≥120px **或** ≥2 个可操作控件）。引导页两条场景的错误行选择器改到 `.setup-steps > li:nth-child(3) .note.danger`，并补三条正向判据：nonfree / GPL 版拒绝时按钮文案 = 「不可落位」、拒绝时 `.note.warn` = 0、`setup-card` 直挂 `.note.danger` = 0。总数 167 → **170 PASS / 0 FAIL**。
+
+判据自身修了两处，都不是「判据挡路」：①`FEATURE["许可策略"]` 还在找旧词「GPL 编码器」，而页面已改成「软件编码」；②「每页内容占满可用高度一半以上」这条阈值不成立 —— 硬件能力页是「摘要 + 展开」型，折叠态本来就只有 72px 卡片，按这条会把它判红；换成「内容 ≥120px 或 ≥2 个可操作控件」后，实测读数 `外观与语言:339px/8件 任务与输出:240px/7件 FFmpeg:318px/5件 硬件能力:72px/2件 许可策略:142px/0件 预设:138px/2件 诊断与更新:134px/3件 关于:208px/0件`。
+
+### 49.4 没做的
+
+- **U-127（open）**：内置下载清单钉死在 BtbN autobuild `N-128433-gdb8537d8cc`，上游已清掉该资源，官方直连与三面镜像全 404（见 49.5 实测）。这一轮只保证「失败原因如实出现在第一步内」，下载源策略改期（PLAN-1.9 P-15）。
+- 设置弹窗八页里，硬件能力 / 诊断与更新 / 关于三页只做了「不空」判据与逐页读数，没有重排内容。
+- 校验和不符没有走网络伪造（URL 固定 https，TLS 无法绕过），改由后端单测 `download.rs::checksum_mismatch_is_rejected_and_nothing_is_kept` 兜住，错误文案模板在 `download.rs` 的 `SHA-256 校验失败：期望 {expected}，实际 {digest}（已拒绝落盘）`。
+
+### 49.5 实机取证（官方 CLI 包，屏幕外）
+
+- 1.8.5 portable 7,966,720 B / sha256 `f245359a…16d939`；起包读数 `offscreen=True visibleMs=0 visibleSamples=0 stolen=False fgKept=True`。
+- 设置五页弹窗高 **497 / 391 / 344 / 344 / 453**（改前外观 397、许可 300），许可策略七行全显、版本如实读出 `9.1-full_build-www.gyan.dev`，卡片底贴近弹窗底；外观页五张配色卡同宽 294。
+- 引导页失败路径 `probe52-onboarding-fail.mjs` **9/9 PASS**：
+  - 下载失败：第一步内给出逐来源逐次的失败原因（`官方发布（直连 GitHub）：服务器返回 HTTP 404` ×3、`ghfast.top：tls connection init failed` ×3、`ghproxy.net` / `gh-proxy.com` 各 404 ×3），按钮从「下载中…」恢复成原标签并可点，卡片底部无错误行。
+  - 选了不合法 ffmpeg：拒绝理由「该构建为 LGPL：GPL 版需要 GPL 构建的 FFmpeg（含 libx264/libx265）」落在第三步内，落位按钮 `disabled=true` 且文案「不可落位」，许可 / 编码器 / SHA 读数仍在 kv 行。
+- 机侧原图四张：`samples/settings185-license.png`（七行事实）、`settings185-appearance.png`（五卡同宽）、`setup185-dlfail.png`（下载失败就地）、`setup185-badff-step.png`（第三步整块：红条 + 读数 + 不可落位）。
+
+### 49.6 本轮脚本自错
+
+- **Tauri 的 `window.__TAURI_INTERNALS__` 打不了桩。** 原计划用 `page.evaluate` 把 `plugin:dialog|open` 换成固定返回值来造假选文件，实测 `invoke` 是 `writable=false / configurable=false` 的自有属性，`Object.defineProperty` 直接抛 `TypeError`；换成 Proxy 替换 `window.__TAURI_INTERNALS__` 同样被拒（window 上也是不可重定义）。改成**真实系统对话框 + Win32 消息**：`EnumWindows` 按 PID 找 `#32770` → `EnumChildWindows` 找 `Edit` id=1148 写路径 → 点 `Button` id=1「打开」。全程窗口在屏幕外，`visibleMs=0`。
+- **负样本别用 GUI 程序。** 第一次拿 `notepad.exe` 当「非法 ffmpeg」，探测把它按 GUI 程序拉起来，进程工作目录正是 `dist-artifacts\gpl`；随后 `npm run build:gpl` 清产物目录直接 `EPERM`，连 `rd /s /q` 都删不掉。最后靠扫全进程 CWD（读 PEB → ProcessParameters → CurrentDirectory）才定位到那个 notepad，杀掉后恢复；之后一律用 `cmd.exe` 这类立刻退出的可执行文件。
+- **`fullPage` 截图截不到滚动容器里的下半截。** 第一版 `setup185-badff.png` 只拍到第三步开头，落位按钮在容器滚动区里没入镜；补一张元素级截图（`.setup-steps > li:nth-child(3)`）才有「红条 + 不可落位」同框的证据。

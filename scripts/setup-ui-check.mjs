@@ -602,10 +602,17 @@ async function scenarioNonfree(browser, origin, results) {
 
   const installButton = page.locator(".setup-inspect button").filter({ hasText: /落位/ });
   add("nonfree 时安装按钮禁用", await installButton.isDisabled(), "disabled=true");
-  const errorNote = await text(page, ".setup-card > .note.danger");
-  add("nonfree 拒绝原因可见", errorNote.includes("nonfree"), errorNote);
-  const innerNote = await text(page, ".setup-inspect .note.danger");
-  add("GPL 默认拒绝提示", innerNote.includes("GPL"), innerNote);
+  // U-125：禁点还不够，按钮文案不许自称「校验通过」。
+  const installLabel = (await installButton.innerText()).trim();
+  add("nonfree 时按钮不自称校验通过", installLabel === "不可落位", `label=${installLabel}`);
+  // U-124：原因必须挂在「选择 ffmpeg」那一步里，卡片底部那行在长页里根本看不到。
+  const errorNote = await text(page, ".setup-steps > li:nth-child(3) .note.danger");
+  add("nonfree 拒绝原因就地显示在选文件步骤", errorNote.includes("nonfree"), errorNote);
+  add(
+    "卡片底部不再堆错误行",
+    (await count(page, ".setup-card > .note.danger")) === 0,
+    "setup-card 直挂 .note.danger = 0",
+  );
 
   add("提供仅本机开发的显式开关", (await count(page, ".setup-steps li:has-text('仅本机开发：允许 GPL')")) === 1, "开发覆盖入口存在");
   // 引导页接管时状态栏只留 ffmpeg 状态与版本（U-95）：nonfree 的结论由引导页黄条给出，
@@ -676,11 +683,22 @@ async function scenarioGplVariant(browser, origin, results) {
   await page.locator(".setup-steps > li:nth-child(3) .setup-row button").click();
   await page.waitForSelector(".setup-inspect", { timeout: 10000 });
   const installButton = page.locator(".setup-inspect button").filter({ hasText: /落位/ });
-  const rejectNote = await text(page, ".setup-inspect .note.danger");
+  const rejectNote = await text(page, ".setup-steps > li:nth-child(3) .note.danger");
   add(
     "GPL 版拒绝 LGPL 构建",
     (await installButton.isDisabled()) && rejectNote.includes("GPL 构建"),
     `disabled=${await installButton.isDisabled()} note=${rejectNote}`,
+  );
+  add(
+    "GPL 版拒绝时按钮不自称校验通过",
+    (await installButton.innerText()).trim() === "不可落位",
+    `label=${(await installButton.innerText()).trim()}`,
+  );
+  // U-126：红条已经给了结论，后端那几条灰 note 不再堆一遍（读数仍在 kv 行里）。
+  add(
+    "拒绝时不再叠一遍灰色 note",
+    (await page.locator(".setup-steps > li:nth-child(3) .note.warn").count()) === 0,
+    `.note.warn = ${await page.locator(".setup-steps > li:nth-child(3) .note.warn").count()}`,
   );
 
   // 第二次选 GPL 构建：应放行，且安装调用固定 allowGpl=true
@@ -1148,7 +1166,7 @@ async function assertSettingsModal(page, add) {
     "任务与输出": "同时运行的任务数",
     "FFmpeg": "可执行文件路径",
     "硬件能力": "视频编码可用",
-    "许可策略": "GPL 编码器",
+    "许可策略": "软件编码",
     "预设": "导出预设",
     "诊断与更新": "导出诊断日志",
     "关于": "技术栈",
@@ -1689,6 +1707,71 @@ async function assertSettingsModal(page, add) {
   await page.waitForTimeout(120);
   const verText = (await page.locator(".settings-pane-body .kv").first().innerText()).replace(/\s+/g, " ");
   add("关于页版本不是写死 0.1.0", !/0\.1\.0/.test(verText), verText);
+
+  /* U-121~U-123：设置剩下几页逐页收口——配色卡等宽、并发档位只标一次默认、许可/预设页给事实行。 */
+  const openPane = async (label) => {
+    await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: label }).click();
+    await page.waitForTimeout(120);
+  };
+
+  await openPane("外观与语言");
+  const paletteW = await page.$$eval(".settings-pane-body .palette", (els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().width)),
+  );
+  add("外观页五张配色卡等宽（HIG 不跨两列）", new Set(paletteW).size === 1, paletteW.join(" / "));
+
+  await openPane("任务与输出");
+  const concurrencyOptions = await page.$$eval(".settings-pane-body select option", (els) =>
+    els.map((el) => (el.textContent || "").trim()),
+  );
+  add(
+    "并发档位只标一次默认值",
+    concurrencyOptions.filter((label) => /默认/.test(label)).length === 1 && concurrencyOptions.includes("4（默认）"),
+    concurrencyOptions.join(" "),
+  );
+
+  await openPane("许可策略");
+  const licRows = await page.$$eval(".settings-pane-body .kv", (els) =>
+    els.map((el) => (el.innerText || "").replace(/\s+/g, " ").trim()),
+  );
+  add(
+    "许可策略页给出编码器范围与当前构建",
+    licRows.length >= 4 && licRows.some((row) => /当前 FFmpeg/.test(row)) && licRows.some((row) => /nonfree/.test(row)),
+    licRows.join(" | ").slice(0, 180),
+  );
+
+  await openPane("预设");
+  const presetRows = await page.$$eval(".settings-pane-body .kv", (els) =>
+    els.map((el) => (el.innerText || "").replace(/\s+/g, " ").trim()),
+  );
+  add(
+    "预设页说清一份预设包含什么",
+    presetRows.length >= 3 && presetRows.some((row) => /面板参数/.test(row)),
+    presetRows.join(" | ").slice(0, 180),
+  );
+
+  /* 空页防线：一页要么有 120px 以上的事实内容，要么有 ≥2 个可操作控件。
+     只挂一行状态的那种页（1.8.4 的「许可策略」只有两行、正文 45 字）在弹窗里就是一大片白（U-121~U-123）。 */
+  const fill = [];
+  for (const label of LABELS) {
+    await openPane(label);
+    fill.push(
+      await page.evaluate(() => {
+        const body = document.querySelector(".settings-pane-body");
+        const kids = [...body.children];
+        const last = kids[kids.length - 1] || body;
+        return {
+          px: Math.round(last.getBoundingClientRect().bottom - body.getBoundingClientRect().top),
+          controls: body.querySelectorAll("button, input, select, textarea, .switch, .palette").length,
+        };
+      }),
+    );
+  }
+  add(
+    "设置每页不空：事实内容 ≥120px 或 ≥2 个可操作控件",
+    fill.every((page) => page.px >= 120 || page.controls >= 2),
+    LABELS.map((label, index) => `${label}:${fill[index].px}px/${fill[index].controls}件`).join(" "),
+  );
 
   /* 配色 × 明暗：选中/未选中的对比度与底色差，逐项实测。 */
   await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "外观与语言" }).click();
