@@ -29,7 +29,9 @@ function run({ mode, args }) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, "scripts", "preview-probe.cjs"), ...args, ...PASS_ARGS], {
       cwd: ROOT,
-      env: process.env,
+      // 单实例插件会互斥（同一 identifier 只许一份），两段并行各要一个实例：
+      // 显式打开逃生阀，让探针进程能各起一个窗口。
+      env: { ...process.env, TRANSMUTIO_ALLOW_MULTI: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const tag = mode === "skins" ? "skins  " : "default";

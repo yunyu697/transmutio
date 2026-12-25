@@ -2600,3 +2600,50 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 新包上 `probe58-head.mjs --shots` 复跑 **26 屏 PASS / FAIL 0**（每屏 `head=744x50`、`p=0`、`q=true`、`help=9~48 字`、底栏不再出现拖放句），转 GIF 那屏随之转绿；`MUTATE=2` 反证（只往「转 GIF」两屏的底栏塞回旧句）得 **24 PASS / 2 FAIL**，红在「视频/转 GIF」与「图片/图片转 GIF」——A4 拦的是真现场。`probe55-statline.mjs` 顺带读状态栏与关于页：关于页 880×357 kv=8、`版本 Transmutio v1.9.2`、状态栏破折号 0 处，原图 `samples/statline192-app.png` / `samples/statline192-about.png`。
 
 推送前还撞到一处判据自伤：`setup-ui-check` 的「加水印空清单时底栏给出口」原本要求底栏再写一遍「加入文件」，与本批「空态只说一次」的口径正面冲突，红了 1 处（200 PASS / 1 FAIL）。按既有口径修的是**覆盖对象**而不是加豁免——改成断言主区 `.wb-tip` 有出口、且底栏不再重复（`主区=… 底栏=（空）`），201 PASS / 0 FAIL。同一次推送还被封印挡住（`seal=13`：两段报告与封印不是同一份），`--judge` 两段后 `preview-seal --write` 重封，再推才放行。
+
+## 57. 第五十七轮（批 M）：只跑一个实例 + 带文件启动 + 出包前停旧实例（1.9.3）
+
+### 57.1 选题：上一轮登记的三条缺口正好是一条链路
+
+`design/PLAN-1.9.md` 的 P-01~P-34 全部 ✅、台账 open 0。第五十六轮结论里登记为候选的三条缺口（P-35 单实例、P-36 命令行 / 第二实例带文件、P-41 出包被旧实例挡住）属于同一件事——「从外面把文件或进程交给它」。逐条先实证再动手：
+
+- `src-tauri/src/main.rs` 只处理 `--version` / `-V`，其余参数丢掉；`Cargo.toml` 里没有 single-instance。
+- `scripts/build-flavor.mjs` 在构建第一步直接 `rmSync(dist-artifacts/gpl)`；第五十六轮就撞过 EPERM，靠人工 `Stop-Process` 才过。
+- `src/panels/shared.tsx:73` 的 `onDragDropEvent` 不展开目录；实测 `jobs::list` 走内存（`src-tauri/src/lib.rs:177`），任务列表不跨重启——这两条留在下一批（P-37 / P-40）。
+
+### 57.2 改动
+
+| 块 | 改什么 | 现场 |
+|---|---|---|
+| U-149 单实例 | `Cargo.toml` 加 `tauri-plugin-single-instance = "2"`（实际 2.5.5）；`lib.rs` 里 `Builder` **第一顺位**条件注册，回调把第二实例的 `argv` 交给 `deliver_open_paths` 再 `focus_main_window` | `src-tauri/Cargo.toml` / `src-tauri/src/lib.rs` |
+| U-150 带文件启动 | `main.rs` 收集 `env::args().skip(1)` → `parse_open_paths` → `run(paths)`；`lib.rs` 新增 `OpenPaths` / `parse_open_paths` / `resolve_arg` / `deliver_open_paths` / `take_open_paths`（后端只发空信号，前端来取） | `src-tauri/src/main.rs` / `src-tauri/src/lib.rs` |
+| U-150 前端落点 | 新建 `src/lib/openFiles.ts`（`kindOfPath` / `dominantKind` 多数票 / `filterByKind` / `PRIMARY_METHOD`）；`App.tsx` 订阅 `open:paths`、挂载时拉一次、冷启动静默 adopt 主方法、运行中分区不匹配只给出口 | `src/lib/openFiles.ts` / `src/lib/api.ts` / `src/App.tsx` |
+| U-151 出包前停旧实例 | `stopRunningInstances()`：列 `Transmutio*` → 逐个 `Stop-Process` → 复核 `left=`，插在清产物目录之前 | `scripts/build-flavor.mjs` |
+
+两条开关都是给验收用的，正常运行不受影响：`TRANSMUTIO_NO_FOREGROUND=1` 让 `focus_main_window` 只还原窗口、不抢键盘焦点；`TRANSMUTIO_ALLOW_MULTI=1` 让单实例插件让路——探针两段（default / skins）本来就各起一个实例并行跑，`scripts/run-parallel.mjs` 给子进程显式设这一条。
+
+### 57.3 判据与反证
+
+单测先立：`tests/open-files.test.mjs` 7 条（类型判定、多数票、平票取先出现、未知格式、三种主方法 id 在目录里存在且可用），Rust `open_paths_tests` 4 条（只留真实存在的文件、相对路径按启动目录补全、目录与 `-` 开关跳过、重复路径收敛）。
+
+机侧两条探针，都跑在屏幕外的官方 CLI 包上：
+
+| 探针 | 组 | 内容 |
+|---|---|---|
+| `probe59-single.mjs` | B1~B4 | 无参第二实例自行退出且进程仍 1；带文件第二实例退出且清单 +1；全程 `screenX ≤ -1000`；页面数恒 1 |
+| `probe60-openfile.mjs` | C1~C4 | 冷启动自动进「图片批量转换」；清单 1 行且合计行也读 1 张；窗口屏幕外；进程 1 页 1 |
+
+反证**没有**去起第二个可见窗口（那会占前台，与既定约束冲突），改成把判据的期望翻面：`MUTATE=1` 时 B1 期望「2 个进程」，实测仍 1 → 当场红在 `B1 结束后进程数 1 ≠ 2`。红来自比较本身，不是恒真。
+
+首版三处自错（都记进坑台账）：
+
+1. **单实例把并行采集踢掉了**。`npm run ship` 第一次 `default=1 / skins=1`、skins 段 `errors=3`、`captures=147/183`——后起的那段实例被单实例插件判定为「已运行」直接退出，页面里读出一堆 null。修法是给探针开逃生阀，不是回退单实例。
+2. **探针 mock 没有 `take_open_paths`**，掉进 `default: return imm(null)`，而前端把它当数组用，于是每页加载都抛一次 `Cannot read properties of null (reading 'length')`。两处一起修：前端 `Array.isArray` 收，mock 补 `case`。
+3. **清单读数写错对象**。第一版读 `.fl-counts` 里的「共 N 个」，实际清单是 `.fp-rows .fp-row`、合计行写「N 张 · …」，读出来恒为 -1。改成行数 + 合计行双读，两边对上才算数。
+4. **转交是异步的**。B2 第一版在第二实例退出码一回来就读清单，而链路是「后端入队 → 前端 take → 面板 `probeFiles` 完才渲染」，实测要 1~2 秒；改成轮询等 `base+1` 行。
+
+### 57.4 没做的
+
+- **拖文件夹展开**（P-37）、**全站常驻说明复检**（P-38）、**窗口位置与尺寸记忆**（P-39）、**任务列表跨重启**（P-40）：登记在 PLAN 下一轮。
+- **托盘常驻 / 完成通知**：需要托盘图标资源与退出语义，单列一批再说。
+- **「第二实例接管后关掉第一实例」**：与「只跑一个、已有实例接收」是两种语义，用户没提，不做。

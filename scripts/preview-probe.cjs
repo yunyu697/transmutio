@@ -1061,6 +1061,9 @@ const __SEC_LAP = () => {
             }
             case "plugin:event|unlisten":
               return imm(null);
+            case "take_open_paths":
+              // 页面挂载就会取一次外部文件；默认没有，别掉进 default 回 null
+              return imm([]);
             case "list_device_presets":
               return imm([]);
             case "app_info":

@@ -6,17 +6,20 @@
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
     // 支持 `--version` / `-V`：不启动窗口，直接输出产品名、版本与发行变体。
-    if std::env::args()
-        .skip(1)
-        .any(|a| a == "--version" || a == "-V")
-    {
+    if args.iter().any(|a| a == "--version" || a == "-V") {
         print_version();
         return;
     }
 
+    // 命令行、资源管理器「发送到」、把文件拖到 exe 图标上都会走到这里：
+    // 只收真实存在的文件路径，其余参数（将来的开关）不当作输入。
+    let paths = transmutio_lib::parse_open_paths(&args);
+
     // 不再迁移旧版 Transmutio 数据：只使用当前应用自己的数据目录。
-    transmutio_lib::run()
+    transmutio_lib::run(paths)
 }
 
 fn print_version() {

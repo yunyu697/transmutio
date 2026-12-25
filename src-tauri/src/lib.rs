@@ -28,6 +28,81 @@ use std::sync::Arc;
 use jobs::{AppState, Job, JobSpec};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// 命令行带进来的文件：先落在这里，等前端挂载好再来取（冷启动时 WebView 还没加载完，
+/// 直接 emit 会丢；只发「有新路径」的信号、由前端来 take，才不会重复投递）。
+pub struct OpenPaths(pub std::sync::Mutex<Vec<String>>);
+
+/// 有新路径可取时推给前端的信号（不带内容）。
+const OPEN_PATHS_SIGNAL: &str = "open:paths";
+
+/// 从命令行参数里挑出真实存在的文件路径。
+///
+/// 只认文件不认目录：目录展开属于「拖文件夹」那条线，命令行传目录时宁可什么都不做，
+/// 也不要静默塞一个目录进探测流程。`-` 开头一律当开关跳过，相对路径按启动目录补全。
+pub fn parse_open_paths(args: &[String]) -> Vec<String> {
+    let cwd = std::env::current_dir().ok();
+    let mut out: Vec<String> = Vec::new();
+    for arg in args {
+        let Some(text) = resolve_arg(arg, cwd.as_deref()) else {
+            continue;
+        };
+        if !out.contains(&text) {
+            out.push(text);
+        }
+    }
+    out
+}
+
+/// 单个参数 → 绝对路径（存在且是文件才算）。cwd 显式传入，方便直接测补全规则。
+fn resolve_arg(arg: &str, cwd: Option<&std::path::Path>) -> Option<String> {
+    if arg.is_empty() || arg.starts_with('-') {
+        return None;
+    }
+    let raw = std::path::Path::new(arg);
+    let abs = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        cwd?.join(raw)
+    };
+    abs.is_file().then(|| abs.to_string_lossy().to_string())
+}
+
+/// 收下路径并发信号；第二实例转交时窗口可能被最小化，顺手拉回前台。
+fn deliver_open_paths(app: &AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    if let Some(state) = app.try_state::<OpenPaths>() {
+        if let Ok(mut guard) = state.0.lock() {
+            for path in paths {
+                if !guard.contains(&path) {
+                    guard.push(path);
+                }
+            }
+        }
+    }
+    let _ = app.emit(OPEN_PATHS_SIGNAL, ());
+}
+
+fn focus_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        // 屏幕外验收要求整个过程中不占前台（键盘焦点也算）：置 1 时只恢复窗口、不抢焦点。
+        // 正常双击 / 带文件启动没有这个变量，照常聚焦。
+        if std::env::var("TRANSMUTIO_NO_FOREGROUND").ok().as_deref() == Some("1") {
+            return;
+        }
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn take_open_paths(state: State<'_, OpenPaths>) -> Result<Vec<String>, String> {
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+    Ok(std::mem::take(&mut *guard))
+}
+
 /// 批次结束动作的真实执行器：打开目录用 opener 插件；关机默认禁用，
 /// 只有 `TRANSMUTIO_ALLOW_SHUTDOWN=1` 时才下发（构造命令的测试不受影响）。
 fn after_hook(app: AppHandle) -> impl Fn(&str, &str) + Send + Sync + 'static {
@@ -439,14 +514,33 @@ fn install_panic_hook() {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
+pub fn run(open_paths: Vec<String>) {
     install_panic_hook();
     let mut context = tauri::generate_context!();
     window_chrome::preset_window_config(&mut context);
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // 单实例必须第一个注册：插件要在其它插件建立 IPC 之前抢占命名通道，
+    // 否则第二个实例会先建出自己的窗口再被判为「已运行」，白闪一下。
+    // 探针两段（default / skins）本来就是各起一个实例并行跑，单实例会把后起的那段
+    // 直接踢掉（采集缺场景、页面里读出 null）——给一条显式逃生阀，只有探针会用它；
+    // 正常运行不设这个变量，就永远是单实例。
+    if std::env::var("TRANSMUTIO_ALLOW_MULTI").as_deref() != Ok("1") {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // argv[0] 是 exe 自身路径，剩下的才是文件。
+            let forwarded = if argv.len() > 1 {
+                parse_open_paths(&argv[1..])
+            } else {
+                Vec::new()
+            };
+            deliver_open_paths(app, forwarded);
+            focus_main_window(app);
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Arc::new(AppState::default()))
+        .manage(OpenPaths(std::sync::Mutex::new(open_paths)))
         .setup(|app| {
             let handle = app.handle().clone();
             // 窗口创建后补齐标题栏颜色；底色与明暗已在创建前按上次设置写进窗口配置。
@@ -487,6 +581,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             clipboard::clipboard_read_text,
             clipboard::clipboard_write_text,
+            take_open_paths,
             resolve_tools,
             probe_capabilities,
             probe_files,
@@ -536,4 +631,57 @@ pub fn run() {
         ])
         .run(context)
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod open_paths_tests {
+    use super::{parse_open_paths, resolve_arg};
+
+    fn temp_file(tag: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("transmutio-open-{}-{tag}.txt", std::process::id()));
+        std::fs::write(&path, b"x").expect("写临时文件");
+        path
+    }
+
+    #[test]
+    fn keeps_existing_files_only() {
+        let file = temp_file("keep");
+        let args = vec![
+            "--flag".to_string(),
+            file.to_string_lossy().to_string(),
+            "D:\\definitely\\not\\here.mp4".to_string(),
+        ];
+        let got = parse_open_paths(&args);
+        assert_eq!(got.len(), 1, "只应留下真实存在的那个文件：{got:?}");
+        assert!(got[0].ends_with(".txt"));
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn relative_path_resolves_against_cwd() {
+        let file = temp_file("rel");
+        let dir = file.parent().expect("临时目录").to_path_buf();
+        let name = file.file_name().unwrap().to_string_lossy().to_string();
+        // 直接测补全规则：cwd 显式传入，不去改进程的当前目录（并行测试会互相干扰）。
+        let got = resolve_arg(&name, Some(&dir));
+        assert_eq!(got.as_deref().map(|s| s.ends_with(&name)), Some(true), "相对路径应按 cwd 补全：{got:?}");
+        assert_eq!(resolve_arg(&name, None), None, "没有 cwd 时相对路径无从解析");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn dirs_and_flags_are_skipped() {
+        let dir = std::env::temp_dir();
+        assert!(parse_open_paths(&[dir.to_string_lossy().to_string()]).is_empty());
+        assert_eq!(resolve_arg("--watch", Some(&dir)), None);
+        assert_eq!(resolve_arg("", Some(&dir)), None);
+    }
+
+    #[test]
+    fn duplicates_collapse() {
+        let file = temp_file("dup");
+        let path = file.to_string_lossy().to_string();
+        assert_eq!(parse_open_paths(&[path.clone(), path]).len(), 1);
+        let _ = std::fs::remove_file(&file);
+    }
 }

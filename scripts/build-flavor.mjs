@@ -111,7 +111,48 @@ if (flavor === "lgpl" && (preflight.allowGpl !== false || preflight.requireGplBu
   process.exit(1);
 }
 
+/**
+ * 出包前停掉还在跑的旧实例。
+ *
+ * 便携包就是从 `dist-artifacts/<flavor>` 里启动的，进程开着时 rmSync 会 EPERM，
+ * 构建在第一步就红（DT-2194 就是人工 Stop-Process 才过的）。这里先列再停，
+ * 让失败原因只剩真问题。真要保留实例时置 TRANSMUTIO_KEEP_INSTANCES=1。
+ */
+function stopRunningInstances() {
+  if (process.platform !== "win32") return;
+  if (process.env.TRANSMUTIO_KEEP_INSTANCES === "1") {
+    console.log("[dist] 按 TRANSMUTIO_KEEP_INSTANCES=1 跳过停实例");
+    return;
+  }
+  const ps = [
+    "$name = 'Transmutio*'",
+    "$running = @(Get-Process -Name $name -ErrorAction SilentlyContinue)",
+    "foreach ($p in $running) { 'pid=' + $p.Id + ' name=' + $p.ProcessName }",
+    "if ($running.Count -gt 0) { $running | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800 }",
+    "$left = @(Get-Process -Name $name -ErrorAction SilentlyContinue)",
+    "'left=' + $left.Count",
+  ].join("; ");
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    encoding: "utf8",
+  });
+  const lines = (result.stdout || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const killed = lines.filter((line) => line.startsWith("pid="));
+  const left = lines.find((line) => line.startsWith("left="));
+  if (killed.length) {
+    console.log(`[dist] 已结束占用实例 ${killed.length} 个：${killed.join(" / ")}`);
+  } else {
+    console.log("[dist] 没有占用实例");
+  }
+  if (left && left !== "left=0") {
+    console.error(`[dist] 仍有实例未退出（${left}）：产物目录可能被占用，构建会失败`);
+  }
+}
+
 // 1) 清理本变体的产物目录 + 共享的 bundle 目录（另一个 dist-artifacts 目录不动）
+stopRunningInstances();
 rmSync(distDir, { recursive: true, force: true });
 mkdirSync(distDir, { recursive: true });
 rmSync(bundleDir, { recursive: true, force: true });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import { createTaskQueue } from "@transmutio/task-queue";
 import { api, type Capabilities, type FlavorInfo, type Job, type ToolsInfo } from "./lib/api";
 import { settingsStore, syncTheme, type Settings } from "./lib/settings";
@@ -21,6 +22,8 @@ import { ImagePanel } from "./panels/ImagePanel";
 import { AvifPanel, CollagePanel, ExifPanel, FramesPanel, SequencePanel } from "./panels/AdvancedPanels";
 import { applyPreset, lastPresetFor, panelKeyFor } from "./lib/presets";
 import { readNamespaced, writeNamespaced } from "./lib/storage";
+import { dominantKind, filterByKind, PRIMARY_METHOD, type OpenKind } from "./lib/openFiles";
+import { routeDrop } from "./lib/fileDropTarget";
 
 type ToastKind = "ok" | "error" | "info";
 interface Toast {
@@ -83,6 +86,12 @@ export default function App() {
   const [toastBottom, setToastBottom] = useState<number | null>(null);
   /** 应用预设后递增，用于重建面板以读取新的 localStorage 参数。 */
   const [presetNonce, setPresetNonce] = useState(0);
+  /** 命令行 / 第二个实例送进来的文件，还没投进任何面板队列时暂存在这里。 */
+  const pendingOpen = useRef<string[]>([]);
+  /** 每次取到新路径递增，用来触发一次投递尝试。 */
+  const [openToken, setOpenToken] = useState(0);
+  /** 已经提示过「这批文件不在当前方法里」的签名，避免同一批反复弹。 */
+  const openNotice = useRef("");
 
   const taskQueue = useMemo(() => createTaskQueue(createTauriTransport()), []);
   const taskState = useSyncExternalStore(
@@ -108,6 +117,21 @@ export default function App() {
     settingsStore.set(patch);
     setSettings(settingsStore.get());
   }, []);
+
+  /**
+   * 静默切方法：外部送进来的文件要有个落点，但不该顺带弹「已载入上次预设」——
+   * 那会把「文件已加入 / 已跳过」的反馈挤掉。预设只在用户自己点方法时才载入。
+   */
+  const adoptMethod = useCallback(
+    (method: MethodDef) => {
+      setActiveSection(method.sectionId);
+      setSearch("");
+      setPhase("edit");
+      patchSettings({ lastSection: method.sectionId });
+      setActiveMethod(method);
+    },
+    [patchSettings],
+  );
 
   // 主题：明暗、配色、皮肤三者分开持久化，运行时解析成 data-theme + data-palette + data-skin
   useEffect(() => {
@@ -490,6 +514,84 @@ export default function App() {
     : query
       ? "search"
       : `method:${shownMethod?.id ?? "none"}`;
+
+  /**
+   * 后端只发「有新路径」的信号，内容在这里取：冷启动时 WebView 还没加载完，
+   * 直接推内容会丢；由前端来取，重复通知也不会重复入列。
+   */
+  const pullOpenPaths = useCallback(async () => {
+    let paths: string[] = [];
+    try {
+      // 后端正常回数组；探针 mock 没这条命令时会回 null，一个「没有外部文件」的正常状态
+      // 不该在页面里抛异常，所以这里按数组收。
+      const taken = await api.takeOpenPaths();
+      if (Array.isArray(taken)) paths = taken;
+    } catch {
+      return;
+    }
+    if (!paths.length) return;
+    pendingOpen.current = [
+      ...pendingOpen.current,
+      ...paths.filter((path) => !pendingOpen.current.includes(path)),
+    ];
+    setOpenToken((token) => token + 1);
+  }, []);
+
+  useEffect(() => {
+    void pullOpenPaths();
+    const subscription = listen("open:paths", () => {
+      void pullOpenPaths();
+    });
+    return () => {
+      void subscription.then((off) => off());
+    };
+  }, [pullOpenPaths]);
+
+  // 外部送进来的文件：先按类型选落点，再等面板把队列注册好之后投进去。
+  useEffect(() => {
+    if (!openToken) return;
+    const paths = pendingOpen.current;
+    if (!paths.length) return;
+    const kind = dominantKind(paths) as OpenKind | null;
+    const target = kind ? findMethod(PRIMARY_METHOD[kind]) : null;
+    if (!kind || !target) {
+      pendingOpen.current = [];
+      toast("这些文件不支持，没有加入", "error");
+      return;
+    }
+    const here = (activeMethod?.sectionId ?? null) as OpenKind | null;
+    if (here !== kind) {
+      // 冷启动：还没进任何方法，直接进该类型的主方法，别让人先点一下才看见文件。
+      if (here === null) {
+        adoptMethod(target);
+        return;
+      }
+      // 运行中当前方法不处理这类文件：不擅自换方法（会清掉面板里已加的文件），只给出口。
+      const signature = `${kind}:${paths.join("|")}`;
+      if (openNotice.current !== signature) {
+        openNotice.current = signature;
+        toast(`这 ${paths.length} 个文件属于${target.title}`, "info", {
+          label: `切到${target.title}`,
+          run: () => adoptMethod(target),
+        });
+      }
+      return;
+    }
+    // 分区对上了：投给当前方法的队列；面板刚重建时可能还没注册，重试几次再放弃。
+    const batch = filterByKind(paths, kind);
+    let tries = 0;
+    let timer = window.setTimeout(function deliver() {
+      void routeDrop(batch, null).then((ok) => {
+        if (ok) {
+          pendingOpen.current = pendingOpen.current.filter((path) => !batch.includes(path));
+          openNotice.current = "";
+          return;
+        }
+        if (tries++ < 3) timer = window.setTimeout(deliver, 150);
+      });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [openToken, activeMethod, adoptMethod, toast]);
 
   const renderPanel = () => {
     // 搜索态才出结果列表；常态下中栏永远是「当前方法」的参数面板，

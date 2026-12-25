@@ -761,6 +761,8 @@ export interface AudioPeaks {
 
 export const api = {
   flavorInfo: () => invoke<FlavorInfo>("flavor_info"),
+  /** 取走命令行 / 第二实例转交进来的文件（后端只发「有新路径」信号，内容由前端来取）。 */
+  takeOpenPaths: () => invoke<string[]>("take_open_paths"),
   /** 中栏「等效命令」：后端用执行期同一组 build_* 生成 argv，返回 null 表示该方法不支持预览。 */
   previewCommand: (spec: CommandPreviewSpec) =>
     invoke<string | null>("preview_command", { spec }),

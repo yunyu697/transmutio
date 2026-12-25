@@ -1,6 +1,8 @@
 # 启动实机包做验收，但窗口从头到尾不出现在桌面、也不抢前台。
 #
-# 用法：pwsh -NoProfile -File design\audit\launch-behind.ps1 -Exe "<包路径>" [-Wait 16]
+# 用法：pwsh -NoProfile -File design\audit\launch-behind.ps1 -Exe "<包路径>" [-Wait 16] [-ExeArgs "<文件路径>"]
+#
+# -ExeArgs：命令行带文件启动的取证（P-36）。只传文件路径，别传开关。
 #
 # 历史（U-71 / U-75）：
 #   1.0 先睡 -Wait 秒再摆位            → 窗口在屏幕正中亮十几秒
@@ -10,12 +12,16 @@
 #   4.0（本版）EnumWindows 直接按 PID 拿顶层窗口句柄，窗口还没显示就先摆到屏幕外，
 #       再按 50ms 采样真实矩形统计「在屏幕内的可见毫秒数」，结束时报数。
 param(
-  [Parameter(Mandatory = $true)][string]$Exe,
+  # 给 -Exe 就是「起一个新进程再摆走」；给 -ProcessId 就是「把已经在跑的进程摆走」（反证旧包时用）。
+  [string]$Exe = "",
+  [int]$ProcessId = 0,
   [int]$Wait = 16,
   [int]$Width = 1400,
   [int]$Height = 880,
+  [string]$ExeArgs = "",
   [switch]$Keep
 )
+if (-not $Exe -and $ProcessId -le 0) { throw "要么给 -Exe，要么给 -ProcessId" }
 
 Add-Type -Language CSharp @"
 using System;
@@ -81,9 +87,20 @@ $screenW = [WinBehind]::GetSystemMetrics(0)
 $screenH = [WinBehind]::GetSystemMetrics(1)
 
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222 --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
+# 单实例会把窗口拉回前台（P-35 的行为）：验收期间必须关掉，否则第二实例一起来就抢焦点。
+$env:TRANSMUTIO_NO_FOREGROUND = "1"
 
 $launchAt = Get-Date
-$proc = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -WindowStyle Minimized -PassThru
+$procId = if ($ProcessId -gt 0) {
+  $ProcessId
+} else {
+  $started = if ($ExeArgs) {
+    Start-Process -FilePath $Exe -ArgumentList $ExeArgs -WorkingDirectory (Split-Path $Exe) -WindowStyle Minimized -PassThru
+  } else {
+    Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -WindowStyle Minimized -PassThru
+  }
+  $started.Id
+}
 
 $visibleMs = 0
 $visibleSamples = 0
@@ -94,7 +111,7 @@ $reclaimed = 0
 
 # 主循环：每 50ms 拿一次该 PID 的顶层窗口，先摆位再显示，最后统计可见时间。
 while (((Get-Date) - $launchAt).TotalSeconds -lt $Wait) {
-  foreach ($h in [WinBehind]::TopWindows([uint32]$proc.Id)) {
+  foreach ($h in [WinBehind]::TopWindows([uint32]$procId)) {
     # 先摆位（显式尺寸：最小化创建时窗口还没拿到真实大小，量到过 13×13）
     [void][WinBehind]::SetWindowPos($h, [IntPtr]::Zero, $OFF, $OFF, $Width, $Height, ([WinBehind]::SWP_NOACTIVATE -bor [WinBehind]::SWP_NOZORDER))
     $positioned++
@@ -140,7 +157,7 @@ if ($stolen) {
 $kept = -not ([WinBehind]::GetForegroundWindow() -eq $hwndMain)
 $off = ($rect.R -le 0) -or ($rect.L -ge $screenW) -or ($rect.B -le 0)
 
-"pid=$($proc.Id) hwnd=$hwndMain rect=$($rect.L),$($rect.T),$($rect.R),$($rect.B) offscreen=$off visibleMs=$visibleMs visibleSamples=$visibleSamples positioned=$positioned reclaimed=$reclaimed stolen=$stolen fgKept=$kept"
+"pid=$procId hwnd=$hwndMain rect=$($rect.L),$($rect.T),$($rect.R),$($rect.B) offscreen=$off visibleMs=$visibleMs visibleSamples=$visibleSamples positioned=$positioned reclaimed=$reclaimed stolen=$stolen fgKept=$kept"
 if (-not $off) { "WARN 窗口停留在屏幕内（rect 与屏幕相交）" }
 if ($visibleMs -gt 0) { "WARN 采样到窗口在屏幕内 $visibleMs ms（$visibleSamples 帧），验收过程被看见了" }
 if (-not $kept) { "WARN 前台没还回去，用户窗口被压到后面" }
