@@ -1259,10 +1259,9 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>{methodId === "video-watermark" ? "添加水印" : methodId === "video-subtitle" ? "添加字幕" : methodId === "video-compress" ? "视频压缩" : methodId === "video-crop" ? "画面裁剪" : methodId === "video-split" ? "视频分割" : "视频转码"}</h1>
-            <p>{findMethod(methodId)?.desc}</p>
-          </div>
+          <h1>{methodId === "video-watermark" ? "添加水印" : methodId === "video-subtitle" ? "添加字幕" : methodId === "video-compress" ? "视频压缩" : methodId === "video-crop" ? "画面裁剪" : methodId === "video-split" ? "视频分割" : "视频转码"}</h1>
+          {/* 标题下那行说明改挂问号：26 个方法各占一行 18px，常驻等于在主区顶部压一条说明墙。 */}
+          <Help>{findMethod(methodId)?.desc}</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {subtitleSpec ? (

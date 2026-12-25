@@ -1,14 +1,14 @@
 {
   "name": "transmutio",
   "private": true,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "type": "module",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:colors && node scripts/check-placeholder-units.mjs && node scripts/check-px-readout.mjs && node scripts/check-pct-readout.mjs && node scripts/check-measure-imports.mjs && tsc --noEmit && vite build",
+    "build": "npm run check:colors && node scripts/check-placeholder-units.mjs && node scripts/check-px-readout.mjs && node scripts/check-pct-readout.mjs && node scripts/check-head-line.mjs && node scripts/check-measure-imports.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "app:dev": "tauri dev",

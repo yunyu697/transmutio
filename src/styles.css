@@ -877,11 +877,6 @@ button {
   line-height: 1.2;
   font-weight: var(--ds-font-weight-600);
 }
-.wb-head p {
-  margin: var(--ds-space-1) 0 0;
-  font-size: var(--ds-type-role-body);
-  color: var(--ds-color-text-muted);
-}
 
 
 

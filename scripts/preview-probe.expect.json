@@ -23,7 +23,7 @@
         ],
         "wbStage": [
           879,
-          709
+          727
         ],
         "insp": [
           320,
@@ -33,11 +33,11 @@
         "workbench": "880px 320px",
         "stage": [
           847,
-          689
+          707
         ],
         "pview": [
           845,
-          564
+          582
         ],
         "canvas": [
           829,
@@ -55,7 +55,7 @@
       "字幕 挂上": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -104,7 +104,7 @@
       "视频裁剪 比例框": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -127,7 +127,7 @@
       "视频水印 落点": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -141,7 +141,7 @@
       "GIF 初始": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -158,7 +158,7 @@
       "GIF 拖完右端": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -175,7 +175,7 @@
       "分割 空分段": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -190,7 +190,7 @@
       "分割 三段": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -216,7 +216,7 @@
       "合并 三文件": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -232,7 +232,7 @@
       "混流 视频+音频": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -247,7 +247,7 @@
       "裁剪 按比例": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -355,7 +355,7 @@
           759,
           20,
           327,
-          236
+          218
         ],
         "pathLen": 2632,
         "head": "<svg class=\"pv-wave\" viewBox=\"0 0 1000 100\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><path d=\"M0.0,49.1L1.1,49.1L2.2,49.1L3.3,49.1L4.4,49.1L5.6,49.1L6.7,49"
@@ -418,10 +418,10 @@
       "混音 输入清单几何": {
         "box": [
           847,
-          442
+          460
         ],
         "mainH": 773,
-        "ulH": 413,
+        "ulH": 431,
         "ulScrollable": false,
         "liH": 59,
         "thumb": [
@@ -1476,8 +1476,8 @@
         "clientH": 280,
         "clipped": false,
         "helpIn": {
-          "qBottom": 410,
-          "gfBottom": 411,
+          "qBottom": 392,
+          "gfBottom": 393,
           "inside": true
         }
       },
@@ -1497,7 +1497,7 @@
         "h1": "图片拼图",
         "cl": null,
         "btn": "加入文件",
-        "hint": "0 张 · 拖图片进来，或点「加入文件」按当前版式排版"
+        "hint": ""
       },
       "拼图 默认 2x2": {
         "cl": [
@@ -1651,7 +1651,7 @@
         "h1": "图片转 AVIF",
         "av": null,
         "btn": "加入文件",
-        "hint": "0 张 · 拖图片进来，或点「加入文件」"
+        "hint": ""
       },
       "AVIF 默认": {
         "av": [
@@ -1775,7 +1775,7 @@
         "h1": "EXIF 元数据写入",
         "ex": null,
         "btn": "加入文件",
-        "hint": "0 张 · 拖图片进来，或点「加入文件」"
+        "hint": ""
       },
       "EXIF 无字段": {
         "sub": "0 个字段 · 只写副本 · 写完逐项回读",
@@ -3127,7 +3127,7 @@
         ],
         "wbStage": [
           879,
-          709
+          727
         ],
         "insp": [
           320,
@@ -3137,11 +3137,11 @@
         "workbench": "880px 320px",
         "stage": [
           847,
-          689
+          707
         ],
         "pview": [
           845,
-          564
+          582
         ],
         "canvas": [
           829,
@@ -3159,7 +3159,7 @@
       "字幕 挂上": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -3208,7 +3208,7 @@
       "视频裁剪 比例框": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -3231,7 +3231,7 @@
       "视频水印 落点": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -3245,7 +3245,7 @@
       "GIF 初始": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -3262,7 +3262,7 @@
       "GIF 拖完右端": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -3279,7 +3279,7 @@
       "分割 空分段": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -3294,7 +3294,7 @@
       "分割 三段": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -3320,7 +3320,7 @@
       "合并 三文件": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -3336,7 +3336,7 @@
       "混流 视频+音频": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 2,
         "clips": [
@@ -3351,7 +3351,7 @@
       "裁剪 按比例": {
         "stage": [
           847,
-          689
+          707
         ],
         "tracks": 1,
         "clips": [
@@ -3459,7 +3459,7 @@
           759,
           20,
           327,
-          236
+          218
         ],
         "pathLen": 2632,
         "head": "<svg class=\"pv-wave\" viewBox=\"0 0 1000 100\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><path d=\"M0.0,49.1L1.1,49.1L2.2,49.1L3.3,49.1L4.4,49.1L5.6,49.1L6.7,49"
@@ -3522,10 +3522,10 @@
       "混音 输入清单几何": {
         "box": [
           847,
-          442
+          460
         ],
         "mainH": 773,
-        "ulH": 413,
+        "ulH": 431,
         "ulScrollable": false,
         "liH": 59,
         "thumb": [
@@ -4580,8 +4580,8 @@
         "clientH": 280,
         "clipped": false,
         "helpIn": {
-          "qBottom": 410,
-          "gfBottom": 411,
+          "qBottom": 392,
+          "gfBottom": 393,
           "inside": true
         }
       },
@@ -4601,7 +4601,7 @@
         "h1": "图片拼图",
         "cl": null,
         "btn": "加入文件",
-        "hint": "0 张 · 拖图片进来，或点「加入文件」按当前版式排版"
+        "hint": ""
       },
       "拼图 默认 2x2": {
         "cl": [
@@ -4755,7 +4755,7 @@
         "h1": "图片转 AVIF",
         "av": null,
         "btn": "加入文件",
-        "hint": "0 张 · 拖图片进来，或点「加入文件」"
+        "hint": ""
       },
       "AVIF 默认": {
         "av": [
@@ -4879,7 +4879,7 @@
         "h1": "EXIF 元数据写入",
         "ex": null,
         "btn": "加入文件",
-        "hint": "0 张 · 拖图片进来，或点「加入文件」"
+        "hint": ""
       },
       "EXIF 无字段": {
         "sub": "0 个字段 · 只写副本 · 写完逐项回读",
@@ -5970,7 +5970,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-25T08:01:25.516Z",
+  "updatedAt": "2026-12-25T10:07:01.880Z",
   "env": {
     "default": {
       "platform": "win32-x64",
@@ -6002,98 +6002,6 @@
     }
   },
   "history": [
-    {
-      "at": "2026-12-23T16:25:28.253Z",
-      "mode": "default",
-      "via": "accept",
-      "head": "23d6678",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "159",
-        "node": "22.23.2"
-      },
-      "changeCount": 8,
-      "changes": [
-        "序列默认.card[1]  328 → 240",
-        "序列默认.head[1]  49 → 69",
-        "序列默认.foot  基线是数组，实际是 object",
-        "序列默认.sub  \"24 fps · 每张 42 ms\" → \"24 fps · 每张 42 ms?每张图出 1 帧：成片时长 = 张数 ÷ 帧率，改帧率只改快慢，不改顺序。 顺序由文件名编号决定，和加入清单的顺序无关；编号必须从列表第一张起连续，缺一张后端就会拒单。 画幅统一默认「等比缩进 + 居中补黑」；混合比例想铺满就把「多余部分」改成裁切填满——居中裁掉超出部分，不拉伸。\"",
-        "序列 1 张.card[1]  467 → 379",
-        "序列 1 张.room.stage[1]  491 → 403",
-        "序列 2 张.card[1]  439 → 351",
-        "序列 2 张.room.stage[1]  463 → 375"
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
-    {
-      "at": "2026-12-23T16:25:33.054Z",
-      "mode": "skins",
-      "via": "accept",
-      "head": "23d6678",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "159",
-        "node": "22.23.2"
-      },
-      "changeCount": 12,
-      "changes": [
-        "序列默认.card[1]  328 → 240",
-        "序列默认.head[1]  49 → 69",
-        "序列默认.foot  基线是数组，实际是 object",
-        "序列默认.sub  \"24 fps · 每张 42 ms\" → \"24 fps · 每张 42 ms?每张图出 1 帧：成片时长 = 张数 ÷ 帧率，改帧率只改快慢，不改顺序。 顺序由文件名编号决定，和加入清单的顺序无关；编号必须从列表第一张起连续，缺一张后端就会拒单。 画幅统一默认「等比缩进 + 居中补黑」；混合比例想铺满就把「多余部分」改成裁切填满——居中裁掉超出部分，不拉伸。\"",
-        "序列 1 张.card[1]  467 → 379",
-        "序列 1 张.room.stage[1]  491 → 403",
-        "序列 2 张.card[1]  439 → 351",
-        "序列 2 张.room.stage[1]  463 → 375",
-        "皮肤 序列 hig.card[1]  375 → 287",
-        "皮肤 序列 hig.noteColor  缺失（基线有、这次没采到）",
-        "皮肤 序列 brand.card[1]  390 → 302",
-        "皮肤 序列 brand.noteColor  缺失（基线有、这次没采到）"
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
-    {
-      "at": "2026-12-23T16:44:58.848Z",
-      "mode": "default",
-      "via": "accept",
-      "head": "fe5feba",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "159",
-        "node": "22.23.2"
-      },
-      "changeCount": 1,
-      "changes": [
-        "序列默认.foot  缺失（基线有、这次没采到）"
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
-    {
-      "at": "2026-12-23T16:44:59.890Z",
-      "mode": "skins",
-      "via": "accept",
-      "head": "fe5feba",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "159",
-        "node": "22.23.2"
-      },
-      "changeCount": 3,
-      "changes": [
-        "序列默认.foot  缺失（基线有、这次没采到）",
-        "皮肤 序列 hig.noteColor  新增（基线没有、这次多出来）",
-        "皮肤 序列 brand.noteColor  新增（基线没有、这次多出来）"
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
     {
       "at": "2026-12-23T19:59:47.805Z",
       "mode": "default",
@@ -6446,6 +6354,114 @@
       "envForced": false,
       "envDiff": null,
       "note": null
+    },
+    {
+      "at": "2026-12-25T10:06:03.862Z",
+      "mode": "default",
+      "via": "accept",
+      "head": "359d5a9",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "26.15.1"
+      },
+      "changeCount": 21,
+      "changes": [
+        "初始.wbStage[1]  709 → 727",
+        "初始.stage[1]  689 → 707",
+        "初始.pview[1]  564 → 582",
+        "字幕 挂上.stage[1]  689 → 707",
+        "视频裁剪 比例框.stage[1]  689 → 707",
+        "视频水印 落点.stage[1]  689 → 707",
+        "GIF 初始.stage[1]  689 → 707",
+        "GIF 拖完右端.stage[1]  689 → 707",
+        "分割 空分段.stage[1]  689 → 707",
+        "分割 三段.stage[1]  689 → 707",
+        "合并 三文件.stage[1]  689 → 707",
+        "混流 视频+音频.stage[1]  689 → 707",
+        "裁剪 按比例.stage[1]  689 → 707",
+        "截取 波形.pathRect[3]  236 → 218",
+        "混音 输入清单几何.box[1]  442 → 460",
+        "混音 输入清单几何.ulH  413 → 431",
+        "GIF 卡适配.helpIn.qBottom  410 → 392",
+        "GIF 卡适配.helpIn.gfBottom  411 → 393",
+        "拼图 空态.hint  \"0 张 · 拖图片进来，或点「加入文件」按当前版式排版\" → \"\"",
+        "AVIF 空态.hint  \"0 张 · 拖图片进来，或点「加入文件」\" → \"\"",
+        "EXIF 空态.hint  \"0 张 · 拖图片进来，或点「加入文件」\" → \"\""
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
+    },
+    {
+      "at": "2026-12-25T10:06:05.119Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "359d5a9",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "26.15.1"
+      },
+      "changeCount": 21,
+      "changes": [
+        "初始.wbStage[1]  709 → 727",
+        "初始.stage[1]  689 → 707",
+        "初始.pview[1]  564 → 582",
+        "字幕 挂上.stage[1]  689 → 707",
+        "视频裁剪 比例框.stage[1]  689 → 707",
+        "视频水印 落点.stage[1]  689 → 707",
+        "GIF 初始.stage[1]  689 → 707",
+        "GIF 拖完右端.stage[1]  689 → 707",
+        "分割 空分段.stage[1]  689 → 707",
+        "分割 三段.stage[1]  689 → 707",
+        "合并 三文件.stage[1]  689 → 707",
+        "混流 视频+音频.stage[1]  689 → 707",
+        "裁剪 按比例.stage[1]  689 → 707",
+        "截取 波形.pathRect[3]  236 → 218",
+        "混音 输入清单几何.box[1]  442 → 460",
+        "混音 输入清单几何.ulH  413 → 431",
+        "GIF 卡适配.helpIn.qBottom  410 → 392",
+        "GIF 卡适配.helpIn.gfBottom  411 → 393",
+        "拼图 空态.hint  \"0 张 · 拖图片进来，或点「加入文件」按当前版式排版\" → \"\"",
+        "AVIF 空态.hint  \"0 张 · 拖图片进来，或点「加入文件」\" → \"\"",
+        "EXIF 空态.hint  \"0 张 · 拖图片进来，或点「加入文件」\" → \"\""
+      ],
+      "envForced": false,
+      "envDiff": null,
+      "note": null
+    },
+    {
+      "at": "2026-12-25T10:07:00.673Z",
+      "mode": "default",
+      "via": "accept",
+      "head": "359d5a9",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "26.15.1"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "envForced": false,
+      "envDiff": null,
+      "note": "无字段变化（初始化 history 或重定环境）"
+    },
+    {
+      "at": "2026-12-25T10:07:01.880Z",
+      "mode": "skins",
+      "via": "accept",
+      "head": "359d5a9",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "26.15.1"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "envForced": false,
+      "envDiff": null,
+      "note": "无字段变化（初始化 history 或重定环境）"
     }
   ]
 }

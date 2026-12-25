@@ -16,6 +16,7 @@ import {
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
+import { Help } from "../components/Help";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
 import { dur, durFamily, framerate, pxOf, timecode } from "../lib/measure";
@@ -205,10 +206,8 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>视频合并</h1>
-            <p>{findMethod(methodId)?.desc}</p>
-          </div>
+          <h1>视频合并</h1>
+          <Help>{findMethod(methodId)?.desc}</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {stageSpec ? (
@@ -504,10 +503,8 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>替换 / 添加音轨</h1>
-            <p>{findMethod(methodId)?.desc}</p>
-          </div>
+          <h1>替换 / 添加音轨</h1>
+          <Help>{findMethod(methodId)?.desc}</Help>
         </div>
         {video.notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{video.notice}</div> : null}
         {audio.notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{audio.notice}</div> : null}
@@ -772,10 +769,8 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>视频转 GIF</h1>
-            <p>{findMethod(methodId)?.desc}</p>
-          </div>
+          <h1>视频转 GIF</h1>
+          <Help>{findMethod(methodId)?.desc}</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {stageSpec ? (
@@ -886,7 +881,8 @@ export function GifPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           {usable.length ? (
             `已选 ${usable.length} 个文件 · 源总时长 ${dur(totalDuration)}${perFileDuration ? ` · 每个截取 ${dur(perFileDuration)}` : ""}`
           ) : (
-            "把视频拖到窗口任意位置，或点右下「加入文件」"
+            /* 空态不再重复主区那句拖放提示：`.fh:empty` 不占位，底栏跟着变矮。 */
+            ""
           )}
         </div>
       </div>

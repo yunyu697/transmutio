@@ -23,6 +23,7 @@ import {
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
+import { Help } from "../components/Help";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, wavePath, type StageSpec } from "../components/EditStage";
 import { bytes, dur, durFamily, timecode } from "../lib/measure";
@@ -312,10 +313,8 @@ function AudioTranscode({
     <div className={`workbench${stageSpec || volumePreview ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>{title}</h1>
-            <p>{findMethod(methodId)?.desc}</p>
-          </div>
+          <h1>{title}</h1>
+          <Help>{findMethod(methodId)?.desc}</Help>
         </div>
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
@@ -1038,14 +1037,12 @@ function AudioMergePanel({
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>音频{mix ? "混音" : "合并"}</h1>
-            <p>
-              {mix
-                ? "多路同时混合 · 每路等权衰减防削波 · 时长取最长的一路"
-                : "按列表顺序拼接 · 逐路统一采样率与声道后重编码 · 绝不覆盖原文件"}
-            </p>
-          </div>
+          <h1>音频{mix ? "混音" : "合并"}</h1>
+          <Help>
+            {mix
+              ? "多路同时混合 · 每路等权衰减防削波 · 时长取最长的一路"
+              : "按列表顺序拼接 · 逐路统一采样率与声道后重编码 · 绝不覆盖原文件"}
+          </Help>
         </div>
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
@@ -1366,10 +1363,8 @@ function AudioTrimPanel({
     <div className={`workbench${stageSpec ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>音频截取</h1>
-            <p>按时间点截取 · 边界准确 · 一律重新编码</p>
-          </div>
+          <h1>音频截取</h1>
+          <Help>按时间点截取 · 边界准确 · 一律重新编码</Help>
         </div>
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>

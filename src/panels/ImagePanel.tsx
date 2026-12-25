@@ -24,6 +24,7 @@ import { findMethod } from "../catalog";
 import { WATERMARK_DEFAULTS, normalizeWatermark, pickWatermarkImage } from "../lib/watermark";
 import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
+import { Help } from "../components/Help";
 import { PresetBlock } from "../components/PresetBlock";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
 import { bytes, dur, pctInt } from "../lib/measure";
@@ -445,10 +446,8 @@ export function ImagePanel({
     <div className={`workbench${stagedPreview ? " staged" : ""}`}>
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>{title}</h1>
-            <p>{findMethod(methodId)?.desc}</p>
-          </div>
+          <h1>{title}</h1>
+          <Help>{findMethod(methodId)?.desc}</Help>
         </div>
         {notice ? (
           <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>
@@ -1089,7 +1088,8 @@ export function ImagePanel({
               {gifPreview ? " · 确认帧序与时长后点「开始生成 GIF」" : ""}
             </>
           ) : (
-            "拖图片进来，或点「加入文件」，按当前参数生效"
+            /* 空态不重复主区那句「拖图片进来」：底栏在无文件时留空，`.fh:empty` 不占位。 */
+            ""
           )}
         </div>
       </div>

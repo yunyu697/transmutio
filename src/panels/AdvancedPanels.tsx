@@ -240,10 +240,8 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>图片序列转视频</h1>
-            <p>按文件名编号成片 · 每张 1 帧 · 帧率与尺寸在此统一</p>
-          </div>
+          <h1>图片序列转视频</h1>
+          <Help>按文件名编号成片 · 每张 1 帧 · 帧率与尺寸在此统一</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {plan ? (
@@ -443,10 +441,8 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>视频转图片序列</h1>
-            <p>按秒抽帧 · 逐帧导出为图片 · 整批一个任务；填了命名模板就整批连续编号</p>
-          </div>
+          <h1>视频转图片序列</h1>
+          <Help>按秒抽帧 · 逐帧导出为图片 · 整批一个任务；填了命名模板就整批连续编号</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {video && plan ? (
@@ -628,13 +624,9 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>图片拼图</h1>
-            <p>
-              按行列铺成一张图 · 行数留 0 自动排 ·{" "}
-              {files.length ? `画布 ${dims(canvas.w, canvas.h)}` : "加入图片后按张数排版"}
-            </p>
-          </div>
+          <h1>图片拼图</h1>
+          {/* 画布尺寸原本在这里和底栏各印一次，这里只留说明，读数归底栏。 */}
+          <Help>按行列铺成一张图 · 行数留 0 自动排 · 加入图片后按张数排版</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {files.length ? (
@@ -734,7 +726,8 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         hint={
           files.length
             ? `${files.length} 张 · 画布 ${dims(canvas.w, canvas.h)} · ${params.cols}×${rows} 格 · 确认版式后点「开始拼图」`
-            : "0 张 · 拖图片进来，或点「加入文件」按当前版式排版"
+            /* 空态不写「拖图片进来」：主区空态已经说过一次，底栏再说一遍是同一句话占两处。 */
+            : ""
         }
         staged={{
           count: files.length,
@@ -894,10 +887,8 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>EXIF 元数据写入</h1>
-            <p>只写副本 · 源文件不动 · 空白字段不写入</p>
-          </div>
+          <h1>EXIF 元数据写入</h1>
+          <Help>只写副本 · 源文件不动 · 空白字段不写入</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {files.length ? (
@@ -995,7 +986,7 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
           results
             ? `${results.filter((item) => item.ok).length}/${results.length} 成功 · 只写副本`
             : !files.length
-              ? "0 张 · 拖图片进来，或点「加入文件」"
+              ? ""
               : blockedFiles.length
                 ? `${blockedFiles.length} 张写不了：把标红的移出清单，剩下的才能写`
                 : dateBroken
@@ -1086,10 +1077,8 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
     <div className="workbench">
       <div className="wb-main">
         <div className="wb-head">
-          <div>
-            <h1>图片转 AVIF</h1>
-            <p>纯 Rust ravif 编码 · 不依赖 FFmpeg 的 avif muxer · 只写副本</p>
-          </div>
+          <h1>图片转 AVIF</h1>
+          <Help>纯 Rust ravif 编码 · 不依赖 FFmpeg 的 avif muxer · 只写副本</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {files.length ? (
@@ -1179,7 +1168,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
               ? "按钮先按住不动：把上面标红的移出清单，剩下的才能转"
               : files.length
                 ? `${files.length} 张 · 只写副本 · 看过「AVIF 去向」再点开始`
-                : "0 张 · 拖图片进来，或点「加入文件」"
+                : ""
         }
         staged={{
           count: files.length,
