@@ -632,7 +632,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
             <h1>图片拼图</h1>
             <p>
               按行列铺成一张图 · 行数留 0 自动排 ·{" "}
-              {files.length ? `画布 ${canvas.w}x${canvas.h} px` : "加入图片后按张数排版"}
+              {files.length ? `画布 ${dims(canvas.w, canvas.h)}` : "加入图片后按张数排版"}
             </p>
           </div>
         </div>
@@ -733,14 +733,14 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         busyLabel={starting ? "正在入队…" : "读取中…"}
         hint={
           files.length
-            ? `${files.length} 张 · 画布 ${canvas.w}x${canvas.h} · ${params.cols}x${rows} 格 · 确认版式后点「开始拼图」`
+            ? `${files.length} 张 · 画布 ${dims(canvas.w, canvas.h)} · ${params.cols}×${rows} 格 · 确认版式后点「开始拼图」`
             : "0 张 · 拖图片进来，或点「加入文件」按当前版式排版"
         }
         staged={{
           count: files.length,
           label: "开始拼图",
           title: over > 0
-            ? `网格 ${params.cols}x${rows} 最多放 ${capacity} 张，现在 ${files.length} 张：先把行数改大或移出 ${over} 张`
+            ? `网格 ${params.cols}×${rows} 最多放 ${capacity} 张，现在 ${files.length} 张：先把行数改大或移出 ${over} 张`
             : !colorOk
               ? `底色「${params.background}」不是合法的 #RRGGBB：改好才会变成「开始拼图」`
               : !cellOk

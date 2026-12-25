@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
-import { bytes, dur, timecode } from "../lib/measure";
+import { bytes, dims, dur, pct, timecode } from "../lib/measure";
 import { gate } from "../lib/runGate";
 import {
   AudioBitrateField,
@@ -256,7 +256,7 @@ function RectCropEditor(props: {
       )}
       <div className="rect-crop-readout">
         {pxWidth && pxHeight
-          ? `裁剪后约 ${pxWidth} × ${pxHeight} px（宽高自动取偶）`
+          ? `裁剪后约 ${dims(pxWidth, pxHeight)}（宽高自动取偶）`
           : "按源画面百分比裁剪，宽高自动取偶"}
       </div>
       <div className="rect-crop-fields">
@@ -1023,7 +1023,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
           : { name: "字幕", icon: "subtitle", clips: [], empty: "未选择字幕文件 · 选好后这里出现字幕轨" },
       ],
       note: sub.path
-        ? `${sub.mode === "hard" ? "烧录进画面" : "封装为字幕轨"} · ${POSITION_LABEL[sub.position]} · 字号 ${sub.fontSizePct}% · 描边 ${sub.outline}`
+        ? `${sub.mode === "hard" ? "烧录进画面" : "封装为字幕轨"} · ${POSITION_LABEL[sub.position]} · 字号 ${pct(sub.fontSizePct)} · 描边 ${sub.outline}`
         : "还没挂字幕文件：轨道留空，不占画面",
     };
   }, [editing, isSubtitle, firstFile, params.subtitle]);
@@ -1138,11 +1138,11 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
       tracks: [{ name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: firstFile.name }] }],
       note: rectCrop
         ? pxW && pxH
-          ? `裁剪后约 ${pxW} × ${pxH} px · 宽高自动取偶`
+          ? `裁剪后约 ${dims(pxW, pxH)} · 宽高自动取偶`
           : "按源画面百分比裁剪 · 宽高自动取偶"
         : params.crop === "source"
           ? "保持原始画面：整幅保留，不裁边"
-          : `居中裁成 ${params.crop}${pxW && pxH ? ` · 约 ${pxW} × ${pxH} px` : " · 宽高自动取偶"}`,
+          : `居中裁成 ${params.crop}${pxW && pxH ? ` · 约 ${dims(pxW, pxH)}` : " · 宽高自动取偶"}`,
     };
   }, [
     editing,
@@ -2023,7 +2023,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
                   ) : null}
                   {params.subtitle.mode === "hard" ? (
                     <>
-                      <Field label={`字号 ${params.subtitle.fontSizePct.toFixed(1)}%`} tag="画面高度 %">
+                      <Field label={`字号 ${pct(params.subtitle.fontSizePct)}`} tag="画面高度 %">
                         <input
                           className="slider"
                           type="range"

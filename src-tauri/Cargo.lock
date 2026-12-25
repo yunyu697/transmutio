@@ -4739,7 +4739,7 @@ dependencies = [
 
 [[package]]
 name = "transmutio"
-version = "1.8.9"
+version = "1.9.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",

@@ -1,5 +1,5 @@
 import type { CollageParams, MediaInfo } from "../lib/api";
-import { UNKNOWN } from "../lib/measure";
+import { dims, UNKNOWN } from "../lib/measure";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 
@@ -111,7 +111,7 @@ export function CollageLayout({
         </div>
         <div className="cb-sum">
           {files.length} 张 · {cols}×{rows} 格{blanks ? `（${blanks} 格空着）` : ""}
-          {over > 0 ? `（${over} 张放不下）` : ""} · 画布 {canvasW}×{canvasH} px{" "}
+          {over > 0 ? `（${over} 张放不下）` : ""} · 画布 {dims(canvasW, canvasH)}{" "}
           <br />
           {params.format.toUpperCase()}
           {params.format === "png" ? " · 不读质量档" : ` · 质量 ${params.quality}`} · 适配 {params.fit === "cover" ? "裁剪填满" : "完整显示"}

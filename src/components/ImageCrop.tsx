@@ -2,7 +2,7 @@ import type { ImageParams, MediaInfo } from "../lib/api";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { cropWindow, imageFinalDims } from "../lib/imageGeometry";
-import { pct as pctText } from "../lib/measure";
+import { dims as dimsText, pct as pctText } from "../lib/measure";
 
 /**
  * 图片裁剪的预览目的：不是「裁得好看」，而是「裁掉哪一块、留下多大、会不会被后端拒绝」。
@@ -125,7 +125,7 @@ export function ImageCrop({
                       ? `不裁剪 · 整幅 ${w0}×${h0} 原样进入旋转与缩放`
                       : win.mode === "ratio"
                         ? `居中内接 ${params.cropRatio} · 左右各裁 ${sideCut} px、上下各裁 ${vertCut} px`
-                        : `x ${win.x}, y ${win.y} · ${win.w}×${win.h} px`}
+                        : `x ${win.x}, y ${win.y} · ${dimsText(win.w, win.h)}`}
                 </span>
                 <span className={`fc-dim${bad ? " bad" : ""}`}>{dim}</span>
               </div>

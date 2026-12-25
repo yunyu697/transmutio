@@ -2356,3 +2356,79 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 
 - 反证第一版用 here-string 精确替换 `TaskList.tsx`，缩进对不上，`changed=False`——脚本没改到代码，红绿自然都报「通过」。这类「假绿」比判据漏检更危险：它给了一个绿。改成正则替换并**先打印 `changed`** 才继续跑。
 - 判据第一版没排除注释行，把自己注释里写的反例（`目标宽 {targetWidth || "—"} px`）当成真命中，报了 2 处。说明「注释里写反例」会污染判据，判据必须区分说明文本与代码。
+
+## 五十四、批 J：尺寸与像素读数收口（1.9.0）
+
+### 54.1 问题
+
+上一批把「破折号被单位接成读数」关掉了，但**单位本身的写法**还是各处自己拼。清点发现同一个「这一块多大」在三个地方是三种画法：
+
+| 现场 | 改前 | 问题 |
+|---|---|---|
+| 拼图页 headHint | `画布 1612x1212 px` | ASCII `x` 当乘号 + 成对尺寸后带单位 |
+| 拼图页摘要行 | `画布 1612×1212 px` | 成对尺寸后带单位 |
+| 裁剪面板读数 | `裁剪后约 1214 × 2160 px` | `×` 两侧空格 + 成对尺寸后带单位 |
+| 裁剪编辑台 note | `居中裁成 9:16 · 约 1214 × 2160 px` | 同上（与上一行同一形态，两处） |
+| 裁剪自定义窗行 | `x 0, y 0 · 600×400 px` | 成对尺寸后带单位 |
+| 拼图按钮 title | `网格 2x1 最多放 2 张` | ASCII `x` 当乘号 |
+| 视频选区 note | `宽 480px` | 单值像素贴死、无空格 |
+| 任务行 / 序列卡 / 拼图卡 | `1920×1080` | 这是规范形态，别处应向它看齐 |
+
+第二个问题更细：字幕字号是同一个量，编辑台 note 印 `字号 5%`（原样），参数栏标签印 `字号 5.0%`（`toFixed(1)`）。同一屏两个写法。
+
+第三个问题是判据空白：U-139 只管破折号，`x` 当乘号、`${n}px` 贴死、成对尺寸带 ` px` 全靠人眼。
+
+### 54.2 改法
+
+口径先定死，写进 `measure.ts` 头注释：**成对尺寸只走 `dims(w, h)` → `1920×1080`（`×` 不空格、不带单位，单位在旁边的标签里）；单值像素只走 `pxOf(v)` → `32 px`（数字与单位之间一个空格）。**
+
+| 文件 | 位置 | 改法 |
+|---|---|---|
+| `src/lib/measure.ts` | `dims` 注释 + 新增 `pxOf` | 把口径写进头注释与函数注释 |
+| `src/panels/VideoPanel.tsx` | 裁剪读数、编辑台 note ×2 | `${pxW} × ${pxH} px` → `${dims(pxW, pxH)}` |
+| `src/panels/VideoPanel.tsx` | 字幕 note 与字号标签 | 都走 `pct()`（读数 `字号 5%`、标签 `字号 5%`） |
+| `src/components/ImageCrop.tsx` | 自定义窗行 | `${win.w}×${win.h} px` → `${dimsText(win.w, win.h)}` |
+| `src/panels/AdvancedPanels.tsx` | 拼图 headHint、`x` 当乘号 2 处 | `dims()` + `×` |
+| `src/components/CollageLayout.tsx` | 画布摘要行 | `{canvasW}×{canvasH} px` → `{dims(canvasW, canvasH)}` |
+| `src/panels/CompositePanels.tsx` | 视频选区 note | `${params.width}px` → `${pxOf(params.width)}` |
+
+一处实现陷阱：`ImageCrop.tsx` 里已经有一个局部 `dims`（`imageFinalDims` 返回的对象，用 `.w` / `.h` / `.known`），直接导入同名函数会被遮蔽，tsc 报 `TS2349 This expression is not callable`。改用 `dims as dimsText`。
+
+### 54.3 判据与反证
+
+新增 `scripts/check-px-readout.mjs`，接进 `npm run build`（`check-placeholder-units` 之后），三条规则、覆盖模板字符串与 JSX 文本两种占位符形态：
+
+| 规则 | 拦什么 | 反例 |
+|---|---|---|
+| `pair-unit` | 成对尺寸后面带 ` px` | `${w}×${h} px`、`{w}x{h} px` |
+| `ascii-x` | ASCII `x` 当乘号 | `${cols}x${rows} 格` |
+| `glued-px` | 单值像素贴死 | `${n}px`（行内含 `style` 或 CSS 属性名即豁免） |
+
+反证逐规则做，每次**先断言 `changed=True`** 才继续：
+
+- `pair-unit`：`CollageLayout.tsx:114` 改回 `{canvasW}×{canvasH} px` → 红 1 处，命中位置正确 → 恢复绿。
+- `ascii-x`：`AdvancedPanels.tsx:736` 改回 `${params.cols}x${rows}` → 红 1 处 → 恢复绿。
+- `glued-px`：`CompositePanels.tsx:738` 改回 `${params.width}px` → 红 1 处 → 恢复绿。
+
+现状 67 个文件 / 0 处命中。
+
+### 54.4 没做的
+
+- **`×` 两侧空格不再判红。** 判据第一版把「`×` 两侧带空格」也算缺陷，实测误伤两处**真乘法**：`{dur(file.durationSec)} × {framerate(plan.fps)}`（`3.6 s × 30 fps`）、`短边 ${Math.min(dims.w, dims.h)} × ${wm.scalePercent}%`（`短边 1920 × 40%`）。乘法按数学排版带空格是对的，这条规则已撤，判据只留「成对尺寸不许带单位」。
+- **百分比 `%` 不进这条判据。** `%` 在 CSS（`left: ${x}%`）、参数标签（`字号 5%`）、进度条里大量合法，混进来只能靠豁免堆，判据会变脆。U-141 只统一了「同一对象两精度」这一处真分叉，其余 `%` 写法保持现状。
+- **`ms` / `dB` / `LUFS` 等其余单位没有对应判据。** 它们各自只有一到两个调用点，且都已有格式器（`dur` / `bitrate` / `framerate`），暂不铺开。
+- **不透明度 `${wm.opacity.toFixed(2)}` 保持两位小数裸数。** 它不跟 `pct` 同族（0–1 而非 0–100），加单位反而更绕。
+
+### 54.5 实机取证
+
+- 官方 CLI `build:gpl` **一次成功**（`[build] exit=0 2026-12-25T16:13:16`）：portable 7,974,400 B、msi 4,530,176 B、setup 3,128,097 B。
+- 屏幕外起包：`pid=14056 hwnd=20126108 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=535 reclaimed=0 stolen=False fgKept=True` —— 窗口全程不出桌面、不抢前台。
+- 状态栏（`probe55-statline.mjs`，`PREFIX=statline190`，原图 `samples/statline190-app.png`，条高 28）：`FFmpeg 9.1-full_build-www.gyan.dev` / `Transmutio GPL · x264/x265 可用` / `软编 6 · 硬编 4` / `并发 4 · 运行 0 · 排队 0` / `v1.9.0 · windows/x86_64`，破折号 0 处。
+- 关于页 880×357 kv=8，首行 `版本 Transmutio v1.9.0`（`samples/statline190-about.png`）。
+- `probe54-fact-pages.mjs`（`PREFIX=settings190`）六页尺寸与 kv 数与 1.8.9 **逐项一致**：外观与语言 880×549 kv=1 / FFmpeg 880×453 kv=5 / 硬件能力 880×344 kv=3 / 许可策略 880×344 kv=7 / 诊断与更新 880×344 kv=4 / 关于 880×357 kv=8，设置页无回退。
+- **面板读数（拼图摘要、裁剪读数、选区 note）本轮没有机侧原图**，理由与前几批同类：这三处要出现真读数必须先有图片文件进队列，而「加入文件」走原生对话框，CDP 点不动；往产品里注入假 MediaInfo 会把「读不出来」的形态带进截图。这三处的真渲染由预览探针 default 段守着（`拼图 默认 2x2.sum`、`裁剪 按比例.note`、`裁剪 自定义（整幅起手）.rows[*].why`、`GIF 初始.note` 都在 135 个对象里，本批 14 处漂移逐条核对后已刷基线），源码层由 `check-px-readout` 守着（U-142）。
+
+### 54.6 判据误伤与实现陷阱
+
+- 判据第一版的三条规则里有 `pair-space`（`×` 两侧带空格即红），一上线就红在两处真乘法上（见 54.4）。教训与上一轮 U-142 同类：**判据的覆盖面口径必须先在现状上跑一遍**，凡是在合规代码上红的规则，要么收紧要么撤掉，不许靠加豁免硬撑。
+- `ImageCrop.tsx` 的 `dims` 遮蔽是「导入名撞局部变量」的典型：tsc 报的是 `TS2349 not callable`，不看源码会误以为是类型系统问题。同文件里改别名是最小改法，不必动局部变量名。

@@ -11,7 +11,8 @@ import { formatBytes, formatDuration } from "@transmutio/design-tokens";
  * - 相对比例：最多一位小数、尾随 `.0` 去掉，符号由 `withSign` 决定
  * - 时长：**读数**一律走 `dur`（<1 s 毫秒、1–60 s 一位小数秒、≥60 s 自动回时间码），
  *   `timecode` 只留给位置（时间轴刻度、起点/终点、播放头），组件层不许直连 design-tokens
- * - 尺寸：`dims` 一处拼「宽×高」，不带空格，读不到给 `—`
+ * - 尺寸：`dims` 一处拼「宽×高」，不带空格、不带单位，读不到给 `—`；
+ *   单值像素走 `pxOf`（`32 px`），组件里不许自己写 `" px"` 或 `"x"` 当乘号
  * - 码率：`bitrate` 一处换单位（≥1000 kbps 走 Mbps），探测到的 bps 先过 `bitrateOfBps`
  * - 帧率：`framerate` 一处定小数位（最多两位、尾随零去掉）
  * - 未知：全站只写 `—`，不再出现「尺寸未知 / 体积未知 / 时长未知 / 画幅未知」
@@ -29,10 +30,19 @@ export function bytes(value?: number | null): string {
   return formatBytes(value);
 }
 
-/** 尺寸，如 `1920×1080`；任一边读不到给 `—`。 */
+/**
+ * 成对尺寸，如 `1920×1080`；任一边读不到给 `—`。
+ * **成对尺寸全站只有这一种写法**：`×` 两侧不留空格、不带 ` px` 后缀（单位在旁边的标签里）。
+ */
 export function dims(w?: number | null, h?: number | null): string {
   if (!w || !h || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return UNKNOWN;
   return `${Math.round(w)}×${Math.round(h)}`;
+}
+
+/** 单值像素读数，如 `32 px`（数字与单位之间一个空格）。读不到给 `—`。 */
+export function pxOf(value?: number | null): string {
+  if (value == null || !Number.isFinite(value)) return UNKNOWN;
+  return `${Math.round(value)} px`;
 }
 
 /**
