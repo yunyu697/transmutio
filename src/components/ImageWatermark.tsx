@@ -2,7 +2,7 @@ import type { ImageParams, MediaInfo } from "../lib/api";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
 import { imageFinalDims } from "../lib/imageGeometry";
-import { pct } from "../lib/measure";
+import { pct, pctInt } from "../lib/measure";
 
 /**
  * 图片加水印的预览目的：不是「水印好不好看」，而是「落在哪、多大、离边有多远」。
@@ -73,7 +73,7 @@ export function ImageWatermark({
         <div className="cb-title">
           <b>水印落点</b>
           <span>
-            图片水印 · 短边 {wm.scalePercent}% · {LABEL[anchor] ?? "右下"} · 边距 {wm.margin} px
+            图片水印 · 短边 {pctInt(wm.scalePercent)} · {LABEL[anchor] ?? "右下"} · 边距 {wm.margin} px
           </span>
         </div>
         <div className="cb-sum">
@@ -100,7 +100,7 @@ export function ImageWatermark({
                 <b title={file.path}>{file.name}</b>
                 <span className="iw-why">
                   {dims.known
-                    ? `输出 ${dims.w}×${dims.h}${dims.factor < 1 ? `（缩到最长边 ${params.maxEdge}）` : ""} · 水印 ${wmPx} px = 短边 ${Math.min(dims.w, dims.h)} × ${wm.scalePercent}%`
+                    ? `输出 ${dims.w}×${dims.h}${dims.factor < 1 ? `（缩到最长边 ${params.maxEdge}）` : ""} · 水印 ${wmPx} px = 短边 ${Math.min(dims.w, dims.h)} × ${pctInt(wm.scalePercent)}`
                     : "读不到尺寸，无法推算落点"}
                 </span>
                 <span className="iw-dim">
@@ -121,7 +121,7 @@ export function ImageWatermark({
                 ))}
                 <i
                   className="iw-box"
-                  title={`水印占位 ${wmPx} px（按短边 ${wm.scalePercent}%）`}
+                  title={`水印占位 ${wmPx} px（按短边 ${pctInt(wm.scalePercent)}）`}
                   style={{
                     width: side,
                     height: side,

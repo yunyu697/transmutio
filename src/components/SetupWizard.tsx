@@ -11,7 +11,7 @@ import {
 import type { Settings } from "../lib/settings";
 import { Icon } from "./Icon";
 import { Help } from "./Help";
-import { bytes } from "../lib/measure";
+import { bytes, pctInt } from "../lib/measure";
 
 const DEFAULT_SOURCE = "https://ffmpeg.org/download.html";
 
@@ -296,7 +296,7 @@ export function SetupWizard({
                     {dlProgress.sourceLabel ? `[${dlProgress.sourceLabel}] ` : ""}
                     {dlProgress.message}
                     {dlProgress.total > 0
-                      ? ` · ${Math.min(100, Math.round((dlProgress.received / dlProgress.total) * 100))}%`
+                      ? ` · ${pctInt(Math.min(100, (dlProgress.received / dlProgress.total) * 100))}`
                       : ""}
                   </p>
                 ) : null}

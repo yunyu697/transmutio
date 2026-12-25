@@ -35,13 +35,14 @@ export function CompressBudget({
           ? Math.max(1, Math.round(c.targetKb * 1024))
           : Math.max(1, Math.round((src * c.targetPercent) / 100))
         : null;
-    const pct = target && src > 0 ? (target / src) * 100 : null;
+    /* 目标体积相对原体积的比例（0–100+，可能超 100）：这是一个数，画到条宽与读数时再各自处理。 */
+    const ratioPct = target && src > 0 ? (target / src) * 100 : null;
     const long = Math.max(file.width ?? 0, file.height ?? 0);
     const scale = edge && long > 0 ? Math.min(1, edge / long) : 1;
     const outW = file.width ? Math.max(1, Math.round(file.width * scale)) : null;
     const outH = file.height ? Math.max(1, Math.round(file.height * scale)) : null;
     const resized = scale < 1 && outW && outH;
-    return { file, src, target, pct, outW, outH, resized };
+    return { file, src, target, ratioPct, outW, outH, resized };
   });
 
   const totalSrc = rows.reduce((sum, row) => sum + row.src, 0);
@@ -93,7 +94,7 @@ export function CompressBudget({
       </div>
 
       <ul className="cb-rows">
-        {rows.map(({ file, src, target, pct, outW, outH, resized }) => (
+        {rows.map(({ file, src, target, ratioPct, outW, outH, resized }) => (
           <li key={file.path} className="cb-row">
             <div className="cb-name">
               <b title={file.path}>{file.name}</b>
@@ -111,13 +112,13 @@ export function CompressBudget({
               </span>
             </div>
             <span className="cb-src">{bytes(src)}</span>
-            {target != null && pct != null ? (
+            {target != null && ratioPct != null ? (
               <>
-                <span className={`cb-bar${pct > 100 ? " over" : ""}`}>
-                  <i style={{ width: `${Math.min(100, Math.max(1, pct))}%` }} />
+                <span className={`cb-bar${ratioPct > 100 ? " over" : ""}`}>
+                  <i style={{ width: `${Math.min(100, Math.max(1, ratioPct))}%` }} />
                 </span>
-                <span className={`cb-pct${pct > 100 ? " over" : ""}`}>
-                  {pctText(pct - 100, true)}
+                <span className={`cb-pct${ratioPct > 100 ? " over" : ""}`}>
+                  {pctText(ratioPct - 100, true)}
                 </span>
                 <span className="cb-dst">{bytes(target)}</span>
               </>

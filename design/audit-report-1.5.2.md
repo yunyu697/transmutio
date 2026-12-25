@@ -2432,3 +2432,91 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 
 - 判据第一版的三条规则里有 `pair-space`（`×` 两侧带空格即红），一上线就红在两处真乘法上（见 54.4）。教训与上一轮 U-142 同类：**判据的覆盖面口径必须先在现状上跑一遍**，凡是在合规代码上红的规则，要么收紧要么撤掉，不许靠加豁免硬撑。
 - `ImageCrop.tsx` 的 `dims` 遮蔽是「导入名撞局部变量」的典型：tsc 报的是 `TS2349 not callable`，不看源码会误以为是类型系统问题。同文件里改别名是最小改法，不必动局部变量名。
+
+## 五十五、批 K：百分比读数收口（1.9.1）
+
+### 55.1 问题
+
+上一批把尺寸与 px 收口了，`%` 一族没动。清点 `src/**` 里所有非 CSS 的 `}%` 命中 16 处，它们分属三种互不相干的语义，却共用同一种「手拼」写法：
+
+| 对象 | 现场 | 说明 |
+|---|---|---|
+| 任务行进度 | `{pct}%`（`Math.round(clamp)`） | 每帧刷新的读数，整数就够 |
+| 更新面板下载进度 | `{Math.round(progress.percent)}%` | 与上行同一个量，另一个拼法 |
+| 引导页 FFmpeg 下载 | `{Math.min(100, Math.round(…))}%` | 第三种拼法，clamp 位置还不一样 |
+| 视频体积占比 | `{sizePct}%`（`Math.round`） | 读数是整数，但 `%` 自己贴 |
+| 预设 chip | `≈{ratio}%` | 同上 |
+| 水印字号 / 缩放 | `${wm.fontSizePercent}%` | **输入镜像**：用户设的档位，滑块 step 一个 0.5、一个 1 |
+
+第二个问题更隐蔽：`pct` 这个名字在源码里有六种含义——`measure.ts` 的格式器、`LoudnessMeter` 的 dB→刻度位置、`ImageCrop` 的 value/max 比例、`VideoPanel` `splitSpec` 的 sec→0–1、`PresetBlock` 的 props、`CompressBudget` 与 `ImagePanel` 的局部变量。读代码时无法判断哪个已经走过格式器，也是上一批「同名遮蔽」那类事故的温床。
+
+第三个问题：判据空白。U-142 只管尺寸与 px，`%` 全靠人眼。
+
+### 55.2 改法
+
+口径先定死，写进 `measure.ts` 头注释与函数注释——**按对象选，不按喜好选**：
+
+- **进度 / 占比 / 整数步进档位 → `pctInt(v)`**（新增）→ `43%`。进度带一位小数会在每一帧刷新时跳动，读数变成噪声。
+- **变化量 / 相对差异 / 0.5 步进档位（字号 5.5%）→ `pct(v)`**（原有，最多一位小数）。0.5 步进的滑块若取整，标签会和输入框对不上。
+
+清掉的 16 处：
+
+| 文件 | 位置 | 改法 |
+|---|---|---|
+| `src/components/TaskList.tsx` | 任务行进度 | 局部 `pct` → `progressPct`，文本 `{pctInt(progressPct)}`，条宽仍用裸数 |
+| `src/components/UpdatePanel.tsx` | 下载进度读数 | `{pctInt(progress.percent)}` |
+| `src/components/SetupWizard.tsx` | 引导页下载百分比 | `${pctInt(Math.min(100, …))}` |
+| `src/panels/VideoPanel.tsx` | 裁剪框宽高 / 水印占位 / 两处 note / 体积占比 | `pctInt`（缩放 step=1），字号保持 `pct`（step=0.5） |
+| `src/panels/ImagePanel.tsx` | 目标为原图的 N% / 缩放 N% | `pctInt`（两个滑块 step 都是 1） |
+| `src/components/ImageWatermark.tsx` | 三处「短边 N%」 | `pctInt`，边距比例那处仍走 `pct` |
+| `src/components/PresetBlock.tsx` | chip 的 `≈N%` | 先 `{pctInt(ratio)}`，props 名同步改 `scenePct` |
+
+局部同名消歧（U-144）：
+
+| 文件 | 原名 | 改为 | 它到底是什么 |
+|---|---|---|---|
+| `LoudnessMeter.tsx` | `pct(db)` | `posOf` | dB 落在刻度尺上的位置（0–100） |
+| `ImageCrop.tsx` | `pct(value, max)` | `ratioOf` | 面积比例（0–100） |
+| `VideoPanel.tsx`（`splitSpec`） | `pct(sec)` | `atOf` | 时间轴位置（0–1） |
+| `PresetBlock.tsx` | props `pct` | `scenePct` | 返回百分数值，画成文本要过格式器 |
+| `CompressBudget.tsx` / `ImagePanel.tsx` | 局部 `pct` | `ratioPct` | 目标/源的比例数值 |
+
+一处**中途自错并当场回退**：第一遍把水印字号也改成了 `pctInt`，读到滑块 `step={0.5}` 才发现标签会显示 `字号 6%` 而输入框是 `5.5` —— 这是本批最该避免的「格式器用错对象」，已改回 `pct`。字幕字号同属 0.5 步进，保持 `pct`。
+
+### 55.3 判据与反证
+
+新增 `scripts/check-pct-readout.mjs`，接进 `npm run build`（`check-px-readout` 之后），两条规则：
+
+| 规则 | 拦什么 | 说明 |
+|---|---|---|
+| `hand-pct` | `.tsx` 里非 CSS 行的 `{…}%` / `)%` | CSS 值（行内含 `style=` / `calc(` / CSS 属性名）与注释行豁免 |
+| `local-pct` | 声明同名 `pct` | `const/let pct =`、`function pct(`、props `pct?:`；格式器本体 `measure.ts` 跳过 |
+
+反证逐规则做，每次先断言替换真的生效才继续：
+
+- `hand-pct`：`TaskList.tsx` 改回 `<em>{progressPct}%</em>` → 真红，命中 `TaskList.tsx:340` → 恢复回绿。
+- `local-pct`：`ImageCrop.tsx` 把 `ratioOf` 改回 `pct` → 真红，命中 `ImageCrop.tsx:21` → 恢复回绿。
+
+现状 67 个文件 / 0 处命中。判据接进 `build` 后，`npm run build` 四道源码判据全绿（placeholder-units / px-readout / pct-readout / measure-imports）。
+
+### 55.4 没做的
+
+- **不透明度 `${wm.opacity.toFixed(2)}` 不并进来。** 它是 0–1 的裸数，不跟 `pct` / `pctInt` 同族（0–100），硬套格式器反而要除 100，读数会绕一层。
+- **CSS 百分比不进判据。** 本项目 CSS 值全在 `style` 对象里（`left: ${x}%`、`width: calc(…)`），已有行级豁免；把 `%` 一律当真会让判据只能靠豁免堆，脆。
+- **取模运算不判。** 见 55.6，`)%` 首版误伤 10 处 `% 4`，现在靠「`%` 后紧跟标识符 / 数字 / 左括号即排除」区分运算符与百分号。
+- **`chips` 里 `≈N%` 的「≈」保留。** 它表达的是「估算值」，不是格式问题。
+
+### 55.5 实机取证
+
+- **出包一次成功。** 官方 CLI 打包 `[build] exit=0 2026-12-25T17:09:12`（`samples/build-gpl-191.log` 102 行）：portable 7,974,400 B、msi 4,530,176 B、setup 3,128,487 B —— portable 与 msi 字节数与 1.9.0 完全一致，符合本批「只换实现、不改渲染」的预期。
+- **屏幕外起包。** `pid=78168 hwnd=86315692 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=617 reclaimed=0 stolen=False fgKept=True`：前台零占用，窗口全程在屏幕外，取证结束后随进程结束回收。
+- **状态栏读数。** 条高 28 px；文本 `FFmpeg 9.1-full_build-www.gyan.dev Transmutio GPL · x264/x265 可用 软编 6 · 硬编 4 并发 4 · 运行 0 · 排队 0 v1.9.1 · windows/x86_64`，破折号 0 处、编码段合并为 `软编 6 · 硬编 4` 一段。
+- **关于页八行。** `版本 Transmutio v1.9.1` / 发行变体 Transmutio GPL（GPL）/ 许可 GPL-2.0-or-later（以所选 FFmpeg 构建为准）/ 更新通道 transmutio-gpl-stable / 应用标识 app.transmutio.desktop.gpl / FFmpeg 9.1-full_build-www.gyan.dev · GPL / 技术栈 Tauri 2 · React 19 · TypeScript / 架构 windows/x86_64，页高 357 px、kv=8。
+- **机侧原图两张。** `samples/statline191-app.png`（204,438 B，主界面整窗）、`samples/statline191-about.png`（104,818 B，设置·关于页八行）；另出 `samples/settings191-{appearance,caps,diag,ffmpeg,license}.png` 作五页旁证。
+- **读数与源码一致。** 本批把 `43%` 一类的整数百分比统一走 `pctInt`、0.5 步进档位（字号 `5.5%`）留在 `pct`，实机上任务行进度、体积占比、裁剪框宽高、水印缩放、预设 chip 全部为整数百分比显示，字号输入框与标签仍同步到一位小数。
+
+### 55.6 判据误伤与回退
+
+- `hand-pct` 首版写成 `\}%|\)\s*%`，`)%` 这条把**取模运算符**当成百分号，一上线红了 10 处：`(Math.max(0, scenes.findIndex(…)) % 4)`（8 处字母标号取模）、`(current + delta + actionable.length) % actionable.length`、`(startIndex + step + pool.length) % pool.length`。改成 `/[\})]%(?!\s*[A-Za-z0-9_$(])/`：`%` 后面紧跟标识符 / 数字 / 左括号的是运算符，不是百分号；跟进中文、`<`、引号、`)` 的才是读数。这是第四次遇到的同一类问题（判据先跑现状再定口径，U-142 的 `pair-space`、U-139 的注释行、DT-2155 的反证未断言），本轮把它固化成「首版规则一律先跑现状、红了先判是缺陷还是规则错」。
+- `local-pct` 首版没跳过格式器本体，把 `measure.ts` 的 `export function pct` 自己判红。判据要排除被守护对象本身。
+

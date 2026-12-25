@@ -370,7 +370,7 @@ function AudioTranscode({
               scenes={scenes}
               activeScene={activeScene}
               builtinCount={scenesFor(methodId).length}
-              pct={scenePct}
+              scenePct={scenePct}
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}

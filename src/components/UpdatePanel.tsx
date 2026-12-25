@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { listen } from "@tauri-apps/api/event";
 import { api, type PendingUpdate, type UpdateCandidate, type UpdateCheckResult, type UpdateProgress, type UpdateSourceAttempt, type UpdaterInfo } from "../lib/api";
-import { bytes } from "../lib/measure";
+import { bytes, pctInt } from "../lib/measure";
 
 function Attempts({ attempts }: { attempts: UpdateSourceAttempt[] }) {
   if (!attempts.length) return null;
@@ -196,7 +196,7 @@ export function UpdatePanel({
           <div className="kv">
             <span>下载进度</span>
             <b>
-              {Math.round(progress.percent)}% · {bytes(progress.received)} / {bytes(progress.total)}
+              {pctInt(progress.percent)} · {bytes(progress.received)} / {bytes(progress.total)}
             </b>
           </div>
           <div style={{ height: 6, background: "var(--border, #333)", borderRadius: 2, overflow: "hidden" }}>

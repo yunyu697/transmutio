@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
-import { UNKNOWN, bytes, dims, dur } from "../lib/measure";
+import { UNKNOWN, bytes, dims, dur, pctInt } from "../lib/measure";
 import type { Job } from "../lib/api";
 import { findMethod } from "../catalog";
 import { cfgOf, methodOf } from "../lib/cfgMark";
@@ -293,7 +293,8 @@ export function TaskList({
             visible.map((job, index) => {
               const cfg = cfgOf(job);
               const picked = sel.includes(job.id);
-              const pct =
+              /* 进度是整数百分比读数，画成文本走 `pctInt`；条宽仍要裸数值（CSS 里自己补 `%`）。 */
+              const progressPct =
                 job.status === "done" ? 100 : Math.round(Math.max(0, Math.min(1, job.progress)) * 100);
               const row = (
                 <div
@@ -334,9 +335,9 @@ export function TaskList({
                     {job.status === "running" ? (
                       <>
                         <span className="bar">
-                          <i style={{ width: `${pct}%` }} />
+                          <i style={{ width: `${progressPct}%` }} />
                         </span>
-                        <em>{pct}%</em>
+                        <em>{pctInt(progressPct)}</em>
                       </>
                     ) : job.status === "done" ? (
                       <em>用时 {job.durationSec ? dur(job.durationSec) : "—"}</em>

@@ -8,7 +8,8 @@ import { formatBytes, formatDuration } from "@transmutio/design-tokens";
  * 同一个体积变化还有「原体积的 62%」与「-38%」两种写法。这里收口：
  * - 体积：`bytes`（`formatBytes` 的实际调用点也只在 `bytes` 里面，组件层不许直连 design-tokens）
  * - 像素总量：一律两位小数，表头汇总与行明细同精度
- * - 相对比例：最多一位小数、尾随 `.0` 去掉，符号由 `withSign` 决定
+ * - 相对比例：`pct` 最多一位小数、尾随 `.0` 去掉，符号由 `withSign` 决定；
+ *   进度/占比/输入镜像走 `pctInt`（整数百分比），不在组件里手拼 `%`
  * - 时长：**读数**一律走 `dur`（<1 s 毫秒、1–60 s 一位小数秒、≥60 s 自动回时间码），
  *   `timecode` 只留给位置（时间轴刻度、起点/终点、播放头），组件层不许直连 design-tokens
  * - 尺寸：`dims` 一处拼「宽×高」，不带空格、不带单位，读不到给 `—`；
@@ -103,12 +104,26 @@ export function mp(pixels?: number | null): string {
 }
 
 /**
+ * 百分比读数分两族，**按对象选，不按喜好选**：
+ * - **进度 / 占比 / 输入镜像**（任务进度、下载进度、体积占比、用户设的缩放与字号档位）→ `pctInt`
+ * - **变化量 / 相对差异**（预估体积差、减少率）→ `pct`（最多一位小数）
+ *
+ * 进度类必须是整数：一位小数会在每一帧刷新时跳动，读数变成噪声。
+ */
+export function pctInt(value: number, withSign = false): string {
+  if (!Number.isFinite(value)) return UNKNOWN;
+  const rounded = Math.round(value);
+  const sign = rounded > 0 ? (withSign ? "+" : "") : rounded < 0 ? "-" : "";
+  return `${sign}${Math.abs(rounded)}%`;
+}
+
+/**
  * 相对比例，如 `56.3%`、`-25%`。
  * @param value 百分数值（38.4 表示 38.4%）
  * @param withSign 正数是否也带 `+`（说「变化」时用）
  */
 export function pct(value: number, withSign = false): string {
-  if (!Number.isFinite(value)) return "—";
+  if (!Number.isFinite(value)) return UNKNOWN;
   const rounded = Math.abs(value) < 0.05 ? 0 : value;
   let body = Math.abs(rounded).toFixed(1);
   if (body.endsWith(".0")) body = body.slice(0, -2);

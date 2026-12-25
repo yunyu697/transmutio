@@ -17,7 +17,8 @@ const MODE_LABEL: Record<string, string> = {
   custom: "自定义矩形 · 原点左上",
 };
 
-const pct = (value: number, max: number) => (max > 0 ? (value / max) * 100 : 0);
+/* 比例（百分数值，0–100）：与 `measure.pct` 的「格式化」不是一件事，名字分开。 */
+const ratioOf = (value: number, max: number) => (max > 0 ? (value / max) * 100 : 0);
 
 export function ImageCrop({
   files,
@@ -34,7 +35,7 @@ export function ImageCrop({
     const win = cropWindow(params, w0, h0);
     const dims = imageFinalDims(params, w0, h0);
     // 越界就是「不会产出」，不给它编一个百分比——100% 以上只是把错误数字摆得更显眼
-    const kept = win && !win.invalid ? pct(win.w * win.h, w0 * h0) : null;
+    const kept = win && !win.invalid ? ratioOf(win.w * win.h, w0 * h0) : null;
     const sideCut = win ? Math.floor((w0 - win.w) / 2) : 0;
     const vertCut = win ? Math.floor((h0 - win.h) / 2) : 0;
     return { file, w0, h0, win, dims, kept, sideCut, vertCut, known: w0 > 0 && h0 > 0 };

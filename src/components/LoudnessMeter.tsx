@@ -14,7 +14,8 @@ const TARGET_LUFS = -16;
 const TP_LIMIT = -1.5;
 const TICKS = [-48, -36, -24, -16, -6, 0];
 
-const pct = (db: number) => Math.max(0, Math.min(100, ((db - LO) / (HI - LO)) * 100));
+/* dB 落在刻度尺上的位置（0–100）：不是读数格式器，名字与 `measure.pct` 分开。 */
+const posOf = (db: number) => Math.max(0, Math.min(100, ((db - LO) / (HI - LO)) * 100));
 const fmtDb = (db: number) => (db === -Infinity ? "-∞" : db.toFixed(1));
 
 function peakDb(wave: number[] | null | undefined): number | null {
@@ -73,7 +74,7 @@ export function LoudnessMeter({
         <i />
         <div>
           {TICKS.map((tick) => (
-            <span key={tick} style={{ left: `${pct(tick)}%` }} className={tick === TARGET_LUFS ? "on" : ""}>
+            <span key={tick} style={{ left: `${posOf(tick)}%` }} className={tick === TARGET_LUFS ? "on" : ""}>
               {tick}
             </span>
           ))}
@@ -102,12 +103,12 @@ export function LoudnessMeter({
               <span className="lv-dur">{dur(file.durationSec ?? 0)}</span>
               <div className={`lv-track${over ? " over" : ""}${peak == null ? " blind" : ""}`}>
                 {peak != null && peak !== -Infinity ? (
-                  <i className="lv-bar" style={{ width: `${pct(after!)}%` }} />
+                  <i className="lv-bar" style={{ width: `${posOf(after!)}%` }} />
                 ) : (
                   <i className="lv-bar blind" />
                 )}
-                <i className="lv-mark target" style={{ left: `${pct(TARGET_LUFS)}%` }} title={`${TARGET_LUFS} LUFS`} />
-                <i className="lv-mark tp" style={{ left: `${pct(TP_LIMIT)}%` }} title={`${TP_LIMIT} dBTP 上限`} />
+                <i className="lv-mark target" style={{ left: `${posOf(TARGET_LUFS)}%` }} title={`${TARGET_LUFS} LUFS`} />
+                <i className="lv-mark tp" style={{ left: `${posOf(TP_LIMIT)}%` }} title={`${TP_LIMIT} dBTP 上限`} />
               </div>
               <span className="lv-db">
                 {peak == null ? "—" : peak === -Infinity ? "-∞" : `${fmtDb(peak)} dBFS`}

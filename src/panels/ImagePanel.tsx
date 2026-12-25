@@ -26,7 +26,7 @@ import { Icon } from "../components/Icon";
 import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
-import { bytes, dur } from "../lib/measure";
+import { bytes, dur, pctInt } from "../lib/measure";
 import { gate } from "../lib/runGate";
 
 const DEFAULT_PARAMS: ImageParams = {
@@ -210,8 +210,8 @@ export function ImagePanel({
           ? srcKb * (compress.targetPercent / 100)
           : 0;
     if (!targetKb) return null;
-    const pct = Math.round((targetKb / srcKb) * 100);
-    return pct >= 1 && pct < 100 ? pct : null;
+    const ratioPct = Math.round((targetKb / srcKb) * 100);
+    return ratioPct >= 1 && ratioPct < 100 ? ratioPct : null;
   };
 
   const set = <K extends keyof ImageParams>(key: K, value: ImageParams[K]) => {
@@ -523,7 +523,7 @@ export function ImagePanel({
               scenes={scenes}
               activeScene={activeScene}
               builtinCount={scenesFor(methodId).length}
-              pct={scenePct}
+              scenePct={scenePct}
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
@@ -662,7 +662,7 @@ export function ImagePanel({
                       />
                     </Field>
                   ) : (
-                    <Field label={`目标为原图的 ${params.compress.targetPercent}%`} tag="1–99">
+                    <Field label={`目标为原图的 ${pctInt(params.compress.targetPercent)}`} tag="1–99">
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <input
                           className="slider"
@@ -956,7 +956,7 @@ export function ImagePanel({
                       onChange={(event) => setWatermark("opacity", Number(event.target.value))}
                     />
                   </Field>
-                  <Field label={`缩放 ${params.watermark.scalePercent}%`} tag="相对短边 %">
+                  <Field label={`缩放 ${pctInt(params.watermark.scalePercent)}`} tag="相对短边 %">
                     <input
                       className="slider"
                       type="range"

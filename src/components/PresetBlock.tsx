@@ -8,14 +8,15 @@ import { ContextMenu, type MenuEntry } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { registerSurface } from "../lib/surfaceMenu";
 import { SCENE_NAME_MAX, type Scene } from "../lib/scenes";
+import { pctInt } from "../lib/measure";
 
 export interface PresetBlockProps {
   scenes: Scene[];
   activeScene: Scene | null;
   /** 前 N 条是内置预设，不可删。 */
   builtinCount: number;
-  /** chip 右侧的「≈N%」，没有就不显示。 */
-  pct?: (scene: Scene) => number | null;
+  /** chip 右侧的「≈N%」，没有就不显示。返回的是百分数值（38 表示 38%），画成文本走 `pctInt`。 */
+  scenePct?: (scene: Scene) => number | null;
   onApply: (scene: Scene) => void;
   onAdd: () => void;
   onRemove?: (scene: Scene) => void;
@@ -27,7 +28,7 @@ export function PresetBlock({
   scenes,
   activeScene,
   builtinCount,
-  pct,
+  scenePct,
   onApply,
   onAdd,
   onRemove,
@@ -141,7 +142,7 @@ export function PresetBlock({
         <div className="ps-list">
           {scenes.map((scene) => {
             const custom = isCustom(scene);
-            const ratio = pct ? pct(scene) : null;
+            const ratio = scenePct ? scenePct(scene) : null;
             if (edit && edit.id === scene.id) {
               return (
                 <div className="ps-cell custom editing" key={scene.id}>
@@ -187,7 +188,7 @@ export function PresetBlock({
                   }}
                 >
                   <span className="pn">{scene.name}</span>
-                  {ratio != null ? <span className="pv">≈{ratio}%</span> : null}
+                  {ratio != null ? <span className="pv">≈{pctInt(ratio)}</span> : null}
                 </button>
                 {custom && onRemove ? (
                   <button

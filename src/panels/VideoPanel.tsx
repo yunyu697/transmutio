@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Capabilities, type DevicePreset, type Job, type MediaInfo, type SubtitleParams, type VideoParams, type WatermarkParams } from "../lib/api";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
-import { bytes, dims, dur, pct, timecode } from "../lib/measure";
+import { bytes, dims, dur, pct, pctInt, timecode } from "../lib/measure";
 import { gate } from "../lib/runGate";
 import {
   AudioBitrateField,
@@ -367,7 +367,7 @@ function CropBox({
         style={{ left: `${active.x}%`, top: `${active.y}%`, width: `${active.w}%`, height: `${active.h}%` }}
       >
         <span className="pv-crop-tag">
-          {Math.round(active.w)}% × {Math.round(active.h)}%
+          {pctInt(active.w)} × {pctInt(active.h)}
         </span>
       </div>
     </div>
@@ -514,7 +514,7 @@ function WatermarkLayer(props: {
           setDrag(null);
         }}
       >
-        {mode === "text" ? text.trim() || "水印文字" : <span className="pv-wm-ph">图片 {Math.round(scalePercent)}%</span>}
+        {mode === "text" ? text.trim() || "水印文字" : <span className="pv-wm-ph">图片 {pctInt(scalePercent)}</span>}
       </div>
     </div>
   );
@@ -1037,16 +1037,17 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
     const durationSec = firstFile.durationSec ?? 0;
     if (durationSec <= 0) return null;
     const segments = parseSegments(splitText);
-    const pct = (sec: number) => Math.min(1, Math.max(0, sec / durationSec));
+    /* 位置比例（0–1）：与 `measure.pct` 的「格式化百分比」不是一件事，名字必须分开，否则读代码时以为已经走过格式器。 */
+    const atOf = (sec: number) => Math.min(1, Math.max(0, sec / durationSec));
     const blocks =
       segments && segments.length
         ? segments.map((seg, index) => ({
-            from: pct(seg.startSec),
-            to: pct(seg.endSec),
+            from: atOf(seg.startSec),
+            to: atOf(seg.endSec),
             label: `第 ${index + 1} 段`,
           }))
         : [{ from: 0, to: 1, label: firstFile.name }];
-    const cuts = segments ? segments.map((seg) => pct(seg.endSec)).filter((v) => v > 0.001 && v < 0.999) : [];
+    const cuts = segments ? segments.map((seg) => atOf(seg.endSec)).filter((v) => v > 0.001 && v < 0.999) : [];
     const longest = segments && segments.length ? Math.max(...segments.map((s) => s.endSec - s.startSec)) : 0;
     const tracks: StageTrack[] = [
       { name: "视频", icon: "film", clips: blocks },
@@ -1232,8 +1233,8 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
       tracks: [{ name: "视频", icon: "film", clips: [{ from: 0, to: 1, label: firstFile.name }] }],
       note:
         wm.mode === "text"
-          ? `${wm.text.trim() ? `「${wm.text.trim()}」` : "还没填文字"} · 字号 ${wm.fontSizePercent}% 画高 · ${where} · 不透明度 ${wm.opacity.toFixed(2)}`
-          : `图片按短边 ${wm.scalePercent}% 缩放（占位框为估算，实际以图片比例为准）· ${where} · 不透明度 ${wm.opacity.toFixed(2)}`,
+          ? `${wm.text.trim() ? `「${wm.text.trim()}」` : "还没填文字"} · 字号 ${pct(wm.fontSizePercent)} 画高 · ${where} · 不透明度 ${wm.opacity.toFixed(2)}`
+          : `图片按短边 ${pctInt(wm.scalePercent)} 缩放（占位框为估算，实际以图片比例为准）· ${where} · 不透明度 ${wm.opacity.toFixed(2)}`,
     };
   }, [
     editing,
@@ -1311,7 +1312,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
               scenes={scenes}
               activeScene={activeScene}
               builtinCount={scenesFor(methodId).length}
-              pct={scenePct}
+              scenePct={scenePct}
               onApply={applyScene}
               onAdd={addScene}
               onRemove={removeScene}
@@ -1732,7 +1733,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
                         </div>
                       </Field>
                       <div className="row2">
-                        <Field label={`字号 ${params.watermark.fontSizePercent}%`} tag="画面高度 %">
+                        <Field label={`字号 ${pct(params.watermark.fontSizePercent)}`} tag="画面高度 %">
                           <input
                             className="input"
                             type="number"
@@ -1797,7 +1798,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
                           {params.watermark.path || "尚未选择水印图片"}
                         </div>
                       </Field>
-                      <Field label={`缩放 ${params.watermark.scalePercent}%`} tag="相对短边 %">
+                      <Field label={`缩放 ${pctInt(params.watermark.scalePercent)}`} tag="相对短边 %">
                         <input
                           className="slider"
                           type="range"
@@ -2240,7 +2241,7 @@ function VideoWorkbench({ methodId, caps, outputDir, ffmpegReady, busyCount, onC
             <>
               {sizePct != null ? (
                 <>
-                  每个文件约原体积 <b>{sizePct}%</b> ·{" "}
+                  每个文件约原体积 <b>{pctInt(sizePct)}</b> ·{" "}
                 </>
               ) : null}
               共 {bytes(estimate.bytes)} · 时长 {dur(estimate.duration)}
