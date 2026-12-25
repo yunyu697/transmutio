@@ -785,7 +785,13 @@ async function scenarioImageNeed(browser, origin, results) {
   await page.waitForSelector(".bottombar button.main", { timeout: 8000 });
 
   const empty = norm(await text(page, ".bottombar .fh"));
-  add("加水印空清单时底栏给出口", empty.includes("加入文件"), empty);
+  // 口径（U-147）：空清单时出口只说一次——主区 .wb-tip 已经说了「加入文件」，底栏不再重复。
+  const tip = norm(await text(page, ".wb-tip"));
+  add(
+    "加水印空清单时出口只说一次（主区有、底栏不重复）",
+    tip.includes("加入文件") && !empty.includes("加入文件"),
+    `主区=${tip} 底栏=${empty || "（空）"}`
+  );
 
   await page.locator(".bottombar button.main").click();
   await page.waitForTimeout(400);
