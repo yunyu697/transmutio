@@ -1130,7 +1130,10 @@ mod tests {
             .iter()
             .find(|e| e.package_id == "ffmpeg-windows-x64-gpl")
             .expect("GPL 版必须有 GPL 包的下载入口");
-        assert!(entry.resolves_at_runtime, "带 rolling 的包必须在下载前问上游");
+        assert!(
+            entry.resolves_at_runtime,
+            "带 rolling 的包必须在下载前问上游"
+        );
         assert!(entry.size == 0 && entry.sha256.is_empty());
     }
 
