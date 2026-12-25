@@ -2913,7 +2913,7 @@ PASS 它的状态仍是 done（不是被当成中断）｜status=done errorKind=
 PASS 输入名与输出路径都完整回来了｜inputName=app-done.png output=...\app-done.jpg
 ```
 
-机侧原图 `design/audit/samples/p40.png`（164,112 B）：右侧任务面板「全部 1 / 图片 1」下一行 `app-done.png · 215.8 KB · 完成`，底部「1 个任务 · 1 完成」——这一条是上一个进程留下的。
+机侧原图 `design/audit/samples/p40.png`（197,771 B）：右侧任务面板「全部 1 / 图片 1」下一行 `app-done.png · 215.8 KB · 完成`，底部「1 个任务 · 1 完成」——这一条是上一个进程留下的。
 
 取证里两处必须说清的地方：
 
@@ -2921,3 +2921,30 @@ PASS 输入名与输出路径都完整回来了｜inputName=app-done.png output=
 2. **入队前提是 ffmpeg 可解析。** 第一次 seed 直接红：「未找到 ffmpeg」。`enqueue` 在入口就要求 `state.tools.ffmpeg`（不分任务类型），而本机 ffmpeg 只在 PATH 的 WinGet shim 里、应用没走那条路径。探针侧补 `FFMPEG_PATH` 指向 `...\Gyan.FFmpeg_...\ffmpeg-9.1-full_build\bin\ffmpeg.exe` 后正常。这不是 bug，是取证环境没备好——但「图片任务也要 ffmpeg」这件事本身值得复核（`image` / `image-compress` 走的是 image crate，不调外部进程）。
 
 取证没覆盖的：跨 DPI 换屏（把窗口从 200% 屏拖到 100% 屏再启动）本机只有两块同 DPI 屏，做不到真机复现；「记录 → WindowConfig」这一段发生在窗口创建之前，机侧观察不到，由 `config_gets_every_field_overwritten` 等 7 条单测钉住。
+
+### 59.6 发版落地
+
+1.9.5 走完整发版链，一路到 Release 资产：
+
+| 环节 | 结果 |
+|---|---|
+| `cargo test --lib` | 213 passed / 0 failed（1.9.4 是 201，+12：窗口几何 7 条 + 任务历史 5 条） |
+| `npm run ship` | 两段全绿 `default=0 / skins=0`（改过探针与报告后重采一次） |
+| `npm run verify:ui` | 201 PASS / 0 FAIL |
+| 官方 CLI `build:gpl` | `[gpl] exit=0`，portable 8,055,808 B / msi 4,857,856 B / setup 3,158,178 B |
+| push | 14 道 pre-push 全过（`e545796..bf04551`） |
+| CI | 成功；「预览冒烟（干净克隆）」成功 |
+| Release run | `51806970011` success：guard / ui-gate / build(windows) / build(linux) 全绿，macOS 按配置 skipped |
+
+Release `v1.9.5`（publishedAt `2026-12-25T15:44:08Z`，非 draft）：**23 个资产 / 204,685,050 B**。两套各五件——AppImage（GPL 82,872,824 B / LGPL 82,876,920 B）、deb、portable.exe（7,759,872 B）、setup.exe、msi，均带 `.sig`，另附 `latest.json` / `latest-gpl.json` / `SHA256SUMS`。
+
+分发用的便携 zip `Transmutio-GPL-1.9.5-portable-win-x64.zip` **3,949,929 B**（sha256 `07833ca5…e593a9`），内含单文件 `Transmutio-1.9.5-gpl-portable.exe`，其 sha256 与本地 `build:gpl` 产出的 portable 完全一致。上传后 GET 复核：`200 / application/zip / 3,949,929`、下载件 sha256 与本地逐字节相同；`p40.png` 复核 `200 / image/png / 197,771`。
+
+CI 打出的 portable（7,759,872 B）与本地 `build:gpl` 的（8,055,808 B）体积不同，这是两台机器 rustc / 链接参数差异的老现象，1.9.0 起每版都如此，**交付与取证一律用本地 `build:gpl` 产物**，CI 包只作三平台可构建性证据。
+
+### 59.7 这一轮真正学到的东西
+
+批 O 两条都不是「界面不好看」，而是「除明暗之外什么都没记住」这类**跨进程连续性**：
+
+- 窗口矩形记忆的难点不在写文件，而在**坐标系**。第一版按 `scale_factor()` 换算，在 200% 屏上把物理值写进了本该是逻辑值的字段——单测全绿，机侧一读就错。真正把这件事钉住的是「探针独立读文件 + 独立读窗口矩形 + 两边按同一坐标系比」，而不是在 Rust 里自证。
+- 任务历史恢复的难点不在持久化格式，而在**「哪些状态能安全改写」**：只有 `queued`/`running` 才需要降级成 `failed`，`done` 与 `failed` 必须原样保留，否则重启一次会把历史成功记录涂改。这条由 `mark_interrupted` 的 5 条单测和机侧「重启后仍是 done」共同守住。
