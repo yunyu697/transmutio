@@ -126,11 +126,23 @@
 - 一天按 8 小时算：**4 批 / 10–12 块**，而今天是 8 块。
 - 每批收尾固定：门禁全绿 → 官方 CLI 出包 → 屏幕外取证（`visibleMs=0`、`fgKept=True`）→ 台账 + 报告 + 发行说明 → seal → 推送 → CI 三绿 → tag → Release → 分发 zip（上传 + GET 核验）→ 坑台账 → 清理。
 
-## 七、批 O 收口时登记的两条（下一版开工先看这里）
+## 七、批 P（1.9.6 候选）：关闭链路结案 + 关闭时任务还在跑
 
-批 O 机侧取证过程中撞到两件「不是本轮范围、但不该丢」的事，按 U 号不立（还没有用户可见的判据），列为下一版候选：
+### 7.1 两条误报已结案（2026-12-26 实测，不改产品代码）
 
-- **P-42 `WM_CLOSE` 关不掉窗口**：`close-window.ps1` 发 `WM_CLOSE` 后进程 25 s 不退出，被兜底强杀（exit 2）。`jobs-history.json` 靠 400 ms 合并写照样落了盘，所以功能没受影响，但「点关闭按钮能不能正常退出」这件事本身没被证明过。查法：先用真实鼠标点 `.titlebar` 的关闭按钮（不经 Win32 消息）看进程是否 3 s 内退出；不退再沿 Tauri 的 `WindowEvent::CloseRequested` 与 `on_window_event` 处理链看是否有未返回的阻塞。
-- **P-43 图片任务也强制要求 ffmpeg**：`enqueue` 在入口无条件校验 `state.tools.ffmpeg`，而 `image` / `image-compress` 走 image crate、不调外部进程。本机取证时第一次 seed 直接红「未找到 ffmpeg」。判据应该按 `kind` 分叉：只有落到 FFmpeg 的任务类型才要求它，否则用户没装 ffmpeg 时连纯图片任务都做不了。
+- **P-42「`WM_CLOSE` 关不掉窗口」→ 取证工具缺陷，已修。** 台架实测（`probe67-close.ps1`，1.9.5 官方包）：
+  - 给该进程**全部** 3 个顶层窗口发 `WM_CLOSE`（旧 `close-window.ps1` 口径）→ 主窗 **146 ms 消失**，但进程 12 s 不退、30 线程、WebView2 子进程 `msedge.exe` 还活着 → 旧脚本按超时强杀，留下「关不掉」的假象。
+  - 只给主窗发（= 用户点标题栏关闭）→ **进程 148 ms 正常退出**，无残留窗口。
+  - 根因：那个进程有 3 个顶层窗口——`Tauri Window`（主窗）、`app.transmutio.desktop.gpl-sic`（单实例插件的隐藏窗，标题是 `app.transmutio.desktop.gpl-siw`）、`Tao Thread Event Target`（无标题）。旧脚本把它们一起关掉，等于走了一条桌面上不可达的路径。**「有标题」也不足以认出主窗**，必须按类名 `Tauri Window`。
+  - 已落地：`close-window.ps1` 只打类名为 `Tauri Window` 的主窗、超时不强杀只报（exit 2）；新增 `probe67-close.ps1`（`-Assert` 判「主窗关闭后 3 s 内进程退出」，实测 PASS 148 ms，预算压到 1 ms 时 FAIL 149 ms —— 判据不是恒真）。
+- **P-43「图片任务不该要求 ffmpeg」→ 判断错，撤销。** 该条登记时按「Cargo 里有 image crate」推断图片任务不调外部进程。实测代码：`image` 走 `args::build_image`、`image-collage` 走 `args::build_collage`、`image-compress` 走 `run_compress`、`image-gif` 走 `run_image_gif`，**全部生成 ffmpeg argv 并由 `execute_streaming` 执行**；`image` crate 只用于 `avif.rs` 的 AVIF 编解码。所以 `enqueue` 入口要求 ffmpeg 与执行器一致，不是多余校验，不改。
 
-两条都在 `design/audit-report-1.5.2.md` §59.5 的「取证没覆盖的」里有原始读数，不用重新复现。
+教训写进坑台账：**「某个依赖在 Cargo.toml 里」不等于「这条路径用得上它」**；结论要落在执行器分派与 argv 构造上。
+
+### 7.2 批 P 真正要做的三块
+
+- **P-44 关闭时有任务在跑，现在直接退出。** 1.9.5 的 `CloseRequested` 只做几何 flush 就放行，`queued|running` 的任务会被下一次启动标成 `interrupted`。用户视角是「我只是关了窗口，回来一看任务全废了」。要做的是在 `CloseRequested` 里判断在跑数：有就 `prevent_close()` + 发事件，前端给一个「还有 N 个任务在跑：退出并中断 / 取消退出」的确认；确认后再 `close()` 走正常链路。判据：机侧点上关闭 → 弹确认、点「取消退出」窗口还在且任务继续；点「退出并中断」→ 进程 2 s 内退出、重启后该任务为 `interrupted`。
+- **P-45 关闭前的落盘顺序没有保证。** 现在 `CloseRequested` 里只有几何 flush，任务历史靠 400 ms 合并写（上一轮就是靠它侥幸落的盘）。两者应统一成「关闭前显式 flush 一次历史 + 再 flush 几何」，并有单测钉住顺序（先历史后几何，任一失败不影响另一个）。
+- **P-46 单实例隐藏窗被关会让进程挂住。** 桌面上不可达，但系统注销/会话结束、或外部脚本关窗时会走到，表现是「窗口没了进程还在」。这一块先只做观测：`RunEvent::ExitRequested` 打一条日志，确认到底是 Tauri 没发退出还是插件线程 hold 住；有结论再决定修不修，不在没有读数时改。
+
+三块的顺序按依赖：P-44 依赖 P-45（确认退出前必须先把历史写稳），所以先做 P-45 再做 P-44，P-46 排最后。

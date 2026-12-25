@@ -2948,3 +2948,55 @@ CI 打出的 portable（7,759,872 B）与本地 `build:gpl` 的（8,055,808 B）
 
 - 窗口矩形记忆的难点不在写文件，而在**坐标系**。第一版按 `scale_factor()` 换算，在 200% 屏上把物理值写进了本该是逻辑值的字段——单测全绿，机侧一读就错。真正把这件事钉住的是「探针独立读文件 + 独立读窗口矩形 + 两边按同一坐标系比」，而不是在 Rust 里自证。
 - 任务历史恢复的难点不在持久化格式，而在**「哪些状态能安全改写」**：只有 `queued`/`running` 才需要降级成 `failed`，`done` 与 `failed` 必须原样保留，否则重启一次会把历史成功记录涂改。这条由 `mark_interrupted` 的 5 条单测和机侧「重启后仍是 done」共同守住。
+
+## 六十、批 P 前置：关闭链路的两条误报，实测结案
+
+批 O 收口时按「机侧取证里撞到的事」登记了 P-42（`WM_CLOSE` 关不掉窗口）与 P-43（图片任务不该要求 ffmpeg）。这一轮开工先验这两条，结论是**两条都不成立**——一条是我自己取证工具的口径错了，一条是我按 `Cargo.toml` 有依赖就推断出来的。产品代码一行没改，改的是「怎么量」和「怎么判」。
+
+### 60.1 P-42 的真身：窗口关了，进程不走——因为我把隐藏窗口也关了
+
+同一版官方包（1.9.5，`Transmutio GPL_1.9.5_x64-portable.exe`）跑两种关闭口径，`probe67-close.ps1` 一次记录窗口与进程两边：
+
+| 口径 | 主窗消失 | 进程退出 | 结论 |
+|---|---|---|---|
+| 发 `WM_CLOSE` 给该进程**全部**顶层窗口（旧 `close-window.ps1`） | **146 ms** | **12 s 后仍在**（30 线程、子进程 `msedge.exe` 活着） | `window-closed-process-alive` |
+| 只发主窗（= 用户点标题栏关闭） | — | **148 ms 退出**，无残留窗口 | `exited` |
+
+那个进程有 3 个顶层窗口，旧脚本把它们一起关了：
+
+```
+hwnd=4007322  vis=True  cls=Tauri Window             title=Transmutio GPL
+hwnd=9905276  vis=True  cls=app.transmutio.desktop.gpl-sic  title=app.transmutio.desktop.gpl-siw
+hwnd=1451374  vis=True  cls=Tao Thread Event Target  title=
+```
+
+第二、三个是单实例插件的隐藏窗口与 Tao 的事件目标窗口，桌面上点不到。把它们也发 `WM_CLOSE`，等于走了一条现实中不可达的路径，进程就挂在那里——旧脚本按 25 s 超时强杀，于是「关不掉」这个假象被写进了报告。
+
+**「有标题」不足以认出主窗**：`-sic` 那个隐藏窗口的标题是 `app.transmutio.desktop.gpl-siw`，不是空串。必须按类名 `Tauri Window` 认。
+
+已落地：
+
+- `close-window.ps1` 只给类名为 `Tauri Window` 的主窗发 `WM_CLOSE`；超时不再强杀，只报 `WARN` + `exit 2`，把「为什么不退」留给诊断脚本。实测 `closed pid=11992 windows=1 waitedMs=100`（此前是 25 s 超时强杀、exit 2）。
+- 新增 `probe67-close.ps1`：默认打全部顶层窗口（复现异常路径），`-OnlyMain` 打真实路径，`-Assert` 判「主窗关闭后 3 s 内进程退出」并同时要求「退出后没有残留顶层窗口」。实测 **PASS 148 ms**；把预算压到 1 ms 时 **FAIL 149 ms** —— 判据会红，不是恒真。
+
+判据口径写清：**「窗口关了」不等于「应用退了」**。这两个事实必须分别读（`IsWindow(hwnd)` 与 `Process.HasExited`），只看进程会把两种完全不同的情况混成一条。
+
+### 60.2 P-43 是判断错：所有图片任务都走 ffmpeg
+
+登记 P-43 时的依据是「`Cargo.toml` 里有 `image` crate，图片任务应该不调外部进程」。核对执行器分派后，事实是相反的：
+
+| 任务类型 | 实际执行 |
+|---|---|
+| `image`（图片转换） | `args::build_image` 生成 ffmpeg argv → `execute_streaming` |
+| `image-compress` | `run_compress`（多轮重编码后逐轮量字节）→ ffmpeg |
+| `image-collage` | `args::build_collage` 生成 ffmpeg argv |
+| `image-gif` | `run_image_gif`（palettegen + paletteuse 两遍）→ ffmpeg |
+| `image-seq-video` | `build_seq_video` → ffmpeg |
+
+`image` crate 只在 `avif.rs` 里用于 AVIF 编解码（`image::open` / `DynamicImage`），与任务执行链路无关。所以 `enqueue` 入口无条件要求 ffmpeg 与执行器无条件需要 ffmpeg 是**一致的**，不是多余校验。该条撤销，不改代码。
+
+### 60.3 为什么这一轮不改版本号
+
+产品代码零改动：改的是两个取证脚本 + 文档。仓库规矩是「VERSION 一动就必须发出去」，所以这轮不动 `1.9.5`、不打 tag、不出包——把版本留给真有产品改动的批 P（P-44/P-45/P-46，见 `design/PLAN-1.9.md` 第七节）。
+
+两处自错进坑台账：**「依赖在 Cargo.toml 里」不等于「这条路径用得上它」**、**取证只看进程不看窗口等于把两种故障混成一种**。
