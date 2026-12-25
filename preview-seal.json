@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-25T04:23:09.232Z",
-  "head": "2ca4913",
+  "sealedAt": "2026-12-25T05:58:30.751Z",
+  "head": "a325fdd",
   "yardstick": "a8e4b5c4e231457a",
   "baseline": "1f42c0fe4951fefc78b9b76add5306c92ff6aadddbea5d5727cab4d1557f327d",
   "inputs": {
     "count": 76,
-    "digest": "bc75a5341ef3c71772d22f2adca1abe34e7d538f2bcc33e28f536880399538dd",
+    "digest": "2fcbb9f93b574ee1be87428f70cdb02f337f20529e220e13797214c98e9c719b",
     "files": [
       {
         "path": "index.html",
@@ -14,15 +14,15 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "cb9677917d7942eb60d7982bae38988bfcff5cabca3d1d884d2163a7e5216601"
+        "digest": "ad93fd451a84f56aca271cbacda1930e6ad8e4c19f765b420d7b99991d171d27"
       },
       {
         "path": "package.json",
-        "digest": "96fb92551ebd36bf239b00550b977b04c0ba3d226e191ba6b6a774cb359047d4"
+        "digest": "8ef604c75432b5145f36f17f8cdeacd9a34cafbb809d18dd6e2cea06f632b16a"
       },
       {
         "path": "src/App.tsx",
-        "digest": "4d46038e32a0799611b8d036d17435eb6b8104c5745ae256536c33abda1e3382"
+        "digest": "2994dc1d29a0b1574aa77464d88fe026b7cd8c6125ce63a896eeb93344d5a226"
       },
       {
         "path": "src/assets.d.ts",
@@ -142,7 +142,7 @@
       },
       {
         "path": "src/components/SettingsSheet.tsx",
-        "digest": "8819c9c4c4a981a73e4c0bf263e2781516dc772f68ff873b28f39d8428cea9fd"
+        "digest": "62c6fedac796df1a1b177a0a4a4e0f33e37eda4b8044be53e095917267e0082a"
       },
       {
         "path": "src/components/SetupWizard.tsx",
@@ -316,9 +316,9 @@
   },
   "reports": {
     "default": {
-      "digest": "49e82f2fbf695c8ebeb05ae945287ad074c76454f9dace64ad8b800cb95c0511",
-      "generatedAt": "2026-12-25T04:11:29.598Z",
-      "judgeStamp": "2026-12-25T04:11:29.594Z",
+      "digest": "ad1d43c1b7f7e5b3e763b249bf6821a8115bf57ffeb39117757392e3654ca4d1",
+      "generatedAt": "2026-12-25T05:41:36.578Z",
+      "judgeStamp": "2026-12-25T05:41:36.574Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -330,9 +330,9 @@
       }
     },
     "skins": {
-      "digest": "6d7b104688ddf7b57b785b639d08e6ac8eca22aba1747a59d0bd5ec6deb23aef",
-      "generatedAt": "2026-12-25T04:11:59.681Z",
-      "judgeStamp": "2026-12-25T04:11:59.678Z",
+      "digest": "8fe731744a831194b195f33760e4e65a3bded098dcf81561b875458e8587201b",
+      "generatedAt": "2026-12-25T05:42:06.130Z",
+      "judgeStamp": "2026-12-25T05:42:06.125Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
