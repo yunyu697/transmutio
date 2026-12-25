@@ -125,3 +125,12 @@
 - 一批 ≈ 编码 60–80 分钟 + 出包 9 分钟 + 取证 8–12 分钟，CI/Release 与下一批重叠 → 约 1.5–2 小时一批、2–4 块能力。
 - 一天按 8 小时算：**4 批 / 10–12 块**，而今天是 8 块。
 - 每批收尾固定：门禁全绿 → 官方 CLI 出包 → 屏幕外取证（`visibleMs=0`、`fgKept=True`）→ 台账 + 报告 + 发行说明 → seal → 推送 → CI 三绿 → tag → Release → 分发 zip（上传 + GET 核验）→ 坑台账 → 清理。
+
+## 七、批 O 收口时登记的两条（下一版开工先看这里）
+
+批 O 机侧取证过程中撞到两件「不是本轮范围、但不该丢」的事，按 U 号不立（还没有用户可见的判据），列为下一版候选：
+
+- **P-42 `WM_CLOSE` 关不掉窗口**：`close-window.ps1` 发 `WM_CLOSE` 后进程 25 s 不退出，被兜底强杀（exit 2）。`jobs-history.json` 靠 400 ms 合并写照样落了盘，所以功能没受影响，但「点关闭按钮能不能正常退出」这件事本身没被证明过。查法：先用真实鼠标点 `.titlebar` 的关闭按钮（不经 Win32 消息）看进程是否 3 s 内退出；不退再沿 Tauri 的 `WindowEvent::CloseRequested` 与 `on_window_event` 处理链看是否有未返回的阻塞。
+- **P-43 图片任务也强制要求 ffmpeg**：`enqueue` 在入口无条件校验 `state.tools.ffmpeg`，而 `image` / `image-compress` 走 image crate、不调外部进程。本机取证时第一次 seed 直接红「未找到 ffmpeg」。判据应该按 `kind` 分叉：只有落到 FFmpeg 的任务类型才要求它，否则用户没装 ffmpeg 时连纯图片任务都做不了。
+
+两条都在 `design/audit-report-1.5.2.md` §59.5 的「取证没覆盖的」里有原始读数，不用重新复现。
