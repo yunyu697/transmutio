@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-25T13:42:44.940Z",
-  "head": "df7f7ef",
+  "sealedAt": "2026-12-25T15:16:44.210Z",
+  "head": "eb2db16",
   "yardstick": "2f0a8867282a58f3",
   "baseline": "afba46dadacd8c5f6e96a3720599e174923883c7ba829e0de4c8dc808eaaec2c",
   "inputs": {
     "count": 77,
-    "digest": "e9e74a2164126aeae1044f4b1d2dcdee0a3ae7f3806e3755ab82661aa7f25835",
+    "digest": "a622154244d6e3506ea639e61be61234af2b766b4e9397c75be1a3154e29d4ac",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "935dc052bcd98e5e4080750309b374be6790bd55dd14f5efc5b3168477664858"
+        "digest": "125c6c17a06df63b10b02eaca418a5bbc3c226218a3c3951ce618cfa7ddff729"
       },
       {
         "path": "package.json",
-        "digest": "f6294693618e7c84aeef7344c8beac0ce5c4faf5805c0be5b357f4b8a47e681e"
+        "digest": "556cf890841b9d2070c25e0bb8ea3323ea0ebb009989d568762537e495c44b2d"
       },
       {
         "path": "src/App.tsx",
@@ -320,9 +320,9 @@
   },
   "reports": {
     "default": {
-      "digest": "3b8741068c5e79847fc4a318cf4530bdf2920fefebedb592df503d3acb8ea049",
-      "generatedAt": "2026-12-25T13:40:18.641Z",
-      "judgeStamp": "2026-12-25T13:40:18.636Z",
+      "digest": "7c9cc6813679afdf775aa9502581317b09a485c4c6d93df40c18a69fb7ff7357",
+      "generatedAt": "2026-12-25T15:13:44.144Z",
+      "judgeStamp": "2026-12-25T15:13:44.139Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -334,9 +334,9 @@
       }
     },
     "skins": {
-      "digest": "9c46065d0ce5059bfcfee4c11714aeae534cd175a8231bff89d2a844c7e5186b",
-      "generatedAt": "2026-12-25T13:40:48.941Z",
-      "judgeStamp": "2026-12-25T13:40:48.938Z",
+      "digest": "1c2d76c580ddc012144535e1a822c0538b3d816222490c17b28b5a60834c5ec0",
+      "generatedAt": "2026-12-25T15:14:13.969Z",
+      "judgeStamp": "2026-12-25T15:14:13.962Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
