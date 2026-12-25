@@ -2647,3 +2647,46 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 - **拖文件夹展开**（P-37）、**全站常驻说明复检**（P-38）、**窗口位置与尺寸记忆**（P-39）、**任务列表跨重启**（P-40）：登记在 PLAN 下一轮。
 - **托盘常驻 / 完成通知**：需要托盘图标资源与退出语义，单列一批再说。
 - **「第二实例接管后关掉第一实例」**：与「只跑一个、已有实例接收」是两种语义，用户没提，不做。
+### 57.5 实机取证
+
+全部跑在官方 CLI 出的包上（`npm run build:gpl`，`[build] exit=0 2026-12-25T19:57:50`，8 min 17 s，日志 165 行）：
+
+| 产物 | 字节 | sha256 |
+|---|---|---|
+| `Transmutio GPL_1.9.3_x64-portable.exe` | 8,003,584 | `666009ec807b…3086b687` |
+| `Transmutio GPL_1.9.3_x64_en-US.msi` | 4,542,464 | `d3cea8d6c63c…31d663ebe` |
+| `Transmutio GPL_1.9.3_x64-setup.exe` | 3,139,191 | `86248fb78aca…46f00ad` |
+
+便携包比 1.9.2 的 7,974,400 B 多 29,184 B，正是单实例插件的体积。出包日志第 9 行就是 `[dist]` 停实例段（本次无占用实例），其后清目录正常——P-41 在真实链路里生效。
+
+起包（带文件冷启动）：
+
+```
+pid=38100 hwnd=39193450 rect=-8000,-8000,-6600,-7120 offscreen=True
+visibleMs=0 visibleSamples=0 positioned=971 reclaimed=0 stolen=False fgKept=True
+```
+
+`visibleMs=0` / `fgKept=True` 是硬约束：全程屏幕外、没抢前台。
+
+- `probe60-openfile.mjs` **PASS / 4 组**：方法=图片批量转换、清单 1 行、合计 1 张、首行 `statline192-app.png PNG → JPG`、`screenX=-7994`、进程 1 页 1。原图 `samples/m-openfile.png`（205,188 B）。
+- `probe59-single.mjs` **PASS / 4 组**：起点 2 行 → 带文件第二实例退出后 3 行（合计 2→3 张），全程进程恒 1、页面恒 1、`screenX` 恒 -7994。原图 `samples/m-single.png`（236,240 B）。
+
+两张原图与 1.9.3 分发 zip 都过了「上传 → GET 核验」：zip 3,924,937 B / `application/zip` / sha256 `0578503…8d313`，两张 PNG `image/png` 且字节、sha256 与本地一致。
+### 57.6 发版落地
+
+提交与门禁：
+
+- 内容提交 `922696a`（22 文件 +799/-25）+ 格式化/重封提交 `cdba054`。
+- 首推被 pre-push 当场拦下：`[rust-style]` 17 条（Rust 用例未 `cargo fmt`）、`[seal]` 13 条（用例 76→77、sha `a97979ef…`→`3d8b6e79…`）。本地补 `cargo fmt` + `node scripts/preview-seal.mjs --write` 后重推绿——生成型步骤必须排在 commit 之前（已记 DT-2223）。
+- `cdba054` 上 CI success、预览冒烟（干净克隆）success。
+
+发版：
+
+| 项 | 结果 |
+|---|---|
+| tag | `v1.9.3`（对象 `745feb9`，annotated） |
+| Release 作业 | guard / ui-gate / build(linux) / build(windows) / release 全 success（macOS 两项 skipped，同既有） |
+| 资产 | 23 个 / 204,406,558 B（1.9.2 为 23 个 / 204,167,593 B） |
+| 发布 | `publishedAt=2026-12-25T12:33:03Z`，非草稿、非预发 |
+
+CI 打出的 GPL 便携包 7,711,232 B 与本机官方 CLI 的 8,003,584 B 不同，属既有 DP-32（同一 commit 两处构建体积有差），验收与交付一律指向 Release 资产与本地官方 CLI 产物这两条确定来源。
