@@ -2815,3 +2815,109 @@ A 段 0 段是批 L（U-146）的成果，本轮不动。B 段的 7 段就是八
 | `n194-settings.png` | 210,101 | GET 200 / `image/png` / sha256 与本地一致 |
 
 CI 打出的 GPL 便携包与本机官方 CLI 的 8,015,872 B 体积不同，属既有 DP-32（同一 commit 两处构建体积有差），验收与交付一律指向 Release 资产与本地官方 CLI 产物这两条确定来源。
+
+## 59. 第五十九轮（批 O）：窗口矩形记忆 + 任务列表跨重启（1.9.5）
+
+### 59.1 选题：两件「每次开机都要重新摆一遍」的事
+
+PLAN 走到批 O，剩下的正是两条**除明暗之外什么都没记住**的欠账：
+
+- **P-39**：`tauri.conf.json` 里的窗口是死值（`1400×880 / center:true`），除了明暗与底色，位置和尺寸一点都不记。用户每开一次都要重新拖一次、拉一次。
+- **P-40**：`jobs::list` 直接 `inner.jobs.clone()`，只查内存。关掉再开，任务列表全空——跑完的、失败的都不在了，想知道上一批结果只能翻输出目录。设置里还有「批次完成后关机」这种选项，说明本来就预期长跑，那历史更不能一重启就没。
+
+两条都是「功能没做」，不是判据漏判；台账里没有对应 U 号。
+
+### 59.2 改动
+
+**P-39（U-154）新模块 `src-tauri/src/window_geometry.rs`**
+
+- 记录文件 `%APPDATA%\<应用标识>\window-geometry.txt`，纯文本五行：宽 / 高 / x / y / 最大化(0|1)。与 `window-chrome.txt` 同一目录、同一「创建前改配置」的路子。
+- `preset_window_config`：`run()` 里在 `tauri::generate_context!()` 之后、`Builder` 之前调，把记录写进 `WindowConfig` 的 `width/height/x/y/maximized`，并把 `center` 置 false——给了坐标再让系统居中，两套口径会打架。
+- `install(app)`：窗口创建后调，做两件事。① `ensure_on_screen`：取 `available_monitors()` 与 `outer_position/outer_size`，只要**没有任何一块屏幕**能给出 ≥160×80 的可抓取交集，就 `center()`（拔掉副屏后不会把窗口留在看不见的地方）；② 注册 `on_window_event`：`Resized`/`Moved` 只更新内存里的矩形（拖拽时高频触发，不能每次写盘），距上次落盘超过 1.5 s 顺手补一次；`CloseRequested` 再写一次。
+- **尺寸按逻辑像素存**：`outer_size().to_logical(scale)`。存物理像素的话，1.5 倍缩放的机器每启动一次窗口就长 50%。
+- **最大化时存的是「还原后的矩形」**：`current_rect` 在最大化/最小化时直接返回 `None`，靠拖动过程中记下的那一份；`maximized` 位单独记。否则最大化着关闭，下次点还原会得到满屏尺寸。
+- 写盘走 `.tmp` + `rename`（Windows 上 Rust 的 `std::fs::rename` 走 `MOVEFILE_REPLACE_EXISTING`），读到的永远是完整文件。
+
+**P-40（U-155）`jobs.rs` 末段新增任务历史**
+
+- `HistoryFile{version, jobs}` 落 `%APPDATA%\<id>\jobs-history.json`，保留最近 `HISTORY_KEEP=300` 条（留尾部＝最近的）。
+- `install_history()` 是**同步**入口，在调度器与 IPC 起来之前调用，用 `try_lock` 而不是 `lock().await`——setup 不是 async 上下文，不该为了锁被迫 `block_on`。
+- 变更信号：`AppState` 新增 `history: std::sync::Mutex<Option<UnboundedSender<()>>>`，`Ctx::publish` 与 `publish_removed` 各投一声「有变化」（入队、进度、完成、取消、清除都会经过这两处）。`history_writer` 收到第一声等 400 ms，把窗口内所有变更合并成一次全量写——一批任务会连推几百条事件，不能每条写盘。
+- 读回时 `mark_interrupted`：`queued`/`running` 一律改成 `failed` + `errorKind="interrupted"` + 「应用上次退出时这个任务还没结束」，进度归 0。留在 running 会让用户对着一个永远不动的进度条等。
+- 落盘失败不影响转换本身：只丢这一次快照，下次变更还会再写。
+
+### 59.3 判据与反证
+
+| 判据 | 位置 | 反证 |
+|---|---|---|
+| 记录往返不丢字段（含副屏负坐标） | `geometry_tests::roundtrip_keeps_every_field` / `negative_coordinates_survive` | 若按 `x >= 0` 校验，副屏记录会被当脏数据 |
+| 小于 `minWidth/minHeight`、非数字、超上限、最大化位不是 0/1 一律拒绝 | `below_min_size_is_rejected` / `garbage_lines_are_rejected` | 手改坏的记录必须退回默认窗口，不能建出 899×599 |
+| 记录 → `WindowConfig` 字段逐项改写，且有坐标时 `center=false` | `config_gets_every_field_overwritten` | 这条链路发生在窗口创建之前，机侧观察不到，只能在这一层钉 |
+| 可见性要求一块抓得住的区域（≥160×80） | `visible_needs_a_grabbable_patch` | 探针把窗口摆到 `-8000` 时必须判不可见 → 兜底居中 |
+| 中断归一化只动未完成项 | `history_tests::unfinished_jobs_come_back_as_interrupted` | 已完成的 `done` 一条字段都不许变（历史是记录，不是重放） |
+| 落盘往返、缺文件/损坏/版本不认识都当没有历史 | `roundtrip_through_disk_keeps_everything_needed` / `missing_or_broken_file_means_no_history` | 坏文件不能挡住启动 |
+| 只保留最近 300 条且留的是尾部 | `keeps_only_the_newest_entries` | 留头部的话新任务会被扔 |
+| 中断的任务可重试（PLAN 判据原话） | `interrupted_job_is_retryable` | retry 准入是 `status === failed`，恢复后必须仍满足，且 `params` 不许被重置 |
+
+Rust `cargo test --lib`：**213 passed / 0 failed**（上一版 201，本轮 +12）。
+
+### 59.4 没做的
+
+- 不做「窗口在哪个虚拟桌面」的记忆：Windows 虚拟桌面 API 属另一条线，记了也对不上。
+- 不做任务「断点续传」：ffmpeg 进程随应用一起没了，恢复成中断而不是假装能接着跑。
+- 不回想「上次开着哪个方法屏」：那是另一条记忆线（P-39/P-40 之外），没在本批动。
+
+### 59.5 实机取证
+
+两条都做完了，但取证方式比原计划多绕一步：**「摆到屏幕外」这条路走不通**，本机实测三种 DPI 读数互不相容。
+
+用 `probe64-window.ps1` 把窗口摆到 `-6000,-6000`（2200×1400）时拿到的是：
+
+| 谁在说 | 读数 |
+|---|---|
+| 系统显示器枚举 | 两块屏 `0,0-3840,2160` 与 `0,-2160-3840,0`，都是 192 DPI（200%） |
+| 探针 `GetDpiForWindow` | `scale=2` |
+| 应用自己（`current_monitor` 拿不到显示器 → 回落） | 按 96 处理，于是「逻辑 = 物理」，记录写成 `2200x1400@(-6000,-6000)` |
+| WebView 自报 | `dpr=2` 但 `outerWidth=2188`（≈物理 2200 减 12 边框），也就是按 1:1 布局 |
+
+四份读数没有一份能和别对得上，任何一份当基准都会让另外三份判红。这不是实现 bug，是「窗口不在任何显示器上」时 Windows 就不给可信答案。所以取证方案改成**屏内摆位 + 全透明**：
+
+- 启动后先给窗口加 `WS_EX_LAYERED | WS_EX_TOOLWINDOW`，`SetLayeredWindowAttributes(alpha=0)`，再 `SW_SHOWNOACTIVATE` 摆到屏内 `300,200,2200×1400`。窗口在系统里是「正常显示」态（`is_minimized`/`is_maximized` 都为假、DPI 语义正常、几何事件照常），但屏幕上什么都看不见，也不占任务栏、不抢前台。
+- 断言口径随之绑定到**应用坐标系**：基准 = 外框物理值 ÷ 应用自己的缩放比（由 WebView 自报的 `outerWidth` 反推，本机 = 1.0），而不是绑死系统 192。判的是「应用记的和它自己看到的窗口一致」，环境换了口径也跟着换，但判据本身不放水。
+
+`probe64-window.ps1` 现场读数（exit 0）：
+
+```
+pid=129292 hwnd=30154756 rect=300,200,2500,1600 expect=2200x1400 scale=2
+file=2200x1400@(300,200) maximized=0 before=(none)
+base=app-scale=1 system-scale=2 2200x1400@(300,200)
+layeredAlpha0=True onScreen=True visibleMs=11550 fgKept=True
+PASS 共 9 条 · 失败 0
+```
+
+9 条：文件落盘｜宽｜高｜x｜y 与窗口一致（逻辑像素）｜未最大化记 0｜取证窗口全透明｜WebView 视角可读｜前台已还给用户。
+
+P-40 走 `probe65-history.mjs` 两段 + PS 侧真实关窗，全程真包真进程：
+
+```
+# --seed（本进程入队一个 image → jpg）
+PASS 入队返回任务｜id=ff-1798210861799-0 status=queued
+PASS 任务跑到终态｜status=done
+PASS 任务成功完成｜status=done
+PASS 是在本次进程里新出现的｜before=0 after=1
+
+# 关窗 → 重新起包 → --check --expect ff-1798210861799-0
+PASS 重启后任务列表不是空的｜条数=1
+PASS 上一轮那个任务还在列表里｜实际=ff-1798210861799-0:done
+PASS 它的状态仍是 done（不是被当成中断）｜status=done errorKind=
+PASS 输入名与输出路径都完整回来了｜inputName=app-done.png output=...\app-done.jpg
+```
+
+机侧原图 `design/audit/samples/p40.png`（164,112 B）：右侧任务面板「全部 1 / 图片 1」下一行 `app-done.png · 215.8 KB · 完成`，底部「1 个任务 · 1 完成」——这一条是上一个进程留下的。
+
+取证里两处必须说清的地方：
+
+1. **关窗没关成，历史照样在。** `close-window.ps1` 发 `WM_CLOSE` 后进程 25 s 没退出，按兜底强杀了（exit 2）。但 `jobs-history.json` 早已写出（903 B，seed 阶段写盘窗口一过就落了）——落盘靠的是 400 ms 合并写，不依赖「正常退出」，比依赖 `CloseRequested` 更稳；关闭那一刻的 `flush` 只是最后一帧兜底。这条同时说明 `WM_CLOSE` 这条路径在本包上没走通，下一轮要查清是 Tauri 窗口过程还是探针选错窗口，不能就这么留着。
+2. **入队前提是 ffmpeg 可解析。** 第一次 seed 直接红：「未找到 ffmpeg」。`enqueue` 在入口就要求 `state.tools.ffmpeg`（不分任务类型），而本机 ffmpeg 只在 PATH 的 WinGet shim 里、应用没走那条路径。探针侧补 `FFMPEG_PATH` 指向 `...\Gyan.FFmpeg_...\ffmpeg-9.1-full_build\bin\ffmpeg.exe` 后正常。这不是 bug，是取证环境没备好——但「图片任务也要 ffmpeg」这件事本身值得复核（`image` / `image-compress` 走的是 image crate，不调外部进程）。
+
+取证没覆盖的：跨 DPI 换屏（把窗口从 200% 屏拖到 100% 屏再启动）本机只有两块同 DPI 屏，做不到真机复现；「记录 → WindowConfig」这一段发生在窗口创建之前，机侧观察不到，由 `config_gets_every_field_overwritten` 等 7 条单测钉住。

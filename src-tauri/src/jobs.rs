@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::{mpsc, Mutex, Notify};
 
 pub const DEFAULT_CONCURRENCY: usize = 4;
 pub const JOB_EVENT: &str = "job:update";
@@ -28,7 +28,7 @@ fn new_job_id() -> String {
     format!("ff-{}-{}", now_ms(), seq)
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub id: String,
@@ -140,6 +140,9 @@ pub struct AppState {
     pub log_dir: Mutex<Option<PathBuf>>,
     /// 批次全部结束后的动作：none | open-folder | shutdown。
     pub after_action: Mutex<String>,
+    /// 任务历史落盘通道：每次状态变化只投一个「有变化」的信号，由写盘 task 合并后写一次；
+    /// 为空表示不落盘（无窗口检查、headless）。
+    pub history: std::sync::Mutex<Option<mpsc::UnboundedSender<()>>>,
 }
 
 impl Default for AppState {
@@ -150,6 +153,7 @@ impl Default for AppState {
             tools: Mutex::new(None),
             log_dir: Mutex::new(None),
             after_action: Mutex::new("none".into()),
+            history: std::sync::Mutex::new(None),
         }
     }
 }
@@ -193,10 +197,12 @@ impl Ctx {
 
     fn publish(&self, job: &Job) {
         (self.emit)(job.clone());
+        touch_history(&self.state);
     }
 
     fn publish_removed(&self, id: &str) {
         (self.emit_removed)(id.to_string());
+        touch_history(&self.state);
     }
 }
 
@@ -4343,5 +4349,273 @@ mod tests {
         assert_eq!(fmt_sec_short(0.0), "0");
         assert_eq!(fmt_sec_short(2.5), "2.5");
         assert_eq!(fmt_sec_short(10.05), "10.05");
+    }
+}
+
+// ---------------------------------------------------------------- 任务历史（跨重启）
+
+/// 落盘保留的最近任务条数：再多也只是翻不动的历史。
+const HISTORY_KEEP: usize = 300;
+/// 状态变更合并窗口：一批任务会连续推几百条事件，不能每条都写盘。
+const HISTORY_DEBOUNCE: Duration = Duration::from_millis(400);
+pub const HISTORY_FILE: &str = "jobs-history.json";
+
+#[derive(Serialize, Deserialize)]
+struct HistoryFile {
+    version: u32,
+    jobs: Vec<Job>,
+}
+
+pub fn history_path(dir: &Path) -> PathBuf {
+    dir.join(HISTORY_FILE)
+}
+
+/// 上次没跑完的任务：进程已经没了，队列也不在了。诚实标成「中断」，
+/// 留在 running 会让用户对着一个永远不会动的进度条等（失败原因写清楚，别只留红点）。
+fn mark_interrupted(job: &mut Job) {
+    if job.status == "queued" || job.status == "running" {
+        job.status = "failed".into();
+        job.error_kind = Some("interrupted".into());
+        job.message = Some("应用上次退出时这个任务还没结束".into());
+        job.progress = 0.0;
+        job.speed = None;
+        job.eta_sec = None;
+        job.finished_at = Some(now_ms());
+    }
+}
+
+/// 读回上次的任务列表；文件缺失、损坏、版本不认识都当没有历史，不影响启动。
+pub fn load_history(path: &Path) -> Vec<Job> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(mut file) = serde_json::from_str::<HistoryFile>(&text) else {
+        return Vec::new();
+    };
+    if file.version != 1 {
+        return Vec::new();
+    }
+    for job in file.jobs.iter_mut() {
+        mark_interrupted(job);
+    }
+    let start = file.jobs.len().saturating_sub(HISTORY_KEEP);
+    file.jobs.split_off(start)
+}
+
+/// 全量覆盖写；先写 `.tmp` 再 rename，读到的永远是完整文件。
+fn write_history(path: &Path, jobs: &[Job]) {
+    let start = jobs.len().saturating_sub(HISTORY_KEEP);
+    let payload = HistoryFile {
+        version: 1,
+        jobs: jobs[start..].to_vec(),
+    };
+    let Ok(text) = serde_json::to_string(&payload) else {
+        return;
+    };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+/// 启动时接上落盘：读回历史 → 标中断 → 塞回内存（排在本次新任务之前）→ 建写盘通道。
+/// 返回（恢复条数, 通道接收端），接收端交给 `history_writer` 由调用方 spawn。
+///
+/// 同步入口：调用点在调度器与 IPC 起来之前，此刻无人持锁，用 `try_lock` 而不是 `lock().await`，
+/// 免得在 setup 这类非 async 上下文里被迫 `block_on`。
+pub fn install_history(
+    state: &Arc<AppState>,
+    path: PathBuf,
+) -> (usize, mpsc::UnboundedReceiver<()>) {
+    let restored = load_history(&path);
+    let mut restored_count = 0usize;
+    if !restored.is_empty() {
+        if let Ok(mut inner) = state.inner.try_lock() {
+            restored_count = restored.len();
+            let mut merged = restored;
+            merged.append(&mut inner.jobs);
+            inner.jobs = merged;
+        }
+    }
+    let (tx, rx) = mpsc::unbounded_channel();
+    if let Ok(mut slot) = state.history.lock() {
+        *slot = Some(tx);
+    }
+    (restored_count, rx)
+}
+
+/// 合并写盘：收到第一声就等 400ms，把窗口内所有变更合并成一次全量写。
+/// 写盘失败只丢这一次快照，下一次状态变化还会再写——绝不让它影响任务本身。
+pub async fn history_writer(
+    state: Arc<AppState>,
+    path: PathBuf,
+    mut rx: mpsc::UnboundedReceiver<()>,
+) {
+    while rx.recv().await.is_some() {
+        tokio::time::sleep(HISTORY_DEBOUNCE).await;
+        while rx.try_recv().is_ok() {}
+        let snapshot = {
+            let inner = state.inner.lock().await;
+            inner.jobs.clone()
+        };
+        write_history(&path, &snapshot);
+    }
+}
+
+fn touch_history(state: &AppState) {
+    let sender = state.history.lock().ok().and_then(|slot| slot.clone());
+    if let Some(tx) = sender {
+        let _ = tx.send(());
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::{load_history, mark_interrupted, write_history, Job, HISTORY_KEEP};
+    use serde_json::json;
+
+    fn sample(id: &str, status: &str) -> Job {
+        Job {
+            id: id.into(),
+            kind: "video-mp4".into(),
+            input: r"C:\in\a.mov".into(),
+            inputs: Vec::new(),
+            input_name: "a.mov".into(),
+            output: r"C:\out\a.mp4".into(),
+            name_template: None,
+            params: json!({ "mode": "fast" }),
+            status: status.into(),
+            progress: 0.42,
+            speed: Some("1.2x".into()),
+            eta_sec: Some(3.0),
+            message: None,
+            error_kind: None,
+            encoder_used: None,
+            fallback_note: None,
+            attempts: 1,
+            conflict: "suffix".into(),
+            log_path: None,
+            duration_sec: Some(12.0),
+            output_size: None,
+            target_bytes: None,
+            target_met: None,
+            attempts_used: None,
+            quality_used: None,
+            created_at: 1_700_000_000_000,
+            started_at: Some(1_700_000_000_100),
+            finished_at: None,
+        }
+    }
+
+    fn temp_path(tag: &str) -> std::path::PathBuf {
+        let mut path = std::env::temp_dir();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        path.push(format!("transmutio-history-{tag}-{stamp}.json"));
+        path
+    }
+
+    #[test]
+    fn unfinished_jobs_come_back_as_interrupted() {
+        let mut running = sample("ff-1", "running");
+        let mut queued = sample("ff-2", "queued");
+        let mut done = sample("ff-3", "done");
+        mark_interrupted(&mut running);
+        mark_interrupted(&mut queued);
+        mark_interrupted(&mut done);
+
+        for job in [&running, &queued] {
+            assert_eq!(job.status, "failed");
+            assert_eq!(job.error_kind.as_deref(), Some("interrupted"));
+            assert_eq!(job.progress, 0.0);
+            assert!(job.finished_at.is_some());
+            assert!(job.message.is_some());
+        }
+        // 已经跑完的不能被动过：历史是记录，不是重放。
+        assert_eq!(done.status, "done");
+        assert_eq!(done.progress, 0.42);
+        assert_eq!(done.error_kind, None);
+        assert_eq!(done.finished_at, None);
+    }
+
+    #[test]
+    fn roundtrip_through_disk_keeps_everything_needed() {
+        let path = temp_path("roundtrip");
+        write_history(
+            &path,
+            &[sample("ff-1", "done"), sample("ff-2", "cancelled")],
+        );
+        let back = load_history(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].id, "ff-1");
+        assert_eq!(back[1].status, "cancelled");
+        assert_eq!(back[0].input_name, "a.mov");
+        assert_eq!(back[0].params, json!({ "mode": "fast" }));
+    }
+
+    #[test]
+    fn missing_or_broken_file_means_no_history() {
+        let path = temp_path("broken");
+        assert!(load_history(&path).is_empty(), "文件不存在");
+        std::fs::write(&path, "{ 这不是 JSON").unwrap();
+        assert!(load_history(&path).is_empty(), "损坏");
+        std::fs::write(&path, r#"{"version":99,"jobs":[]}"#).unwrap();
+        assert!(load_history(&path).is_empty(), "版本不认识");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn keeps_only_the_newest_entries() {
+        let path = temp_path("keep");
+        let jobs: Vec<Job> = (0..(HISTORY_KEEP + 5))
+            .map(|i| sample(&format!("ff-{i}"), "done"))
+            .collect();
+        write_history(&path, &jobs);
+        let back = load_history(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(back.len(), HISTORY_KEEP);
+        // 留下的必须是尾部（最近的），不是头部。
+        assert_eq!(back[0].id, "ff-5");
+        assert_eq!(back[back.len() - 1].id, format!("ff-{}", HISTORY_KEEP + 4));
+    }
+
+    /// PLAN 里 P-40 的判据之一是「重启后未完成任务标已中断**可重试**」。
+    /// 恢复进来的任务与本次任务同构（落的是完整 Job），所以准入条件必须过。
+    #[tokio::test]
+    async fn interrupted_job_is_retryable() {
+        let state = std::sync::Arc::new(super::AppState::default());
+        let mut job = sample("ff-9", "running");
+        mark_interrupted(&mut job);
+        {
+            let mut inner = state.inner.lock().await;
+            inner.jobs.push(job);
+        }
+        let ctx = super::Ctx::silent(state.clone());
+        super::retry(&ctx, "ff-9")
+            .await
+            .expect("中断的任务必须能重试");
+
+        let inner = state.inner.lock().await;
+        let job = inner
+            .jobs
+            .iter()
+            .find(|j| j.id == "ff-9")
+            .expect("任务还在");
+        assert_eq!(job.status, "queued");
+        assert_eq!(job.attempts, 2);
+        assert!(job.error_kind.is_none(), "重试要把中断原因清掉");
+        assert!(job.message.is_none());
+        assert_eq!(
+            job.params,
+            json!({ "mode": "fast" }),
+            "重试不得重置用户在 Inspector 里的选择"
+        );
+        assert_eq!(inner.queue.len(), 1);
     }
 }

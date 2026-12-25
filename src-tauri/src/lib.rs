@@ -21,6 +21,7 @@ pub mod setup_check;
 pub mod tools;
 pub mod updater;
 pub mod window_chrome;
+pub mod window_geometry;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -603,6 +604,7 @@ pub fn run(open_paths: Vec<String>) {
     install_panic_hook();
     let mut context = tauri::generate_context!();
     window_chrome::preset_window_config(&mut context);
+    window_geometry::preset_window_config(&mut context);
     let mut builder = tauri::Builder::default();
     // 单实例必须第一个注册：插件要在其它插件建立 IPC 之前抢占命名通道，
     // 否则第二个实例会先建出自己的窗口再被判为「已运行」，白闪一下。
@@ -630,9 +632,18 @@ pub fn run(open_paths: Vec<String>) {
             let handle = app.handle().clone();
             // 窗口创建后补齐标题栏颜色；底色与明暗已在创建前按上次设置写进窗口配置。
             window_chrome::apply_saved_chrome(&handle);
+            // 尺寸与位置同理在创建前已写进配置，这里只做可见性兜底 + 接管拖动事件。
+            window_geometry::install(&handle);
             let shared = app.state::<Arc<AppState>>().inner().clone();
             let boot_handle = handle.clone();
             let boot_state = shared.clone();
+            // 任务列表跨重启：先把历史读回来（排队/运行中的标成中断），再接写盘通道。
+            // 放在调度器之前：这样第一帧 list_jobs 就已经带历史，不会先闪一下空列表。
+            if let Ok(dir) = handle.path().app_data_dir() {
+                let history_path = jobs::history_path(&dir);
+                let (_restored, rx) = jobs::install_history(&shared, history_path.clone());
+                tauri::async_runtime::spawn(jobs::history_writer(shared.clone(), history_path, rx));
+            }
             tauri::async_runtime::spawn(async move {
                 if let Ok(dir) = boot_handle.path().app_data_dir() {
                     *boot_state.log_dir.lock().await = Some(dir.join("logs"));
