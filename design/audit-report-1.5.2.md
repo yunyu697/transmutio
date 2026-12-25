@@ -3060,3 +3060,13 @@ hwnd=1451374  vis=True  cls=Tao Thread Event Target  title=
 - `npm run build`：6 道源码判据（`check:colors` / `placeholder-units` / `px-readout` / `pct-readout` / `head-line` / `measure-imports`）全过 + `tsc --noEmit` + vite。
 - 官方 CLI `build:gpl` 出包（`[tauri build (gpl)] 完成（228s）`）：portable **8,061,952 B** / sha256 `0b98b2cd…3adf1`，msi 4,861,952 B，setup 3,159,743 B。
 - 版本 1.9.6（四处同步，`version-sync` 已注入）。
+
+## 六十二、1.9.6 发版落地
+
+- 提交：`c7a44d6`（产品代码与文档）、`e1bbbd5`（重封预览封印：`CloseGuard.tsx` 进输入集，78 个）。
+- 推送：14 道 pre-push 全绿。首次推送被 `[seal] 封印过期（seal=13）` 拦下——新增组件进了输入集、两段报告是重采后的新报告，旧封印自然不成立；按既有处置 `node scripts/preview-seal.mjs --write` 单独提交后重推通过，没有用 `--no-verify` 绕过。
+- CI：`CI` run `51862605411` success（frontend / backend 两段），`预览冒烟（干净克隆）` run `51862605348` success。三绿之后才打 tag `v1.9.6`（1.9.4 那次打早了导致 Release 首跑 guard 红，这一条不再犯）。
+- Release：run `51863455447` success，`publishedAt=2026-12-25T23:38:21Z`，**23 资产 / 204,730,313 B**。
+- 本地分发件：`dist-artifacts\Transmutio-GPL-1.9.6-portable-win-x64.zip` **3,954,971 B** / sha256 `89e06f40…c9ac39a`，内含改名后的 `Transmutio-1.9.6-gpl-portable.exe`（8,061,952 B / `0b98b2cd…3adf1`，与验收包同字节）。
+- 机侧原图 `design\audit\samples\p68-guard.png` 173,909 B，随本轮交付上传并用 GET 核验（HTTP 200 / image/png / 字节一致）。
+- 坑台账：DT-2305（顺序探针用两个 `&mut` 闭包共享同一 `Vec` 直接 E0499，改用 `RefCell`）、DT-2306（探针耗时判据的起点必须是点击那一刻，不是起探针进程）；`save.ps1` 后「未推送提交数：0」，共 2276 条。
