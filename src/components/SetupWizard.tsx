@@ -251,8 +251,8 @@ export function SetupWizard({
             <b>
               {isGplVariant ? "自动下载 GPL 构建（可选）" : "自动下载 LGPL 构建（可选）"}
               <Help>
-                只从内置清单里登记的包下载：官方发布 + 多个加速镜像，失败按顺序回退并显示当前来源。
-                无论哪个来源，落盘前都按<b>内置 SHA-256</b> 校验，镜像给的文件一律不采信；
+                只从清单里登记的官方发布下载：官方 + 多个加速镜像，失败按顺序回退并显示当前来源。
+                大小与<b>SHA-256 在下载前向上游发布页核对</b>，落盘前的校验以它为准，镜像给的文件一律不采信；
                 校验不通过会直接拒绝，不会留下半个文件。
               </Help>
             </b>
@@ -286,8 +286,10 @@ export function SetupWizard({
                   ) : null}
                 </div>
                 <p className="setup-meta">
-                  {ffmpegEntry.buildLabel} · {bytes(ffmpegEntry.size)} · SHA-256{" "}
-                  {ffmpegEntry.sha256.slice(0, 12)}…
+                  {ffmpegEntry.buildLabel} ·{" "}
+                  {ffmpegEntry.resolvesAtRuntime
+                    ? "大小与 SHA-256 在下载前向上游核对"
+                    : `${bytes(ffmpegEntry.size)} · SHA-256 ${ffmpegEntry.sha256.slice(0, 12)}…`}
                 </p>
                 {dlProgress ? (
                   <p className="setup-meta">

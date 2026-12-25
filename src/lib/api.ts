@@ -509,7 +509,7 @@ export interface PlanSource {
   mirror: boolean;
 }
 
-/** 当前平台/变体可自动下载的一个包；校验和来自内置清单。 */
+/** 当前平台/变体可自动下载的一个包；摘要与大小按下载前向上游核对的结果。 */
 export interface PlanEntry {
   packageId: string;
   kind: "ffmpeg";
@@ -518,6 +518,8 @@ export interface PlanEntry {
   file: string;
   size: number;
   sha256: string;
+  /** 清单钉的是稳定资产名，大小与 SHA-256 在下载前向上游要（此时 size=0、sha256 为空）。 */
+  resolvesAtRuntime: boolean;
   sources: PlanSource[];
 }
 

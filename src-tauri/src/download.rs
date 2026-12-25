@@ -48,6 +48,20 @@ pub struct SourceDef {
     pub base: Option<String>,
 }
 
+/// 「跟着上游走」的包：清单只钉仓库 + 标签 + 资产名，摘要与大小在下载前向上游问。
+/// 上游会把旧 autobuild 清掉（U-127：钉死的 `N-128433-gdb8537d8cc` 四面 404），
+/// 所以清单里不再写死不存在的资产，而是钉稳定资产名（`latest` 标签下的同名文件）。
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RollingDef {
+    /// owner/repo，如 `FFmpeg-Builds/FFmpeg-Builds`
+    pub repo: String,
+    /// release 标签，如 `latest`
+    pub tag: String,
+    /// 稳定资产名，如 `ffmpeg-n9.1-latest-win64-gpl-9.1.zip`
+    pub asset: String,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtractRule {
@@ -86,6 +100,15 @@ pub struct Package {
     pub extract_trees: Vec<ExtractTreeRule>,
     /// 落位目录前缀：ffmpeg
     pub land: String,
+    /// 置位表示「摘要与大小在下载前向上游解析」；此时 `sha256` 可空、`size` 可为 0。
+    #[serde(default)]
+    pub rolling: Option<RollingDef>,
+}
+
+/// 这个包是否需要在下载前向上游要摘要与大小。
+/// 带 `rolling` 的包一律现问：清单里写死的摘要过一天就过期（上游会重建同名资产）。
+pub fn needs_resolve(pkg: &Package) -> bool {
+    pkg.rolling.is_some()
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -150,6 +173,8 @@ pub struct PlanEntry {
     pub file: String,
     pub size: u64,
     pub sha256: String,
+    /// 大小与摘要要等下载前向上游要（清单里是 0 / 空串）。
+    pub resolves_at_runtime: bool,
     pub sources: Vec<PlanSource>,
 }
 
@@ -220,6 +245,7 @@ pub fn plan_for(flavor: Flavor, platform: &str, arch: &str) -> Result<ToolsPlan,
             file: pkg.file.clone(),
             size: pkg.size,
             sha256: pkg.sha256.clone(),
+            resolves_at_runtime: needs_resolve(pkg),
             sources,
         });
     }
@@ -475,6 +501,83 @@ fn package_by_id<'a>(manifest: &'a Manifest, id: &str) -> Result<&'a Package, St
         .ok_or_else(|| format!("内置清单里没有下载包 {id}"))
 }
 
+// ---------------------------------------------------------------- 跟着上游走（U-127）
+
+/// 上游发布信息里挑出来的资产：大小、摘要、下载地址都以本次上游返回为准。
+#[derive(Debug, Clone)]
+pub struct ResolvedAsset {
+    pub size: u64,
+    pub sha256: String,
+    pub url: String,
+}
+
+/// 从 GitHub Release API 的 JSON 里挑出清单钉的那个资产名。
+/// 摘要必须来自上游的 `digest`（`sha256:<64 位十六进制>`）—— 拿不到就不放行，
+/// 宁可不下载，也不把「没有校验和的文件」落进应用目录。
+pub fn pick_asset(json: &serde_json::Value, asset: &str) -> Result<ResolvedAsset, String> {
+    let list = json
+        .get("assets")
+        .and_then(|value| value.as_array())
+        .ok_or_else(|| "上游发布信息里没有 assets 字段".to_string())?;
+    let hit = list
+        .iter()
+        .find(|item| item.get("name").and_then(|v| v.as_str()) == Some(asset))
+        .ok_or_else(|| format!("上游这次没有发布 {asset}（清单里的资产名要跟着上游改）"))?;
+    let size = hit.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+    if size == 0 {
+        return Err(format!("上游没有给出 {asset} 的大小"));
+    }
+    let digest = hit
+        .get("digest")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    let sha = digest.strip_prefix("sha256:").unwrap_or_default();
+    if sha.len() != 64 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!(
+            "上游没有给 {asset} 提供 sha256 摘要（不放行未校验的下载）"
+        ));
+    }
+    let url = hit
+        .get("browser_download_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if !url.starts_with("https://") {
+        return Err(format!("上游给的下载地址不是 https：{url}"));
+    }
+    Ok(ResolvedAsset {
+        size,
+        sha256: sha.to_string(),
+        url: url.to_string(),
+    })
+}
+
+/// 下载前向上游问一次：这个资产当前的大小与摘要是什么。
+pub fn resolve_rolling(pkg: &Package) -> Result<Package, String> {
+    let def = pkg
+        .rolling
+        .as_ref()
+        .ok_or_else(|| format!("{} 没有 rolling 定义", pkg.id))?;
+    let api = format!(
+        "https://api.github.com/repos/{}/releases/tags/{}",
+        def.repo, def.tag
+    );
+    let body = agent()
+        .get(&api)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|error| format!("向上游核对下载信息失败：{}", net_error(&error)))?
+        .into_string()
+        .map_err(|error| format!("读取上游发布信息失败：{error}"))?;
+    let json: serde_json::Value =
+        serde_json::from_str(&body).map_err(|error| format!("上游发布信息不是 JSON：{error}"))?;
+    let asset = pick_asset(&json, &def.asset)?;
+    let mut resolved = pkg.clone();
+    resolved.size = asset.size;
+    resolved.sha256 = asset.sha256;
+    resolved.url = asset.url;
+    Ok(resolved)
+}
+
 /// 校验包与当前平台/变体是否匹配（GPL 包不能装进 LGPL 版，反之亦然）。
 pub fn check_package(
     pkg: &Package,
@@ -514,6 +617,26 @@ pub fn download_blocking(
     let manifest = manifest()?;
     let pkg = package_by_id(manifest, package_id)?.clone();
     check_package(&pkg, flavor, current_platform(), std::env::consts::ARCH)?;
+
+    // 清单钉的是稳定资产名，摘要以本次上游返回为准；上游清掉旧构建也不会 404。
+    let pkg = if needs_resolve(&pkg) {
+        progress(&Progress {
+            kind: pkg.kind.clone(),
+            package_id: pkg.id.clone(),
+            phase: "resolve".into(),
+            source_id: String::new(),
+            source_label: String::new(),
+            source_index: 0,
+            source_total: 0,
+            attempt: 0,
+            received: 0,
+            total: 0,
+            message: format!("正在向上游核对 {} 的大小与 SHA-256", pkg.version),
+        });
+        resolve_rolling(&pkg)?
+    } else {
+        pkg
+    };
 
     let tools_dir = app_data.join("tools");
     let downloads = tools_dir.join("downloads");
@@ -938,6 +1061,7 @@ pub fn cancel_tool_download() {
 mod tests {
     use super::*;
 
+    #[allow(dead_code)]
     fn is_hex64(value: &str) -> bool {
         value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit())
     }
@@ -945,27 +1069,42 @@ mod tests {
     #[test]
     fn manifest_is_internally_consistent() {
         let m = manifest().expect("内置清单必须能解析");
-        assert_eq!(m.schema, 1);
+        assert_eq!(m.schema, 2);
         assert!(m
             .sources
             .iter()
             .any(|s| s.id == "official" && s.base.is_none()));
         assert!(m.sources.iter().filter(|s| s.base.is_some()).count() >= 2);
         for pkg in &m.packages {
+            assert!(pkg.size == 0, "{} 的清单不该再写死大小", pkg.id);
+            assert!(pkg.sha256.is_empty(), "{} 的清单不该再写死摘要", pkg.id);
+            let rolling = pkg
+                .rolling
+                .as_ref()
+                .unwrap_or_else(|| panic!("{} 必须是跟着上游走的包", pkg.id));
             assert!(
-                is_hex64(&pkg.sha256),
-                "{} 的 sha256 不是 64 位十六进制",
+                rolling.repo.contains('/') && !rolling.tag.is_empty(),
+                "{} 的 rolling 定义不完整",
                 pkg.id
             );
-            assert!(pkg.size > 1_000_000, "{} 的大小异常", pkg.id);
             assert!(
-                pkg.url.starts_with("https://github.com/"),
-                "{} 的官方源必须是 GitHub Release",
+                rolling.asset.starts_with("ffmpeg-") && rolling.asset.ends_with(".zip"),
+                "{} 钉的资产名不像 FFmpeg-Builds 的资产",
+                pkg.id
+            );
+            assert_eq!(
+                pkg.file, rolling.asset,
+                "{} 的文件名必须与钉住的资产名一致",
                 pkg.id
             );
             assert!(
-                pkg.url.contains(&pkg.file),
-                "{} 的 URL 必须指向清单里的文件名",
+                pkg.url.starts_with("https://github.com/") && pkg.url.ends_with(&rolling.asset),
+                "{} 的官方源必须是 GitHub Release 且指向钉住的资产",
+                pkg.id
+            );
+            assert!(
+                !pkg.url.contains("download/autobuild-"),
+                "{} 不许再钉某天的 autobuild（上游会清掉）",
                 pkg.id
             );
             assert!(matches!(pkg.kind.as_str(), "ffmpeg"));
@@ -981,6 +1120,47 @@ mod tests {
         for id in &ids {
             assert!(seen.insert(*id), "下载包 id 重复：{id}");
         }
+    }
+
+    #[test]
+    fn rolling_plan_asks_upstream_before_download() {
+        let plan = plan_for(Flavor::Gpl, "windows", "x86_64").unwrap();
+        let entry = plan
+            .entries
+            .iter()
+            .find(|e| e.package_id == "ffmpeg-windows-x64-gpl")
+            .expect("GPL 版必须有 GPL 包的下载入口");
+        assert!(entry.resolves_at_runtime, "带 rolling 的包必须在下载前问上游");
+        assert!(entry.size == 0 && entry.sha256.is_empty());
+    }
+
+    #[test]
+    fn pick_asset_rejects_missing_digest_and_unknown_asset() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"assets":[
+                {"name":"ffmpeg-n9.1-latest-win64-gpl-9.1.zip","size":204457734,
+                 "digest":"sha256:011bfb9cd859dc4410c8aeb2cad95e0569317b8117fe721cb695ed9591d3b91b",
+                 "browser_download_url":"https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-gpl-9.1.zip"},
+                {"name":"ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip","size":92279743,
+                 "digest":"sha256:9ef26fbdb3e7559911a57699db2deeaac3404da65e8285364d8444dbc77e9492",
+                 "browser_download_url":"https://github.com/x/shared.zip"},
+                {"name":"ffmpeg-n9.1-latest-win64-lgpl-9.1.zip","size":177988077,
+                 "browser_download_url":"https://github.com/x/lgpl.zip"}
+            ]}"#,
+        )
+        .unwrap();
+        let hit = pick_asset(&json, "ffmpeg-n9.1-latest-win64-gpl-9.1.zip").unwrap();
+        assert_eq!(hit.size, 204457734);
+        assert!(hit.sha256.starts_with("011bfb9c"));
+        assert!(hit.url.ends_with("-win64-gpl-9.1.zip"));
+        // shared 变体不会被当成主包
+        assert!(pick_asset(&json, "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip").is_ok());
+        // 上游没给摘要 → 拒绝，不落未校验的文件
+        let no_digest = pick_asset(&json, "ffmpeg-n9.1-latest-win64-lgpl-9.1.zip").unwrap_err();
+        assert!(no_digest.contains("sha256"));
+        // 资产名没了 → 说清楚是清单要跟着改
+        let missing = pick_asset(&json, "ffmpeg-N-128433-gdb8537d8cc-win64-gpl.zip").unwrap_err();
+        assert!(missing.contains("没有发布"));
     }
 
     #[test]
@@ -1117,7 +1297,7 @@ mod tests {
         assert_eq!(source_url(official, &pkg.url), pkg.url);
         let mirror = m.sources.iter().find(|s| s.id == "ghfast").unwrap();
         let url = source_url(mirror, &pkg.url);
-        assert!(url.starts_with("https://ghfast.top/https://github.com/BtbN/"));
+        assert!(url.starts_with("https://ghfast.top/https://github.com/FFmpeg-Builds/"));
         assert!(url.ends_with(&pkg.file));
     }
 }

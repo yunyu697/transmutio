@@ -19,7 +19,14 @@ function Attempts({ attempts }: { attempts: UpdateSourceAttempt[] }) {
   );
 }
 
-export function UpdatePanel({ toast }: { toast: (text: string, kind?: "ok" | "error" | "info") => void }) {
+export function UpdatePanel({
+  toast,
+  onExportDiagnostics,
+}: {
+  toast: (text: string, kind?: "ok" | "error" | "info") => void;
+  /* U-131：导出诊断日志原来孤零零挂在卡片外面一行，现在和「检查更新 / 打开主页」同一行动作。 */
+  onExportDiagnostics: () => Promise<string>;
+}) {
   const [info, setInfo] = useState<UpdaterInfo | null>(null);
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
   const [pending, setPending] = useState<PendingUpdate | null>(null);
@@ -114,6 +121,19 @@ export function UpdatePanel({ toast }: { toast: (text: string, kind?: "ok" | "er
         </button>
         <button className="btn" onClick={() => void api.openHomepage().catch(() => undefined)}>
           打开主页
+        </button>
+        <button
+          className="btn"
+          onClick={async () => {
+            try {
+              const path = await onExportDiagnostics();
+              toast(`诊断日志已保存：${path}`, "ok");
+            } catch (error) {
+              toast(`保存诊断日志失败：${error instanceof Error ? error.message : String(error)}`, "error");
+            }
+          }}
+        >
+          导出诊断日志
         </button>
       </div>
 
@@ -248,10 +268,31 @@ export function UpdatePanel({ toast }: { toast: (text: string, kind?: "ok" | "er
         </div>
       )}
       {info ? (
-        <div className="note">
-          通道 {info.channel} · 当前 {info.currentVersion} · {info.platform}/{info.arch}
+        <div className="kv-list" style={{ marginTop: 8 }}>
+          <div className="kv">
+            <span>当前版本</span>
+            <b>{info.currentVersion}</b>
+          </div>
+          <div className="kv">
+            <span>更新通道</span>
+            <b>{info.channel}</b>
+          </div>
+          <div className="kv">
+            <span>平台</span>
+            <b>
+              {info.platform}/{info.arch}
+            </b>
+          </div>
+          <div className="kv">
+            <span>签名校验</span>
+            <b>{info.signatureConfigured ? "公钥已配置，安装前验签" : "公钥缺失，安装会被拒绝"}</b>
+          </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="note" style={{ marginTop: 6 }}>
+          更新信息读取中…
+        </div>
+      )}
     </div>
   );
 }

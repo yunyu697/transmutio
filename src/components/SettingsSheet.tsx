@@ -241,6 +241,24 @@ export function SettingsSheet({
   const capAudioTotal = caps ? caps.audioEncoders.length : 0;
   const capDecodeOk = caps ? caps.decodeAccels.filter((item) => item.available).length : 0;
   const capDecodeTotal = caps ? caps.decodeAccels.length : 0;
+  /* P-16：这一页不能只有一个总数——按厂商拆开，谁能用谁不能用一眼可见。
+     没探测到该厂商的编码器就不出这一行（不写「0/0」占位）。 */
+  const capHwFamilies = caps
+    ? FAMILY_ORDER.filter((family) => family !== "audio" && family !== "decode")
+        .map((family) => {
+          const rows = caps.videoEncoders.filter(
+            (encoder) => encoder.hardware && encoderFamily(encoder.id) === family,
+          );
+          return {
+            family,
+            label: FAMILY_LABEL[family],
+            ready: rows.filter((encoder) => encoder.available && encoder.allowed).length,
+            total: rows.length,
+          };
+        })
+        .filter((item) => item.total > 0)
+    : [];
+  const capDecodeReady = caps ? caps.decodeAccels.filter((item) => item.available) : [];
   /* 明细默认只给能用的：35 项同权重平铺，把真正能选的埋在几十行红点里（U-102）。
      用不了的折成一行入口，原因仍在，点开才出现。 */
   const capReady: CapRow[] = [];
@@ -675,6 +693,34 @@ export function SettingsSheet({
             </div>
           </div>
         </div>
+        <div className="settings-sec">
+          <div className="kv-list">
+            <div className="kv">
+              <span>硬件编码</span>
+              <b>
+                {caps
+                  ? capHwFamilies.length
+                    ? capHwFamilies.map((item) => `${item.label} ${item.ready}/${item.total}`).join(" · ")
+                    : "本机没有硬件编码器"
+                  : "尚未探测"}
+              </b>
+            </div>
+            <div className="kv">
+              <span>解码加速</span>
+              <b>
+                {caps
+                  ? capDecodeReady.length
+                    ? capDecodeReady.map((item) => item.id).join(" · ")
+                    : "没有可用的解码加速"
+                  : "尚未探测"}
+              </b>
+            </div>
+            <div className="kv">
+              <span>当前 FFmpeg</span>
+              <b>{tools?.ffmpeg?.exists ? tools.ffmpegVersion || "版本未知" : "未找到"}</b>
+            </div>
+          </div>
+        </div>
         {caps && capDetailOpen ? (
           <div className="cap-detail settings-sec">
             {/* U-105：一行搜索 + 三档状态，不加说明句。查到 0 项只给一行话。 */}
@@ -896,26 +942,9 @@ export function SettingsSheet({
     ),
 
     diag: (
-      <>
-        <div className="settings-sec">
-          <UpdatePanel toast={toast} />
-        </div>
-        <div className="row-inline">
-          <button
-            className="btn"
-            onClick={async () => {
-              try {
-                const path = await onExportDiagnostics();
-                toast(`诊断日志已保存：${path}`, "ok");
-              } catch (error) {
-                toast(`保存诊断日志失败：${error instanceof Error ? error.message : String(error)}`, "error");
-              }
-            }}
-          >
-            导出诊断日志
-          </button>
-        </div>
-      </>
+      <div className="settings-sec">
+        <UpdatePanel toast={toast} onExportDiagnostics={onExportDiagnostics} />
+      </div>
     ),
 
     about: (

@@ -361,6 +361,22 @@ async function mockTauri(page, cfg) {
             return immediate(null);
           case "plugin:opener|open_url":
             return immediate(null);
+          case "update_info":
+            /* P-16：诊断页要有可核对的事实行，更新信息按「公钥已配」的常态给。 */
+            return immediate({
+              currentVersion: "1.8.6",
+              channel: "github",
+              platform: "windows",
+              arch: "x86_64",
+              homepage: "https://github.com/yunyu697/transmutio",
+              mirrors: [],
+              installMode: "install",
+              installModeLabel: "下载并安装",
+              signatureConfigured: true,
+              signatureNote: "",
+            });
+          case "update_pending":
+            return immediate(null);
           case "list_device_presets":
             return immediate([]);
           default:
@@ -1295,6 +1311,82 @@ async function assertSettingsModal(page, add) {
     add(`组「${label}」未混入其它组内容`, info.othersHit.length === 0, info.othersHit.length ? `混入：${info.othersHit.join(" / ")}` : "无");
     add(`组「${label}」无横向溢出`, info.overflowX <= 2, `scrollWidth-clientWidth=${info.overflowX}`);
   }
+
+  /* P-16：硬件能力 / 诊断与更新 / 关于三页不能只判「不空」——每页要有可核对的事实行。 */
+  const FACT_PAGES = [
+    { label: "硬件能力", minKv: 3, must: ["硬件编码", "解码加速", "当前 FFmpeg"] },
+    { label: "诊断与更新", minKv: 4, must: ["当前版本", "更新通道", "平台", "签名校验"] },
+    { label: "关于", minKv: 6, must: ["版本", "发行变体"] },
+  ];
+  for (const spec of FACT_PAGES) {
+    await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: spec.label }).click();
+    await page.waitForTimeout(120);
+    const facts = await page.evaluate(() => {
+      const body = document.querySelector(".settings-pane-body");
+      const rows = [...body.querySelectorAll(".kv")];
+      const kLines = (row) => {
+        const span = row.querySelector("span");
+        const lh = parseFloat(getComputedStyle(row).lineHeight) || 1;
+        return Math.round((span?.getBoundingClientRect().height || 0) / lh);
+      };
+      const list = rows.map((row) => ({
+        k: (row.querySelector("span")?.textContent || "").trim(),
+        v: (row.querySelector("b")?.textContent || "").replace(/\s+/g, " ").trim(),
+        kLines: kLines(row),
+      }));
+      /* U-130 压力位：真实键名只在「值很长」（本机 6 家厂商全列出）时才被挤折。
+         mock 数据下值很短，光看静态读数测不出来，所以临时把值塞长再看键名高度。 */
+      let stress = "";
+      const first = rows[0];
+      if (first) {
+        const val = first.querySelector("b");
+        const keep = val?.textContent ?? "";
+        if (val) {
+          val.textContent = "NVENC · NVIDIA 0/3 · AMF · AMD 2/3 · QSV · Intel 0/3 · VideoToolbox · Apple 0/2 · D3D12VA · Windows 2/2 · VAAPI · Linux 0/3";
+          stress = first.querySelector("span")?.textContent?.trim() || "";
+          if (kLines(first) <= 1) stress = "";
+          val.textContent = keep;
+        }
+      }
+      return { list, stress };
+    });
+    const missing = spec.must.filter((key) => !facts.list.some((row) => row.k === key && row.v.length > 0));
+    add(
+      `${spec.label}：事实行 ≥${spec.minKv} 且含 ${spec.must.join(" / ")}`,
+      facts.list.length >= spec.minKv && missing.length === 0,
+      `${facts.list.length} 行${missing.length ? `；缺 ${missing.join("、")}` : ""}`,
+    );
+    const wrapped = facts.list.filter((row) => row.kLines > 1).map((row) => row.k);
+    if (facts.stress) wrapped.push(`${facts.stress}（长值压力位）`);
+    add(
+      `${spec.label}：键名不折行`,
+      wrapped.length === 0,
+      wrapped.length ? `折成多行：${wrapped.join("、")}` : `${facts.list.length} 行键名均单行`,
+    );
+  }
+
+  /* U-131：诊断页的动作原来分两处（「检查更新 / 打开主页」在卡里，「导出诊断日志」孤零零挂在卡外一行）。
+     判据：三个动作按钮的父容器是同一个元素，且在同一行（offsetTop 差 ≤1）。 */
+  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "诊断与更新" }).click();
+  await page.waitForTimeout(140);
+  const acts = await page.evaluate(() => {
+    const btn = (text) =>
+      [...document.querySelectorAll(".settings-pane-body button")].find((el) => (el.textContent || "").trim() === text);
+    const names = ["检查更新", "打开主页", "导出诊断日志"];
+    const hits = names.map((n) => btn(n));
+    if (hits.some((el) => !el)) return { missing: names.filter((_, i) => !hits[i]) };
+    const parents = hits.map((el) => el.parentElement);
+    return {
+      sameParent: parents.every((p) => p === parents[0]),
+      sameRow: Math.max(...hits.map((el) => el.offsetTop)) - Math.min(...hits.map((el) => el.offsetTop)) <= 1,
+      tops: hits.map((el) => el.offsetTop),
+    };
+  });
+  add(
+    "诊断与更新：三个动作同卡同一行",
+    !acts.missing && acts.sameParent && acts.sameRow,
+    acts.missing ? `缺按钮：${acts.missing.join("、")}` : `同父=${acts.sameParent} 同行=${acts.sameRow} tops=${acts.tops.join("/")}`,
+  );
 
   /* FFmpeg 组的状态诚实性：许可结论只出现一次，且不把「已经能用的构建」说成「仅本地开发验证」。
      事故形态（1.7.3）：GPL 版里 kv 写着「GPL · 可用 libx264 / libx265」，同一屏下面又挂一条

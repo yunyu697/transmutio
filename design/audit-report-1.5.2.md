@@ -2174,3 +2174,40 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 - **Tauri 的 `window.__TAURI_INTERNALS__` 打不了桩。** 原计划用 `page.evaluate` 把 `plugin:dialog|open` 换成固定返回值来造假选文件，实测 `invoke` 是 `writable=false / configurable=false` 的自有属性，`Object.defineProperty` 直接抛 `TypeError`；换成 Proxy 替换 `window.__TAURI_INTERNALS__` 同样被拒（window 上也是不可重定义）。改成**真实系统对话框 + Win32 消息**：`EnumWindows` 按 PID 找 `#32770` → `EnumChildWindows` 找 `Edit` id=1148 写路径 → 点 `Button` id=1「打开」。全程窗口在屏幕外，`visibleMs=0`。
 - **负样本别用 GUI 程序。** 第一次拿 `notepad.exe` 当「非法 ffmpeg」，探测把它按 GUI 程序拉起来，进程工作目录正是 `dist-artifacts\gpl`；随后 `npm run build:gpl` 清产物目录直接 `EPERM`，连 `rd /s /q` 都删不掉。最后靠扫全进程 CWD（读 PEB → ProcessParameters → CurrentDirectory）才定位到那个 notepad，杀掉后恢复；之后一律用 `cmd.exe` 这类立刻退出的可执行文件。
 - **`fullPage` 截图截不到滚动容器里的下半截。** 第一版 `setup185-badff.png` 只拍到第三步开头，落位按钮在容器滚动区里没入镜；补一张元素级截图（`.setup-steps > li:nth-child(3)`）才有「红条 + 不可落位」同框的证据。
+
+## 50. 批 F（1.8.6）：自动下载跟着上游走 + 设置三页补事实
+
+### 50.1 问题
+
+- **U-127 / U-128（P2，本次根因）**：清单把「某次 BtbN autobuild」当成包身份（`N-128433-gdb8537d8cc` + `autobuild-2026-11-05-12-48`），上游定期清理旧 autobuild。核对现场：`api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest` 已重定向到 `FFmpeg-Builds/FFmpeg-Builds`，最新 `latest` 标签下只有 `ffmpeg-n9.1-latest-win64-{lgpl,gpl}-9.1.zip` 一类稳定资产名，旧版本资产四面（官方 + 三个镜像前缀）全 404 —— 新机上自动下载这条路是彻底断的，不是偶发网络问题。
+- **U-129（P3）**：设置弹窗「硬件能力」「诊断与更新」「关于」三页在台账里只有「不空」判据（内容 ≥120px 或 ≥2 个可操作控件）。硬件页只给一个总数（`视频编码可用 x/y`），看不出是哪家厂商；诊断页把「通道 · 当前 · 平台」压成一行 `.note`，是要读的事实却写成了说明句。
+
+### 50.2 改法
+
+- 清单升 **schema 2**：`packages[]` 不再写 `size` / `sha256`，只写 `rolling{repo, tag, asset}` + 稳定资产名；`file` 必须等于 `asset`，`url` 必须是「GitHub Release 直链 + 该资产名」。macOS / Linux 的 `manual` 理由同时改成完整的「为什么不提供自动下载」。
+- `download.rs`：新增 `RollingDef`、`needs_resolve()`、`pick_asset()`（纯函数：按资产名**精确**匹配，`digest` 必须是 `sha256:` + 64 位十六进制，`size>0`，URL 必须 https）、`resolve_rolling()`（下载前问 `releases/tags/{tag}`）。`download_blocking` 在 `check_package` 之后先发一条 `phase="resolve"` 进度再解析，其余「来源顺序 → 每来源 3 次 → 摘要校验 → 解压落位」一字未改。
+- 前端 `PlanEntry` 增 `resolvesAtRuntime`；引导页 meta 行在滚动包上显示「大小与 SHA-256 在下载前向上游核对」，不再打出 `0 B · SHA-256 …` 这种假读数。
+- 设置页：硬件页补三行事实（按厂商 `x/y`、可用解码加速 id 列表、当前 FFmpeg 版本）；诊断页把那一行 note 换成四行 kv（当前版本 / 更新通道 / 平台 / 签名校验），签名缺失的警告保持常驻。
+
+### 50.3 判据与反证
+
+- `scripts/setup-ui-check.mjs` 新增 3 条按页断言：硬件页 ≥3 行且含「硬件编码 / 解码加速 / 当前 FFmpeg」；诊断页 ≥4 行且含「当前版本 / 更新通道 / 平台 / 签名校验」；关于页 ≥6 行且含「版本 / 发行变体」。判据总数 170 → **177**（+3 事实行、+3 键名不折行、+1 诊断页动作同行）。
+- 反证（判据不能空转）：首次跑出 **171 PASS / 2 FAIL** —— 诊断页 `0 行`（mock 没有 `update_info`，面板停在「更新信息读取中…」）。补 mock 的 `update_info` / `update_pending` 后 **173 PASS / 0 FAIL**；这条失败同时证明了「事实行」判据真的在看 DOM，不是恒真。
+- **U-130（P2，机侧读数暴露）**：三页事实行上机后，「硬件编码」的键名被长值挤成两行（「硬件编 / 码」），值又因 word-break: break-all 把 Windows 断成 Windo / ws。改法是把键名与值各守一条：键名 lex: 0 0 auto + white-space: nowrap，值 lex: 1 1 auto + overflow-wrap: anywhere（只在词自己都放不下时才断词）。判据每页一条「键名不折行」，带**长值压力位**（先把值临时换成六家厂商全长的串再量键名高度）——mock 数据值短，光看静态读数测不出，第一版判据就是这么空转的（撤掉约束仍 176 PASS）；真反证：撤约束 **173 PASS / 3 FAIL**，恢复 **176 PASS / 0 FAIL**。
+- **U-131（P3，同一屏发现）**：「导出诊断日志」原来孤零零挂在卡片外面一行，和卡里的「检查更新 / 打开主页」分成两处动作。现在并进同一行动作组（onExportDiagnostics 作为 UpdatePanel 的 prop 传入），卡外那一行删掉。判据：三个按钮的父容器相同且 offsetTop 差 ≤1。反证：摘掉导出按钮 → **175 PASS / 2 FAIL**（缺按钮 + 不同行），恢复 → **177 PASS / 0 FAIL**。
+- Rust：`cargo test --manifest-path src-tauri/Cargo.toml --lib download::` → **12 passed**。新增三条：`manifest_is_internally_consistent`（schema 2、包必须有 rolling、`file==asset`、URL 不许含 `download/autobuild-`）、`rolling_plan_asks_upstream_before_download`（GPL 计划条目标 `resolves_at_runtime` 且 size=0/sha 空）、`pick_asset_rejects_missing_digest_and_unknown_asset`（shared 变体可单独取、无摘要拒绝、资产名消失时给出「清单要跟着上游改」）。另修两处旧断言：镜像前缀断言 `github.com/BtbN/` → `github.com/FFmpeg-Builds/`，manual 理由必须含「不提供自动下载」（macOS GPL 原文只有「同上」）。
+
+### 50.4 没做的
+
+- **不做构建期刷新清单**：即使每次发版都把当天摘要写进清单，隔天上游重建同名资产就又对不上；「下载前现问一次」是唯一不会过期的做法。代价是新装机器自动下载多一次 GitHub API 调用（只读、无凭据、60 次/小时够用），断网时会明确报「向上游核对下载信息失败」，不静默降级。
+- **不把 `latest` 资产改成 `master` 分支资产**：`ffmpeg-master-latest-*` 也在，但版本号是滚动的 master，出问题难对账；钉 9.1 发布线。
+- 引导页下载失败路径的机侧取证沿用 1.8.5 的 `probe52`，本轮未复跑（下载链路的行为只改了「先解析再下载」这一步，失败原因文案未动）。
+
+### 50.5 实机取证
+
+- `npm run build:gpl`（官方 CLI）出 1.8.6 GPL 三件套后，`design/audit/launch-behind.ps1` 屏幕外起包，`probe53-settings185.mjs` 读设置页；读数见 §50.6 与发行说明。
+- 起包读数要求与既有轮次一致：`offscreen=True visibleMs=0 visibleSamples=0 stolen=False fgKept=True`（不占前台）。
+
+### 50.6 本轮脚本自错
+
+- 无新增脚本自错；两处旧断言在新 schema 下失效（`BtbN` 前缀、macOS GPL 的「同上」理由），按「判据先修覆盖对象再重跑」改的是断言对象，不是放宽判据。

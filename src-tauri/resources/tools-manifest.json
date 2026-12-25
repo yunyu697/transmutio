@@ -1,7 +1,7 @@
 {
-  "schema": 1,
-  "generatedAt": "2026-11-06",
-  "note": "所有 sha256 取自上游官方发布（GitHub Release API 的 digest 字段），随二进制编译进应用（include_str!），运行时不可替换。镜像只替换传输通道，校验和始终以本文件为准；镜像给的文件一律不采信。仓库与安装包都不分发这些二进制。",
+  "schema": 2,
+  "generatedAt": "2026-12-25",
+  "note": "schema 2：清单只钉仓库 + 标签 + 稳定资产名（rolling），大小与 sha256 在下载前向上游 Release API 现问，落盘前按它校验。原因：上游会清理旧 autobuild，钉死版本一天就 404（U-127）。镜像只替换传输通道，校验和始终取上游 digest，镜像给的文件一律不采信。仓库与安装包都不分发这些二进制。",
   "sources": [
     {
       "id": "official",
@@ -31,13 +31,18 @@
       "platform": "windows",
       "arch": "x86_64",
       "flavor": "lgpl",
-      "version": "N-128433-gdb8537d8cc",
-      "buildLabel": "LGPL 构建（BtbN，不含 x264 / x265）",
+      "version": "n9.1-latest",
+      "buildLabel": "LGPL 构建（FFmpeg-Builds 9.1，不含 x264 / x265）",
       "archive": "zip",
-      "file": "ffmpeg-N-128433-gdb8537d8cc-win64-lgpl.zip",
-      "size": 175646783,
-      "sha256": "0c813ecf72481a5ee39480423551e4bea230d8249b7d1d2130c7c8b2d61c4c44",
-      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-05-12-48/ffmpeg-N-128433-gdb8537d8cc-win64-lgpl.zip",
+      "file": "ffmpeg-n9.1-latest-win64-lgpl-9.1.zip",
+      "size": 0,
+      "sha256": "",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-lgpl-9.1.zip",
+      "rolling": {
+        "repo": "FFmpeg-Builds/FFmpeg-Builds",
+        "tag": "latest",
+        "asset": "ffmpeg-n9.1-latest-win64-lgpl-9.1.zip"
+      },
       "extract": [
         { "marker": "/bin/ffmpeg.exe", "to": "ffmpeg.exe" },
         { "marker": "/bin/ffprobe.exe", "to": "ffprobe.exe" }
@@ -51,13 +56,18 @@
       "platform": "windows",
       "arch": "x86_64",
       "flavor": "gpl",
-      "version": "N-128433-gdb8537d8cc",
-      "buildLabel": "GPL 构建（BtbN，含 x264 / x265）",
+      "version": "n9.1-latest",
+      "buildLabel": "GPL 构建（FFmpeg-Builds 9.1，含 x264 / x265）",
       "archive": "zip",
-      "file": "ffmpeg-N-128433-gdb8537d8cc-win64-gpl.zip",
-      "size": 202051903,
-      "sha256": "6e20a5744f9863883484af1cb5dca91e7e01d9af43b58d97fce7344e34393702",
-      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-05-12-48/ffmpeg-N-128433-gdb8537d8cc-win64-gpl.zip",
+      "file": "ffmpeg-n9.1-latest-win64-gpl-9.1.zip",
+      "size": 0,
+      "sha256": "",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-gpl-9.1.zip",
+      "rolling": {
+        "repo": "FFmpeg-Builds/FFmpeg-Builds",
+        "tag": "latest",
+        "asset": "ffmpeg-n9.1-latest-win64-gpl-9.1.zip"
+      },
       "extract": [
         { "marker": "/bin/ffmpeg.exe", "to": "ffmpeg.exe" },
         { "marker": "/bin/ffprobe.exe", "to": "ffprobe.exe" }
@@ -73,31 +83,23 @@
       "flavor": "lgpl",
       "label": "macOS：手动选择 LGPL 构建",
       "url": "https://ffmpeg.org/download.html#build-mac",
-      "reason": "内置清单没有可固定 SHA-256 的 macOS LGPL 发布包，因此不提供自动下载。请从 ffmpeg.org 的 macOS 链接或自建 --disable-gpl 构建，下载后在引导页手动选择；应用仍会校验版本、构建配置与哈希。"
+      "reason": "内置清单没有可固定校验方式的 macOS LGPL 发布包，因此不提供自动下载。请从 ffmpeg.org 的 macOS 链接或自行编译取得 ffmpeg，再用「指定可执行文件位置」落位。"
     },
     {
       "kind": "ffmpeg",
       "platform": "macos",
       "flavor": "gpl",
-      "label": "macOS：Homebrew / 手动选择 GPL 构建",
+      "label": "macOS：手动选择 GPL 构建",
       "url": "https://ffmpeg.org/download.html#build-mac",
-      "reason": "内置清单没有可固定 SHA-256 的 macOS GPL 发布包，因此不提供自动下载。可执行 brew install ffmpeg（通常是 GPL 构建，应用会自动在 PATH 中找到），或手动选择已下载的可执行文件。"
+      "reason": "内置清单没有可固定校验方式的 macOS GPL 发布包，因此不提供自动下载。请自行取得含 x264 / x265 的构建，再用「指定可执行文件位置」落位。"
     },
     {
       "kind": "ffmpeg",
       "platform": "linux",
-      "flavor": "lgpl",
-      "label": "Linux：手动选择 LGPL 构建",
+      "flavor": "any",
+      "label": "Linux：用发行版包管理器安装",
       "url": "https://ffmpeg.org/download.html#build-linux",
-      "reason": "内置清单没有可固定 SHA-256 的 Linux LGPL 发布包，因此不提供自动下载。发行版仓库里的 ffmpeg 通常启用 GPL（含 x264/x265），LGPL 版会拒绝；请手动选择自备的 LGPL 构建。"
-    },
-    {
-      "kind": "ffmpeg",
-      "platform": "linux",
-      "flavor": "gpl",
-      "label": "Linux：使用发行版 ffmpeg 或手动选择",
-      "url": "https://ffmpeg.org/download.html#build-linux",
-      "reason": "内置清单没有可固定 SHA-256 的 Linux GPL 发布包，因此不提供自动下载。可直接用发行版仓库安装（apt/dnf install ffmpeg），连同 ffprobe；应用会在 PATH 中找到并校验构建配置。"
+      "reason": "内置清单没有 Linux 的可校验发布包，因此不提供自动下载。用发行版包管理器安装 ffmpeg 后，选「指定可执行文件位置」落位，或把它放进应用数据目录的 tools/ffmpeg。"
     }
   ]
 }

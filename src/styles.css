@@ -3107,15 +3107,25 @@ input[aria-invalid="true"],
 }
 .kv {
   display: flex;
+  align-items: flex-start;
   gap: var(--ds-space-4);
   font-size: var(--ds-type-role-body);
   color: var(--ds-color-text-muted);
   line-height: var(--ds-leading-base);
 }
+/* 键名是一列、不许折行（U-130：硬件编码曾被挤成「硬件编 / 码」两行）。 */
+.kv > span:first-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* 值可以换行，但只在词自己都放不下时才断，不贪心断词（曾把 Windows 断成 Windo / ws）。 */
 .kv b {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--ds-color-text-2);
   font-weight: var(--ds-font-weight-500);
-  word-break: break-all;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Toast ---------- */
