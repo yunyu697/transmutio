@@ -2598,3 +2598,5 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 补齐那一处底栏后重新出包再验：官方 CLI `npm run build:gpl` 第二次成功（101 行日志 `samples/build-gpl-192b.log`，`Finished release profile in 3m 34s`），portable 7,974,400 B / sha256 `2786b0be…7bd866c`、msi 4,530,176 B / `64fb3697…1686f90`、setup 3,128,633 B / `2513a857…ad2`。屏幕外起包 `pid=88616 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=661 reclaimed=0 stolen=False fgKept=True`。
 
 新包上 `probe58-head.mjs --shots` 复跑 **26 屏 PASS / FAIL 0**（每屏 `head=744x50`、`p=0`、`q=true`、`help=9~48 字`、底栏不再出现拖放句），转 GIF 那屏随之转绿；`MUTATE=2` 反证（只往「转 GIF」两屏的底栏塞回旧句）得 **24 PASS / 2 FAIL**，红在「视频/转 GIF」与「图片/图片转 GIF」——A4 拦的是真现场。`probe55-statline.mjs` 顺带读状态栏与关于页：关于页 880×357 kv=8、`版本 Transmutio v1.9.2`、状态栏破折号 0 处，原图 `samples/statline192-app.png` / `samples/statline192-about.png`。
+
+推送前还撞到一处判据自伤：`setup-ui-check` 的「加水印空清单时底栏给出口」原本要求底栏再写一遍「加入文件」，与本批「空态只说一次」的口径正面冲突，红了 1 处（200 PASS / 1 FAIL）。按既有口径修的是**覆盖对象**而不是加豁免——改成断言主区 `.wb-tip` 有出口、且底栏不再重复（`主区=… 底栏=（空）`），201 PASS / 0 FAIL。同一次推送还被封印挡住（`seal=13`：两段报告与封印不是同一份），`--judge` 两段后 `preview-seal --write` 重封，再推才放行。
