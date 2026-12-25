@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-25T08:15:45.467Z",
-  "head": "909716d",
+  "sealedAt": "2026-12-25T09:16:50.512Z",
+  "head": "3bd0b9f",
   "yardstick": "13a5f65993a39c16",
   "baseline": "7c3dd09b6c90f983ea3e6ae802432b519d29dd9ce53d39420822eb48c7a1e764",
   "inputs": {
     "count": 76,
-    "digest": "ab7966b0b4cc0e86663cca19376e301155883c36b5b1f56583fc23c4be610f76",
+    "digest": "4ed71a5840d1e9b9eabe0505dfcffc7fe398549cf41c8096765fd2f01c879b5f",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "e1ca74a814d9dbe0cb66164417cb7c60c79e6cc7d9475c0ee9c8f83eb43f25bc"
+        "digest": "b52d72498faff6bea3f5e0be3177efd94ba6a925ad4e40aaa8e97e977fdc958f"
       },
       {
         "path": "package.json",
-        "digest": "06732a658e5d9ce69e7e1ef379d7063c5061edaa816c71d0a4ca51179899f551"
+        "digest": "4dcfda4c6a438c8b06be80d69cf8a4ba70339ca51b89b107d5a9298720bd5af2"
       },
       {
         "path": "src/App.tsx",
@@ -54,7 +54,7 @@
       },
       {
         "path": "src/components/CompressBudget.tsx",
-        "digest": "51351e53ea644343edc8ac96750ce81dbd98a2788af253ad7ad3af6a7e7d1585"
+        "digest": "df45391e8eaa4efb8ab511eb56b8f3c3a6aa0238732f431752c534c25b0c295b"
       },
       {
         "path": "src/components/ContextMenu.tsx",
@@ -106,15 +106,15 @@
       },
       {
         "path": "src/components/ImageCrop.tsx",
-        "digest": "a19f12cb0d91c4139e7f60d21bfc965da24747d34e9cd890b30ab393c14755b9"
+        "digest": "e8190cdc8681a43708ca8cb5548d5458228d7a3ae6a3a6c0c706a6789c69c9ce"
       },
       {
         "path": "src/components/ImageWatermark.tsx",
-        "digest": "fde956e9c1f123c560ca1a5afb4a9bb84a651666878fb84f4f6477cfd958ce30"
+        "digest": "65b38526447635ba50c4409bb38e57251e889d4505dbf01b04423fdff57bf5d8"
       },
       {
         "path": "src/components/LoudnessMeter.tsx",
-        "digest": "25a8602c84f84f80258439584e27f071d9c1b22862fae35891b8c190f088eb6e"
+        "digest": "e142cda63bd7f830a065bec8ecfb20061bc1bc78404cecafd64d811fa2bd581c"
       },
       {
         "path": "src/components/MethodGrid.tsx",
@@ -130,7 +130,7 @@
       },
       {
         "path": "src/components/PresetBlock.tsx",
-        "digest": "39d75a06899f9018896e274776a101bd0fde6f26da0a949d22fce5d6920a26e3"
+        "digest": "e2db10191df913ef442fd472c48e02867d60517e5caddea45c228287187de236"
       },
       {
         "path": "src/components/ResizeFrames.tsx",
@@ -146,7 +146,7 @@
       },
       {
         "path": "src/components/SetupWizard.tsx",
-        "digest": "78089271ebb60fe14b44a596eb91a40afe27d69edd1350efa943f8fe7463eab0"
+        "digest": "2b63578542e595bc4aac31bc8968d5793511462d014886e3801c30a3387eac3a"
       },
       {
         "path": "src/components/SideNav.tsx",
@@ -154,11 +154,11 @@
       },
       {
         "path": "src/components/TaskList.tsx",
-        "digest": "a35ec2911ccf38bcad38193da8c806a88a3680af25f00094d764b98803a4d4ce"
+        "digest": "cf8861503ba176d6c9004f1c2b4d6de14b3bf39096d6d728f905d190eee69bc4"
       },
       {
         "path": "src/components/UpdatePanel.tsx",
-        "digest": "a0c1fe088f8524cfbbf581694cdf8ebcea0b059c680b8b261b8d1e232a5c4b10"
+        "digest": "72ae73d85ee3d49ec05d5f34db883e00214597627da0b8ddf1121ef244508326"
       },
       {
         "path": "src/lib/api.ts",
@@ -198,7 +198,7 @@
       },
       {
         "path": "src/lib/measure.ts",
-        "digest": "b3fc9b35a9fa69fc7f04936f64a2889d25045f0a82524d34cd94d3b384f0d632"
+        "digest": "c4114055175581b095b0d31839c361a228e5651967a6498f6dacb11746c0baf5"
       },
       {
         "path": "src/lib/numberGuard.ts",
@@ -278,7 +278,7 @@
       },
       {
         "path": "src/panels/AudioPanel.tsx",
-        "digest": "59e2aa2e4520c28592771b5a0cd156d9d591cfde907ec019c598a5f37f36ecc8"
+        "digest": "ba4a9ffbb340735040c90845fb60c281ab84a4917fb89226f4d945e851ab16d5"
       },
       {
         "path": "src/panels/CompositePanels.tsx",
@@ -286,11 +286,11 @@
       },
       {
         "path": "src/panels/ImagePanel.tsx",
-        "digest": "141983922c60c9f07775acbf9847a4000d1bddf3d50042216a93d1e46ac956cc"
+        "digest": "7ebbd52d602b3181449d4efdf84eb6d4ceed2dfc48c20afdee322f1897dae6d2"
       },
       {
         "path": "src/panels/VideoPanel.tsx",
-        "digest": "9fcfb5d458f7deb7da836d28a7f39823768b69118d7669567861a3a1a8243d96"
+        "digest": "6c7daec7a6cdce0647a5966ef756e08016eb3ad4098dbdceb575ecfe834cdcb8"
       },
       {
         "path": "src/panels/shared.tsx",
@@ -316,9 +316,9 @@
   },
   "reports": {
     "default": {
-      "digest": "0196a89df91f3be45adb2e5f66ad6fe26d8ccb2d0f549ab3b1f35314ba90d522",
-      "generatedAt": "2026-12-25T08:04:02.021Z",
-      "judgeStamp": "2026-12-25T08:04:02.016Z",
+      "digest": "2fd138d840f269d7f7786c0651aec1fcf6ef2cd389822d8acb5b39668b9bf4a0",
+      "generatedAt": "2026-12-25T09:01:40.675Z",
+      "judgeStamp": "2026-12-25T09:01:40.670Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -330,9 +330,9 @@
       }
     },
     "skins": {
-      "digest": "b0bedf7c4704279242efe283f3f5e5630dcc43b1ace36131b0ce3853625fc022",
-      "generatedAt": "2026-12-25T08:04:31.272Z",
-      "judgeStamp": "2026-12-25T08:04:31.270Z",
+      "digest": "e266c1265e51e91c3fe6c0a7345ad54d890082a31b8e88180309f9f13a933078",
+      "generatedAt": "2026-12-25T09:02:11.841Z",
+      "judgeStamp": "2026-12-25T09:02:11.835Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
