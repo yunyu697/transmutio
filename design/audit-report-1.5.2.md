@@ -2690,3 +2690,95 @@ visibleMs=0 visibleSamples=0 positioned=971 reclaimed=0 stolen=False fgKept=True
 | 发布 | `publishedAt=2026-12-25T12:33:03Z`，非草稿、非预发 |
 
 CI 打出的 GPL 便携包 7,711,232 B 与本机官方 CLI 的 8,003,584 B 不同，属既有 DP-32（同一 commit 两处构建体积有差），验收与交付一律指向 Release 资产与本地官方 CLI 产物这两条确定来源。
+
+## 58. 第五十八轮（批 N）：拖文件夹展开 + 全站常驻说明复检（1.9.4）
+
+### 58.1 选题：先把「还剩多少说明」量出来
+
+PLAN 批 N 两块：P-37 拖文件夹（`onDragDropEvent` 只转路径、没有目录展开）、P-38 全站常驻说明复检（`className="note` 仍分布在 9 个文件，批 L 只清了标题区与底栏）。
+
+P-38 不能凭文件数下手：`.note` 里大半是随状态出现的告警（预检、错误、路径、探针结果），删了就是删功能。所以先写机侧普查 `design/audit/probe61-notes.mjs`，把「常驻说明」定成一个可读的口径：
+
+- 常驻说明 = 主区/设置面板内**可见**、**不在问号气泡里**（`.help` 与外层 `.help-body` 都不算）、**不是** `.note.warn` / `.note.danger`（那是随状态出现的告警）的文本块，≥ 6 字才计入；
+- 空态行 = `.wb-tip` 里那句「怎么把文件弄进来」，单独记：允许存在，但每屏只许一句、≤ 30 字。
+
+在 1.9.3 上的读数（屏幕外起包，`offscreen=True visibleMs=0 fgKept=True`）：
+
+| 段 | 范围 | 常驻说明 | 空态行 |
+|---|---|---|---|
+| A | 26 个方法屏（视频 11 / 音频 6 / 图片 9） | **0 段 / 0 字** | 26 屏各 1 句（18 字；混流屏 15 字） |
+| B | 设置弹窗 8 个分组 | **7 段 / 103 字** | — |
+
+A 段 0 段是批 L（U-146）的成果，本轮不动。B 段的 7 段就是八个分组标题下面那句复述：「并发数、输出目录与批次完成后的动作」「本机可用的编码器与解码加速」……（外观与语言页那句「即时生效」只有 4 字，没到 6 字阈值、未计入，但同样是复述，本次一并删）。点开分组本来就能看见那几项，这行等于把标题换个说法再占一行高度；每页问号里已有 `SECTION_HELP` 讲边界与原因，一个字都没少。
+
+于是本批的范围定成：**设置页 8 行副行整体删掉**，主区 26 屏不动（已经合规），其余 `.note` 逐处判「动态还是静态」，静态的只剩这一处。
+
+### 58.2 改动
+
+| 块 | 改什么 | 处数 | 现场 |
+|---|---|---|---|
+| U-152 拖文件夹展开 | 后端新增 `expand_dirs` 命令 + 前端 `addPaths` 先展开再探测 | 后端 1 命令 + 前端 2 处 | `src-tauri/src/lib.rs`（`ExpandedPaths` / `EXPAND_MAX_DEPTH=8` / `EXPAND_MAX_FILES=4000` / `collect_dir_files` / `generate_handler!` 注册）、`src/lib/api.ts`（`expandDirs`）、`src/panels/shared.tsx`（`addPaths`） |
+| U-153 设置分组副行 | 删 `SECTIONS[].hint` 与 `<p>{current.hint}</p>`，每页只剩 `h2 + Help` | 8 行副行 + 8 个字段 | `src/components/SettingsSheet.tsx`、`src/styles.css`（删已无对象的 `.settings-pane-head p`） |
+| 提示拼法可测 | `expandNotes()` 纯函数 + 3 条 node 用例；顺手修「混拖文件 + 空文件夹」时的假话 | 1 函数 + 3 用例 | `src/lib/openFiles.ts`、`tests/open-files.test.mjs` |
+
+`collect_dir_files` 的顺序是**两趟**：先把本层文件按名字收完，再逐个子目录按同样规则递归。单趟混着走的话顺序会取决于子目录名排在哪个文件之后（`a.txt / c.txt / sub/b.txt` 还是 `a.txt / sub/b.txt / c.txt`），用户看到的是「加了文件夹，清单顺序说不清」。定成两趟后，拖进来的图序稳定，也跟「按文件名编号」对得上。隐藏项（`.` 开头）跳过；`file_type()` 不跟随符号链接，链接目录不往里钻（避免自环）；深度或总量到上限置 `truncated`，由前端如实说「文件过多，只展开了前 N 个」，而不是静默截断。
+
+`expandNotes` 单独立成纯函数，是因为这条提示最容易被改坏、又最难在机侧看出来：机侧只读得到拼好的那一句，少一条的表现就是「拖了文件夹，什么都没发生」。首版内联写法里还有个假话——条件写成 `!expanded.files.length`，于是「拖了一个文件 + 一个空文件夹」时也会说「文件夹里没有文件」（那个文件就在清单里）。改成 `directories > 0 && expanded === 0`，并加用例钉住。
+
+### 58.3 判据与反证
+
+| 判据 | 在哪 | 拦什么 |
+|---|---|---|
+| Rust `expand_dirs_tests` 4 条 | `cargo test --lib` | 递归且跳过隐藏、普通文件原样过、不存在的路径丢掉、同一文件给两次收敛 |
+| `expandNotes` 3 条 | `node --test tests/` | 提示的顺序与条数；空文件夹那句只在真的没文件时说；无文件夹时不许提文件夹 |
+| `probe61-notes --assert` A 段 | 机侧 26 屏 | 常驻说明必须 0 段；空态行 ≤ 1 句且 ≤ 30 字；每屏标题区必须有问号（解释有地方去） |
+| `probe61-notes --assert` B 段 | 机侧设置 8 分组 | 常驻说明必须 0 段；Esc 能关掉弹窗 |
+| `probe62-expand` | 机侧真机 IPC | 20 张图展开 20 个、顺序稳定、未截断；混装 5 个全回；空文件夹 0 个；不存在路径丢掉；文件与文件夹混给不重复；展开结果喂 `probe_files` 得 20 条 `image` |
+
+反证不靠「改代码再出一包」，靠**上一版的包**——改动的现场还在里面：
+
+- 1.9.3 旧包上跑 `probe61 --assert`：B 段必须红 7 条（7 个分组各有 1 段常驻副行）。实测红了，条数与普查读数一致。
+- 1.9.3 旧包上跑 `probe62`：`expand_dirs` 命令不存在，第一条就红——证明这套判据在新包上的绿不是恒真。
+- Rust 侧首次真红过一次：`directory_expands_recursively_and_skips_hidden` 断言写成 `["a.txt","b.txt","c.txt"]`（凭想象写「子目录排在中间」），实际单趟实现给的是 `["a.txt","c.txt","b.txt"]`。据此把顺序口径改成两趟并让实现与断言对齐，而不是把断言改成实现的样子就算了——顺序本身对用户可读（清单顺序），要有定义。
+
+### 58.4 没做的
+
+- **主区 26 屏一个字没动。** 机侧读数是 0 段常驻、空态一句话，批 L 已经收口；再动只是换说法。
+- **`.note` 里的动态块一律保留**（视频/音频/图片的预检、编码器缺失、路径回显、EXIF/AVIF 结果、更新面板的安装模式与签名结论、引导页的失败原因）。它们随状态出现，是功能不是说明。
+- **引导页第三步的操作指令保留**（「选标注 GPL 的构建：Windows 用 full 或 release」）。那是操作步骤不是解释，收进问号等于让人点开才知道点哪个。
+- **设置页问号内容没改。** 只是把复述那一行删了，`SECTION_HELP` 原文未动。
+- **拖放本身不经 CDP 造假。** Tauri 的 drop 走 Windows 原生 `IDropTarget`，DOM 拖放事件不触发它；要真造一次系统拖放就得把资源管理器摆到前台拖，违反「测试不占前台」。所以取证分两段：后端命令真值（`probe62`）+ 渲染链路复用 `probe60-openfile` 已验的 `addPaths → 清单 N 行`。
+
+### 58.5 实机取证
+
+全部跑在官方 CLI 出的包上（`npm run build:gpl`，`Finished release profile in 3m 44s`、`Finished 2 bundles`，日志 99 行）：
+
+| 产物 | 字节 | sha256 |
+|---|---|---|
+| `Transmutio GPL_1.9.4_x64-portable.exe` | 8,015,872 | `6ffcb00697ae…54580ac9b` |
+| `Transmutio GPL_1.9.4_x64_en-US.msi` | 4,550,656 | `af63b1c99b17…0890a7f49` |
+| `Transmutio GPL_1.9.4_x64-setup.exe` | 3,144,111 | `d129c665ad50…36b9a67aa` |
+
+便携包比 1.9.3 的 8,003,584 B 多 12,288 B，就是 `expand_dirs` 命令与 `collect_dir_files` 的体积。
+
+反证用**上一版的包**（`samples/fx-n/transmutio-193.exe`，8,003,584 B）跑同一套探针，改动现场还在里面，不需要为反证再出一包：
+
+| 轮次 | 包 | `probe61 --assert` | `probe62` |
+|---|---|---|---|
+| 反证 | 1.9.3 | **FAIL 7 条**（B 段 8 页里 7 页各 1 行常驻副行） | **FAIL 5 条**（`command expand_dirs not found`） |
+| 验收 | 1.9.4 | **PASS / 0 失败**（A 段 26 屏 + B 段 8 页） | **PASS / 10 条 / 0 失败** |
+
+起包读数（两次都是屏幕外，`launch-behind.ps1`）：
+
+```
+1.9.3  pid=14428 hwnd=95685602 rect=-8000,-8000,-6600,-7120 offscreen=True
+       visibleMs=0 visibleSamples=0 positioned=906 reclaimed=1 stolen=False fgKept=True
+```
+
+`visibleMs=0` / `fgKept=True` 是硬约束：两段全程屏幕外、没抢前台。
+
+`probe62` 的 10 条真值（1.9.4 包，真机 IPC）：20 张图的文件夹展开 20 个 / 未截断 / 首行 `img_01.png` 尾行 `img_20.png`；混装文件夹 5 个文件全回（`notes.txt`、`todo.md` 也在，类型判定归前端）；空文件夹 `directories=1 files=0`；不存在的路径静默丢掉；文件与文件夹混给 20 个不重复；展开结果喂 `probe_files` 得 20 条且 `kind` 全是 `image`。
+
+`probe63` 两张原图：`samples/n194-app.png`（166,113 B）、`samples/n194-settings.png`（210,101 B）。设置页读数是 `title=任务与输出`、`副行块=0`、`问号=1`、`modal=880x372`、`screenX=-7994`——标题区只剩标题与问号，副行整段没了。
+
+取证第一次跑空过一次，不算反证：脚本里 `pwsh` 写死成 `C:\Program Files\PowerShell\7\pwsh.exe`（本机没有这个路径，实际在 `WindowsApps` 别名下），`Start-Process` 照样返回成功、launch 日志一个字节都没写，于是两个 probe 都因连不上 9222 而红。改成 `pwsh`（走 PATH）后一次跑通。这与出包那次「here-string 行首多一个引号、静默退出」是同一类问题：**后台脚本的失败不会自己冒出来，必须先看产物文件在不在，再读 exit**。

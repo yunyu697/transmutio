@@ -14,14 +14,14 @@ import { applyPreset, collectPreset } from "../lib/presetPrefs";
  * 这里按「用户要改什么」拆组，右侧一次只渲染一组，导航列常驻但只占 208px。
  */
 const SECTIONS = [
-  { id: "appearance", label: "外观与语言", icon: "sun", hint: "即时生效" },
-  { id: "task", label: "任务与输出", icon: "folder", hint: "并发数、输出目录与批次完成后的动作" },
-  { id: "ffmpeg", label: "FFmpeg", icon: "chip", hint: "指定可执行文件位置，并核对探测结果" },
-  { id: "caps", label: "硬件能力", icon: "gpu", hint: "本机可用的编码器与解码加速" },
-  { id: "license", label: "许可策略", icon: "alert", hint: "当前发行变体允许的编码器范围" },
-  { id: "preset", label: "预设", icon: "document", hint: "把面板参数导出成文件，或从文件导入" },
-  { id: "diag", label: "诊断与更新", icon: "retry", hint: "检查新版本，或导出诊断日志" },
-  { id: "about", label: "关于", icon: "info", hint: "版本、发行变体与构建信息" },
+  { id: "appearance", label: "外观与语言", icon: "sun" },
+  { id: "task", label: "任务与输出", icon: "folder" },
+  { id: "ffmpeg", label: "FFmpeg", icon: "chip" },
+  { id: "caps", label: "硬件能力", icon: "gpu" },
+  { id: "license", label: "许可策略", icon: "alert" },
+  { id: "preset", label: "预设", icon: "document" },
+  { id: "diag", label: "诊断与更新", icon: "retry" },
+  { id: "about", label: "关于", icon: "info" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -1080,7 +1080,6 @@ export function SettingsSheet({
                   </Help>
                 ) : null}
               </div>
-              <p>{current.hint}</p>
             </div>
             <div className="settings-pane-body">{panes[active]}</div>
           </div>

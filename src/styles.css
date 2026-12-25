@@ -2934,11 +2934,6 @@ input[aria-invalid="true"],
   align-items: center;
   gap: 4px;
 }
-.settings-pane-head p {
-  margin: 2px 0 0;
-  color: var(--ds-color-text-2);
-  font-size: var(--ds-type-role-caption);
-}
 .settings-pane-body {
   flex: 1;
   min-height: 0;

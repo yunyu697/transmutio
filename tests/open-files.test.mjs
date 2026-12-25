@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dominantKind, filterByKind, kindOfPath, PRIMARY_METHOD } from "../src/lib/openFiles.ts";
+import { dominantKind, expandNotes, filterByKind, kindOfPath, PRIMARY_METHOD } from "../src/lib/openFiles.ts";
 import { findMethod } from "../src/catalog.ts";
 
 test("按扩展名判类型：大小写与两种分隔符都要认", () => {
@@ -42,4 +42,34 @@ test("每个类型的主方法都在目录里且可用（写错 id 会让送进�
     assert.ok(method, `主方法 ${id} 不存在`);
     assert.equal(method.implemented, true, `主方法 ${id} 未实现`);
   }
+});
+
+test("文件夹展开的提示：从哪来、截断、空文件夹、跳过、重复，按这个顺序拼", () => {
+  assert.deepEqual(expandNotes({ directories: 1, truncated: false, expanded: 20, skipped: 0, duplicates: 0 }), [
+    "来自 1 个文件夹",
+  ]);
+  assert.deepEqual(expandNotes({ directories: 2, truncated: true, expanded: 4000, skipped: 3, duplicates: 1 }), [
+    "来自 2 个文件夹",
+    "文件过多，只展开了前 4000 个",
+    "已跳过 3 个不受支持的文件",
+    "1 个文件已在列表中",
+  ]);
+});
+
+test("空文件夹要说「文件夹里没有文件」；同批还夹着文件时不许说", () => {
+  assert.deepEqual(expandNotes({ directories: 1, truncated: false, expanded: 0, skipped: 0, duplicates: 0 }), [
+    "来自 1 个文件夹",
+    "文件夹里没有文件",
+  ]);
+  // 拖了一个文件 + 一个空文件夹：文件进了清单，这时说「文件夹里没有文件」是假话
+  assert.deepEqual(expandNotes({ directories: 1, truncated: false, expanded: 1, skipped: 0, duplicates: 0 }), [
+    "来自 1 个文件夹",
+  ]);
+});
+
+test("只拖文件（没有文件夹）时，不提文件夹", () => {
+  assert.deepEqual(expandNotes({ directories: 0, truncated: false, expanded: 1, skipped: 0, duplicates: 0 }), []);
+  assert.deepEqual(expandNotes({ directories: 0, truncated: false, expanded: 1, skipped: 2, duplicates: 0 }), [
+    "已跳过 2 个不受支持的文件",
+  ]);
 });

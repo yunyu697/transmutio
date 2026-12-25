@@ -58,3 +58,36 @@ export function dominantKind(paths: string[]): OpenKind | null {
 export function filterByKind(paths: string[], kind: OpenKind): string[] {
   return paths.filter((path) => kindOfPath(path) === kind);
 }
+
+/** 文件夹展开后要如实说出来的几件事（顺序即界面上的拼接顺序）。 */
+export interface ExpandNotesInput {
+  /** 这次展开的文件夹个数 */
+  directories: number;
+  /** 后端判定「到上限了」（EXPAND_MAX_FILES / EXPAND_MAX_DEPTH） */
+  truncated: boolean;
+  /** 展开后拿到的文件总数（去重前） */
+  expanded: number;
+  /** 按当前方法过滤掉的个数 */
+  skipped: number;
+  /** 已在清单里的个数 */
+  duplicates: number;
+}
+
+/**
+ * 把「从文件夹里拿到多少、丢了多少」拼成一句提示。
+ *
+ * 单独立成纯函数是因为它最容易被改坏又最难在机侧看出来：一条漏了，用户看到的就是
+ * 「拖了文件夹，什么都没发生」。机侧只能读到拼好的那一句，缺哪条得靠这里的用例挡。
+ *
+ * 「文件夹里没有文件」只在真的一个文件都没展开出来时才说：同时拖了文件和一个空文件夹时
+ * 说这句是假话（那个文件就在清单里）。
+ */
+export function expandNotes(input: ExpandNotesInput): string[] {
+  const notes: string[] = [];
+  if (input.directories > 0) notes.push(`来自 ${input.directories} 个文件夹`);
+  if (input.truncated) notes.push(`文件过多，只展开了前 ${input.expanded} 个`);
+  if (input.directories > 0 && input.expanded === 0) notes.push("文件夹里没有文件");
+  if (input.skipped > 0) notes.push(`已跳过 ${input.skipped} 个不受支持的文件`);
+  if (input.duplicates > 0) notes.push(`${input.duplicates} 个文件已在列表中`);
+  return notes;
+}

@@ -115,6 +115,13 @@ export interface MediaInfo {
   error: string | null;
 }
 
+/** 拖进来的路径被展开后的结果：目录里的普通文件列出来，截断与否如实回报。 */
+export interface ExpandedPaths {
+  files: string[];
+  directories: number;
+  truncated: boolean;
+}
+
 export type JobKind =
   | "video-mp4"
   | "video-merge"
@@ -771,6 +778,8 @@ export const api = {
   probeCapabilities: (customFfmpeg: string | undefined, allowGpl: boolean, force: boolean) =>
     invoke<Capabilities>("probe_capabilities", { customFfmpeg: customFfmpeg ?? null, allowGpl, force }),
   probeFiles: (paths: string[]) => invoke<MediaInfo[]>("probe_files", { paths }),
+  /** 拖进来的可能是文件夹：展开成文件列表（类型过滤仍在前端做）。 */
+  expandDirs: (paths: string[]) => invoke<ExpandedPaths>("expand_dirs", { paths }),
   listDevicePresets: () => invoke<DevicePreset[]>("list_device_presets"),
   /** 抽取视频某时间点的预览帧，返回 PNG data URL（裁剪面板框选用）。 */
   previewFrame: (path: string, timeSec?: number, maxEdge?: number) =>

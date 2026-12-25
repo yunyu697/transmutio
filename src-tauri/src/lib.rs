@@ -103,6 +103,91 @@ async fn take_open_paths(state: State<'_, OpenPaths>) -> Result<Vec<String>, Str
     Ok(std::mem::take(&mut *guard))
 }
 
+/// 拖进来的可能是文件夹：展开成文件列表。只做「列文件」这一件事——
+/// 类型判定、按方法过滤、去重都在前端（那边才知道当前方法收什么）。
+/// 隐藏项（`.` 开头）跳过；深度与总量都有上限，超了置 `truncated`，让前端如实说出来而不是静默截断。
+#[derive(Clone, serde::Serialize)]
+pub struct ExpandedPaths {
+    pub files: Vec<String>,
+    pub directories: usize,
+    pub truncated: bool,
+}
+
+pub const EXPAND_MAX_DEPTH: usize = 8;
+pub const EXPAND_MAX_FILES: usize = 4000;
+
+fn collect_dir_files(
+    dir: &std::path::Path,
+    depth: usize,
+    out: &mut Vec<String>,
+    truncated: &mut bool,
+) {
+    if *truncated || depth > EXPAND_MAX_DEPTH {
+        return;
+    }
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = read.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(|e| e.file_name());
+    // 两趟：先把本层文件按名字收完，再下钻子目录。
+    // 单趟混着走的话，顺序会取决于子目录名排在哪个文件之后（a.txt / c.txt / sub/b.txt 还是
+    // a.txt / sub/b.txt / c.txt），用户看到的是「加了文件夹，清单顺序说不清」。
+    // 定成「本层按名，再逐个子目录同样的规则」：拖进来的图序稳定，也跟「按文件名编号」对得上。
+    let mut folders: Vec<std::path::PathBuf> = Vec::new();
+    for entry in entries {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        // file_type 不跟随符号链接：链接出来的目录不再往里钻，避免自环。
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            folders.push(entry.path());
+        } else if kind.is_file() {
+            if *truncated {
+                return;
+            }
+            if out.len() >= EXPAND_MAX_FILES {
+                *truncated = true;
+                return;
+            }
+            out.push(entry.path().to_string_lossy().to_string());
+        }
+    }
+    for folder in folders {
+        if *truncated {
+            return;
+        }
+        collect_dir_files(&folder, depth + 1, out, truncated);
+    }
+}
+
+#[tauri::command]
+fn expand_dirs(paths: Vec<String>) -> ExpandedPaths {
+    let mut files: Vec<String> = Vec::new();
+    let mut directories = 0usize;
+    let mut truncated = false;
+    for path in paths {
+        if truncated {
+            break;
+        }
+        let p = PathBuf::from(&path);
+        if p.is_dir() {
+            directories += 1;
+            collect_dir_files(&p, 0, &mut files, &mut truncated);
+        } else if p.is_file() && !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    ExpandedPaths {
+        files,
+        directories,
+        truncated,
+    }
+}
+
 /// 批次结束动作的真实执行器：打开目录用 opener 插件；关机默认禁用，
 /// 只有 `TRANSMUTIO_ALLOW_SHUTDOWN=1` 时才下发（构造命令的测试不受影响）。
 fn after_hook(app: AppHandle) -> impl Fn(&str, &str) + Send + Sync + 'static {
@@ -582,6 +667,7 @@ pub fn run(open_paths: Vec<String>) {
             clipboard::clipboard_read_text,
             clipboard::clipboard_write_text,
             take_open_paths,
+            expand_dirs,
             resolve_tools,
             probe_capabilities,
             probe_files,
@@ -692,5 +778,72 @@ mod open_paths_tests {
         let path = file.to_string_lossy().to_string();
         assert_eq!(parse_open_paths(&[path.clone(), path]).len(), 1);
         let _ = std::fs::remove_file(&file);
+    }
+}
+
+#[cfg(test)]
+mod expand_dirs_tests {
+    use super::{expand_dirs, ExpandedPaths};
+
+    fn unique_dir(tag: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("transmutio-expand-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).expect("建临时目录");
+        std::fs::write(dir.join("a.txt"), b"1").expect("写 a");
+        std::fs::write(dir.join("c.txt"), b"1").expect("写 c");
+        std::fs::write(dir.join("sub").join("b.txt"), b"1").expect("写 b");
+        std::fs::write(dir.join(".hidden.txt"), b"1").expect("写隐藏文件");
+        dir
+    }
+
+    fn names(expanded: &ExpandedPaths) -> Vec<String> {
+        expanded
+            .files
+            .iter()
+            .map(|f| {
+                std::path::Path::new(f)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn directory_expands_recursively_and_skips_hidden() {
+        let dir = unique_dir("rec");
+        let got = expand_dirs(vec![dir.to_string_lossy().to_string()]);
+        assert_eq!(got.directories, 1, "应记下一个目录");
+        assert!(!got.truncated, "小目录不该判定截断");
+        // 本层文件先按名（a.txt → c.txt），再下钻 sub 收到 b.txt；隐藏文件不进列表。
+        assert_eq!(names(&got), vec!["a.txt", "c.txt", "b.txt"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plain_file_passes_through() {
+        let dir = unique_dir("file");
+        let file = dir.join("a.txt").to_string_lossy().to_string();
+        let got = expand_dirs(vec![file.clone()]);
+        assert_eq!(got.files, vec![file]);
+        assert_eq!(got.directories, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_path_is_dropped() {
+        let got = expand_dirs(vec!["D:/definitely/not/here-xyz.txt".into()]);
+        assert!(got.files.is_empty(), "不存在的路径不该出现在结果里");
+        assert_eq!(got.directories, 0);
+    }
+
+    #[test]
+    fn same_file_twice_collapses() {
+        let dir = unique_dir("dup2");
+        let file = dir.join("a.txt").to_string_lossy().to_string();
+        let got = expand_dirs(vec![file.clone(), file.clone()]);
+        assert_eq!(got.files.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

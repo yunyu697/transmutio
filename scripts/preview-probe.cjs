@@ -882,6 +882,10 @@ const __SEC_LAP = () => {
               return imm(flavor);
             case "probe_capabilities":
               return imm(caps);
+            case "expand_dirs": {
+              // 探针里没有真文件系统：拖进来的都是文件，原样回显（目录数为 0）。
+              return imm({ files: (args && args.paths) || [], directories: 0, truncated: false });
+            }
             case "probe_files": {
               // 按请求路径回显，免得「加入文件」再选同一路径被去重，走不到入队
               const asked = (args && args.paths) || [];

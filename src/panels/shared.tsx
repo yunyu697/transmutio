@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, type BatchRenameResult, type MediaInfo } from "../lib/api";
 import { registerDropController, routeDrop } from "../lib/fileDropTarget";
+import { expandNotes } from "../lib/openFiles";
 import { registerSurface } from "../lib/surfaceMenu";
 import { moveBlock, sortEntries, type SortDir, type SortKey } from "../lib/fileQueue";
 import { Icon } from "../components/Icon";
@@ -134,7 +135,9 @@ export function useMediaFiles(
       if (!paths.length) return;
       setBusy(true);
       try {
-        const infos = await api.probeFiles(paths);
+        // 拖进来的可能是文件夹（P-37）：先展开成文件列表，再走既有的探测与按方法过滤。
+        const expanded = await api.expandDirs(paths);
+        const infos = await api.probeFiles(expanded.files);
         const seen = new Set(filesRef.current.map((f) => f.path));
         const fresh: MediaInfo[] = [];
         const duplicates: string[] = [];
@@ -154,9 +157,15 @@ export function useMediaFiles(
           commitAdded([...addedRef.current, ...fresh.map((f) => f.path)]);
           setSort(null);
         }
-        const notes: string[] = [];
-        if (skipped > 0) notes.push(`已跳过 ${skipped} 个不受支持的文件`);
-        if (duplicates.length) notes.push(`${duplicates.length} 个文件已在列表中`);
+        // 文件夹展开的结果要如实说出来：从哪来、有没有截断、里面是不是根本没有文件。
+        // 拼法收在 openFiles.ts 的 expandNotes（有纯函数用例）：这句最容易被改坏，机侧又只看得到拼好的那一句。
+        const notes = expandNotes({
+          directories: expanded.directories,
+          truncated: expanded.truncated,
+          expanded: expanded.files.length,
+          skipped,
+          duplicates: duplicates.length,
+        });
         setNotice(notes.length ? notes.join("；") : null);
         if (duplicates.length) {
           setDuplicatePaths(duplicates);
