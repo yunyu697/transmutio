@@ -315,6 +315,9 @@ async function mockTauri(page, cfg) {
             return immediate(args?.value ?? 4);
           case "plugin:dialog|open":
             return immediate(config.dialogReturn ?? null);
+          case "expand_dirs":
+            // 1.9.4 起 addPaths 先把文件夹展开再探测；这个探针只喂文件，原样返回。
+            return immediate({ files: args?.paths ?? [], directories: 0, truncated: false });
           case "probe_files":
             // 图片加水印场景要真把文件放进清单，否则「缺素材」这类原因根本没机会出现在底栏。
             return immediate(
