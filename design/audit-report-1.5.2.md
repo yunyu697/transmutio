@@ -2782,3 +2782,36 @@ A 段 0 段是批 L（U-146）的成果，本轮不动。B 段的 7 段就是八
 `probe63` 两张原图：`samples/n194-app.png`（166,113 B）、`samples/n194-settings.png`（210,101 B）。设置页读数是 `title=任务与输出`、`副行块=0`、`问号=1`、`modal=880x372`、`screenX=-7994`——标题区只剩标题与问号，副行整段没了。
 
 取证第一次跑空过一次，不算反证：脚本里 `pwsh` 写死成 `C:\Program Files\PowerShell\7\pwsh.exe`（本机没有这个路径，实际在 `WindowsApps` 别名下），`Start-Process` 照样返回成功、launch 日志一个字节都没写，于是两个 probe 都因连不上 9222 而红。改成 `pwsh`（走 PATH）后一次跑通。这与出包那次「here-string 行首多一个引号、静默退出」是同一类问题：**后台脚本的失败不会自己冒出来，必须先看产物文件在不在，再读 exit**。
+
+### 58.6 发版落地
+
+提交与门禁：
+
+- 内容提交 `e17b7c9`（21 文件 +756/-45）+ 重封提交 `df7f7ef` + 探针修复提交 `e7ccc0c`。
+- **首推被拦三次，都不是代码问题，是流水线顺序问题**：
+  1. `[gate]` 报「报告早于源码」——我先跑 `preview-seal --write` 再写 §58.5，报告时间戳（12:52）比文档改动（12:54）旧。改成先写完文档、再 `npm run ship` 重采两段。
+  2. `[structure-check]` 不通过 2 处——`npm run ship` 首跑时 skins 段撞上 `page.waitForTimeout: Target page, context or browser has been closed`（浏览器中途被关），单独重跑 `preview-probe.cjs --skins` 后绿（147 对象 / 183 行）。
+  3. `[setup=1]`（第 14 道）——`setup-ui-check.mjs` 的加水印场景等 `.pv-stage.iw .cb-sum` 超时 30 s。根因是本轮新增的 `expand_dirs` 只给 `preview-probe.cjs` 补了 mock，**漏了 `setup-ui-check.mjs`**：`addPaths` 先调 `expandDirs`，mock 里没这个 case 就走 `default` 抛错，文件根本没进清单，预览舞台自然不会出现。补一条 `case "expand_dirs"`（原样返回 paths）后 `npm run verify:ui` **201 PASS / 0 FAIL**。
+
+`main` CI `51794320848` success（backend / frontend / ui-headless 三绿，5m54s）+ 预览冒烟 `51794320828` success。
+
+发版：
+
+| 项 | 结果 |
+|---|---|
+| tag | `v1.9.4`（对象 `e7ccc0c`，annotated） |
+| 首跑 Release | guard **failure**：`ui-headless in_progress` → provenance 判「没证，不能发」（exit 19）。这是「tag 打早了」，不是产物问题 |
+| 处理 | 等 CI 三绿后 `gh run rerun --failed`，同一 tag 同一 sha 重跑 |
+| 重跑结果 | guard / ui-gate / build(linux) / build(windows) / release **全 success**（macOS 两项 skipped，同既有） |
+| 资产 | 23 个 / 204,466,291 B（1.9.3 为 23 个 / 204,406,558 B） |
+| 发布 | `publishedAt=2026-12-25T14:08:00Z`，非草稿、非预发 |
+
+交付：
+
+| 物 | 字节 | 核验 |
+|---|---|---|
+| `Transmutio-GPL-1.9.4-portable-win-x64.zip` | 3,933,248 | GET 200 / `application/zip` / sha256 `047ba7dd…f480a6` 与本地一致（内含 `Transmutio-1.9.4-gpl-portable.exe` 8,015,872 B / `6ffcb006…580ac9b`） |
+| `n194-app.png` | 166,113 | GET 200 / `image/png` / sha256 与本地一致 |
+| `n194-settings.png` | 210,101 | GET 200 / `image/png` / sha256 与本地一致 |
+
+CI 打出的 GPL 便携包与本机官方 CLI 的 8,015,872 B 体积不同，属既有 DP-32（同一 commit 两处构建体积有差），验收与交付一律指向 Release 资产与本地官方 CLI 产物这两条确定来源。
