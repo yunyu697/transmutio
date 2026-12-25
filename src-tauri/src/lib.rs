@@ -638,7 +638,8 @@ mod open_paths_tests {
     use super::{parse_open_paths, resolve_arg};
 
     fn temp_file(tag: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("transmutio-open-{}-{tag}.txt", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("transmutio-open-{}-{tag}.txt", std::process::id()));
         std::fs::write(&path, b"x").expect("写临时文件");
         path
     }
@@ -664,8 +665,16 @@ mod open_paths_tests {
         let name = file.file_name().unwrap().to_string_lossy().to_string();
         // 直接测补全规则：cwd 显式传入，不去改进程的当前目录（并行测试会互相干扰）。
         let got = resolve_arg(&name, Some(&dir));
-        assert_eq!(got.as_deref().map(|s| s.ends_with(&name)), Some(true), "相对路径应按 cwd 补全：{got:?}");
-        assert_eq!(resolve_arg(&name, None), None, "没有 cwd 时相对路径无从解析");
+        assert_eq!(
+            got.as_deref().map(|s| s.ends_with(&name)),
+            Some(true),
+            "相对路径应按 cwd 补全：{got:?}"
+        );
+        assert_eq!(
+            resolve_arg(&name, None),
+            None,
+            "没有 cwd 时相对路径无从解析"
+        );
         let _ = std::fs::remove_file(&file);
     }
 
