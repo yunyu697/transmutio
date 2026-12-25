@@ -602,11 +602,11 @@ export function SettingsSheet({
               </div>
               <div className="kv">
                 <span>路径</span>
-                <b>{tools.ffmpeg?.path ?? "—"}</b>
+                <b>{tools ? (tools.ffmpeg?.path ?? "未找到") : "读取中…"}</b>
               </div>
               <div className="kv">
                 <span>版本</span>
-                <b>{tools.ffmpegVersion ?? "—"}</b>
+                <b>{tools ? (tools.ffmpegVersion || "版本未知") : "读取中…"}</b>
               </div>
               <div className="kv">
                 <span>平台</span>
@@ -673,11 +673,12 @@ export function SettingsSheet({
                     : "启动后会自动探测，也可手动触发"}
                 </span>
               </div>
-              <div className="cap-sum-meta">
-                {caps
-                  ? `${probeStamp(caps.probedAt)} 探测${caps.cacheHit ? " · 沿用上次结果" : ""}`
-                  : "—"}
-              </div>
+              {/* 未探测时摘要行已经写着「尚未探测」，这里再印一个「—」只是多一个破折号（U-135）。 */}
+              {caps ? (
+                <div className="cap-sum-meta">
+                  {`${probeStamp(caps.probedAt)} 探测${caps.cacheHit ? " · 沿用上次结果" : ""}`}
+                </div>
+              ) : null}
             </div>
             <div className="cap-sum-actions">
               <button className="btn small" onClick={onReprobe} disabled={probing}>
@@ -856,7 +857,7 @@ export function SettingsSheet({
           </div>
           <div className="kv">
             <span>更新通道</span>
-            <b>{flavor?.updateChannel ?? "—"}</b>
+            <b>{flavor ? flavor.updateChannel : "读取中…"}</b>
           </div>
         </div>
         {flavor?.devOverrideAvailable ? (

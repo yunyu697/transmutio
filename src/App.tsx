@@ -957,6 +957,8 @@ export default function App() {
                   : " · 构建未知"}
               </span>
             </span>
+            {/* U-136：这里原来写 `softEncoderIds.length || "—"`，0 个软编会印破折号，
+                而同一行的硬编 0 印的是 `0` —— 同一行两个 0 两种画法。0 就是 0。 */}
             <span
               className="stat-enc"
               title={
@@ -965,7 +967,7 @@ export default function App() {
                   : "编码能力探测中"
               }
             >
-              软编 {softEncoderIds.length || "—"} · 硬编 {hardEncoders}
+              软编 {softEncoderIds.length} · 硬编 {hardEncoders}
             </span>
           </>
         ) : null}

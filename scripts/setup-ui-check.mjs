@@ -385,6 +385,8 @@ async function newPage(browser, origin, cfg) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));
+  /* 排障用：断言里拿到一次超时时，能顺带把页面自己报的错打出来（否则脚本一崩就只剩一行超时）。 */
+  page.__errs = pageErrors;
   await mockTauri(page, cfg);
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   return { page, pageErrors };
@@ -575,6 +577,14 @@ async function scenarioMissing(browser, origin, results) {
     // U-08 之后常驻只留「有没有 x264/x265」，完整构建串在 title 里。
     status.includes("Transmutio · x264/x265 缺失"),
     status.replace(/\s+/g, " ").slice(0, 120),
+  );
+  /* U-136：`软编 {n || "—"}` 会让「0 个软编码器」印成破折号，而同一行硬编 0 印的是 `0`。
+     判据：这一段只许是「软编 数字 · 硬编 数字」，不许出现破折号。 */
+  const encSeg = (await text(page, ".stat-enc")).replace(/\s+/g, " ").trim();
+  add(
+    "状态栏编码数不把 0 画成破折号",
+    /^软编 \d+ · 硬编 \d+$/.test(encSeg),
+    `实测「${encSeg}」`,
   );
 
   const enqueued = await page.evaluate(() => window.__FF_MOCK__.calls.filter((c) => c.cmd === "enqueue_jobs").length);
@@ -1171,6 +1181,42 @@ async function assertButtonCentering(page, add) {
  * 另外逐配色 × 明暗量一遍选中/未选中的对比度与底色差——只看默认配色会把暖色板下的失效漏掉。
  */
 async function assertSettingsModal(page, add) {
+  /* 切组统一入口：点不到就把「弹窗还在不在 + 页面报的错」一起打出来，别让一条超时
+     把后面几十条判据连带吞掉（DT-2123 就是这么出现的）。 */
+  const clickTab = async (label) => {
+    const tab = page.locator(`.settings-nav [role="tab"]`).filter({ hasText: label });
+    try {
+      await tab.click({ timeout: 5000 });
+    } catch (err) {
+      let diag = { modals: -1, navs: -1, tabs: ["evaluate 失败"] };
+      try {
+        diag = await page.evaluate(() => ({
+          modals: document.querySelectorAll(".settings-modal, [role='dialog']").length,
+          navs: document.querySelectorAll(".settings-nav").length,
+          tabs: [...document.querySelectorAll(".settings-nav [role='tab']")].map((el) => el.textContent.trim()),
+        }));
+        const where = await page.evaluate(() => ({
+          href: location.href,
+          title: document.title,
+          bodyLen: document.body.innerHTML.length,
+          head: (document.body.innerText || "").replace(/\s+/g, " ").slice(0, 120),
+        }));
+        console.log(`[where] ${where.href} | ${where.title} | len=${where.bodyLen} | ${where.head}`);
+      } catch (inner) {
+        diag.tabs = [`evaluate 也失败：${String(inner).split("\n")[0]}`];
+      }
+      const errs = (page.__errs || []).slice(-3).join(" || ") || "页面未报错";
+      console.log(`[tab-fail] ${label} | ${String(err).split("\n")[0]} | 弹窗=${diag.modals} 导航=${diag.navs} 标签=${diag.tabs.join("/")} | 页面错误=${errs}`);
+      add(
+        `切到「${label}」能点到`,
+        false,
+        `${String(err).split("\n")[0]} | 弹窗=${diag.modals} 导航=${diag.navs} 标签=${diag.tabs.join("/") || "无"}`,
+      );
+      return false;
+    }
+    await page.waitForTimeout(120);
+    return true;
+  };
   const FEATURE = {
     "外观与语言": "配色方案",
     "任务与输出": "同时运行的任务数",
@@ -1271,8 +1317,12 @@ async function assertSettingsModal(page, add) {
 
   /* 八组逐一切换：标题同步、本组内容在、其它组内容不在（证明一次只渲染一组）。 */
   for (const label of LABELS) {
-    await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: label }).click();
-    await page.waitForTimeout(120);
+    if (!(await clickTab(label))) break;
+    const navs = await page.evaluate(() => document.querySelectorAll(".settings-nav").length);
+    if (navs === 0) {
+      add(`组「${label}」切过去后弹窗仍在`, false, "点击后设置弹窗被卸载");
+      break;
+    }
     const info = await page.evaluate(({ feature, labels }) => {
       const h2 = (document.querySelector(".settings-pane-head h2")?.textContent || "").trim();
       const body = document.querySelector(".settings-pane-body");
@@ -1311,15 +1361,19 @@ async function assertSettingsModal(page, add) {
      「FFmpeg 构建配置 — · gpl」，「不空」判据一路绿。现在 `—` 与 `— · …` 直接判红。 */
   const FACT_PAGES = [
     { label: "外观与语言", minKv: 1, must: ["当前生效"] },
+    { label: "FFmpeg", minKv: 3, must: ["来源", "路径", "版本"] },
     { label: "硬件能力", minKv: 3, must: ["硬件编码", "解码加速", "当前 FFmpeg"] },
+    { label: "许可策略", minKv: 4, must: ["当前 FFmpeg"] },
+    { label: "预设", minKv: 3, must: ["面板参数", "输出命名"] },
     { label: "诊断与更新", minKv: 4, must: ["当前版本", "更新通道", "平台", "签名校验"] },
     { label: "关于", minKv: 6, must: ["版本", "发行变体", "FFmpeg"] },
   ];
   for (const spec of FACT_PAGES) {
-    await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: spec.label }).click();
-    await page.waitForTimeout(120);
+    if (!(await clickTab(spec.label))) break;
     const facts = await page.evaluate(() => {
       const body = document.querySelector(".settings-pane-body");
+      /* 缺 pane 要判红，不许抛错把后面所有判据一起带走（DT 里那句「探针自己炸了比判据红更难查」）。 */
+      if (!body) return { list: [], squeezed: [], missingPane: true };
       const rows = [...body.querySelectorAll(".kv")];
       const kLines = (row) => {
         const span = row.querySelector("span");
@@ -1332,20 +1386,42 @@ async function assertSettingsModal(page, add) {
         kLines: kLines(row),
       }));
       /* U-130/U-134 压力位：真实键名只在「值很长」（本机 6 家厂商全列出）时才被挤折。
-         mock 数据下值很短，光看静态读数测不出来 —— 所以每一行都临时塞一次最长值再量。
-         第一版只量了第一行，等于给「其它行会被挤折」留了后门。 */
+         mock 数据下值很短，光看静态读数测不出来 —— 所以每行塞一次最长值再量。
+         第一版只量了第一行，等于给「其它行会被挤折」留了后门（DT-2121）。
+         ⚠ 但绝不能改真实节点：直接写 val.textContent 会顶掉 React 记着的 child 引用，
+         下一次重渲染就 removeChild 报错、整棵树进 ErrorBoundary（本轮就是这么把弹窗测没的）。
+         这里改成克隆到屏幕外、同宽的空壳容器里量，真实 DOM 只读不写。 */
       const long = "NVENC · NVIDIA 0/3 · AMF · AMD 2/3 · QSV · Intel 0/3 · VideoToolbox · Apple 0/2 · D3D12VA · Windows 2/2 · VAAPI · Linux 0/3";
       const squeezed = [];
-      for (const row of rows) {
-        const val = row.querySelector("b");
-        if (!val) continue;
-        const keep = val.textContent;
-        val.textContent = long;
-        if (kLines(row) > 1) squeezed.push(row.querySelector("span")?.textContent?.trim() || "");
-        val.textContent = keep;
+      const template = rows[0]?.parentElement;
+      if (template) {
+        const host = document.createElement("div");
+        host.style.cssText = `position:fixed;left:-9999px;top:0;width:${template.clientWidth}px;pointer-events:none;`;
+        const shell = template.cloneNode(false);
+        host.appendChild(shell);
+        document.body.appendChild(host);
+        try {
+          for (const row of rows) {
+            if (!row.querySelector("b")) continue;
+            const clone = row.cloneNode(true);
+            shell.appendChild(clone);
+            clone.querySelector("b").textContent = long;
+            const lh = parseFloat(getComputedStyle(clone).lineHeight) || 1;
+            const lines = Math.round((clone.querySelector("span").getBoundingClientRect().height || 0) / lh);
+            if (lines > 1) squeezed.push(clone.querySelector("span").textContent.trim());
+            clone.remove();
+          }
+        } finally {
+          host.remove();
+        }
       }
-      return { list, squeezed };
+      return { list, squeezed, missingPane: false };
     });
+    add(
+      `${spec.label}：设置内容区在渲染`,
+      !facts.missingPane,
+      facts.missingPane ? "点了导航却没有 .settings-pane-body（弹窗已卸载或崩溃）" : "pane 在位",
+    );
     const missing = spec.must.filter((key) => !facts.list.some((row) => row.k === key && row.v.length > 0));
     add(
       `${spec.label}：事实行 ≥${spec.minKv} 且含 ${spec.must.join(" / ")}`,
@@ -1366,12 +1442,43 @@ async function assertSettingsModal(page, add) {
       wrapped.length === 0,
       wrapped.length ? `折成多行：${wrapped.join("、")}` : `${facts.list.length} 行键名均单行（含长值压力位）`,
     );
+    /* 上了长值压力位之后弹窗还在不在：不在说明这页渲染把整棵弹窗带崩了，后面的 click 会一路超时。 */
+    const alive = await page.evaluate(() => document.querySelectorAll(".settings-pane-body").length > 0);
+    if (!alive) {
+      add(`${spec.label}：压力位后弹窗仍在`, false, "本组量完长值后弹窗被卸载（渲染异常）");
+      break;
+    }
   }
+
+  /* U-135：上一条只逐页覆盖了 4 组，剩下的「任务与输出 / FFmpeg / 许可策略 / 预设」里
+     同样有 `—` 当读数（FFmpeg 页路径与版本、许可策略页更新通道）。这里按组全扫一遍，
+     条件与逐页那条一致：整值 `—`、或以 `— ·` 开头即红。 */
+  const ALL_SECTIONS = ["外观与语言", "任务与输出", "FFmpeg", "硬件能力", "许可策略", "预设", "诊断与更新", "关于"];
+  const placeholderHits = [];
+  for (const label of ALL_SECTIONS) {
+    if (!(await clickTab(label))) {
+      placeholderHits.push(`切不过去/${label}`);
+      break;
+    }
+    const rows = await page.evaluate(() =>
+      [...document.querySelectorAll(".settings-pane-body .kv")].map((row) => ({
+        k: (row.querySelector("span")?.textContent || "").trim(),
+        v: (row.querySelector("b")?.textContent || "").replace(/\s+/g, " ").trim(),
+      })),
+    );
+    for (const row of rows) {
+      if (row.v === "" || row.v === "—" || /^—\s*·/.test(row.v)) placeholderHits.push(`${label}/${row.k}`);
+    }
+  }
+  add(
+    "设置八组：没有一处占位符当读数",
+    placeholderHits.length === 0,
+    placeholderHits.length ? `占位符当读数：${placeholderHits.join("、")}` : `${ALL_SECTIONS.length} 组全扫，0 处`,
+  );
 
   /* U-131：诊断页的动作原来分两处（「检查更新 / 打开主页」在卡里，「导出诊断日志」孤零零挂在卡外一行）。
      判据：三个动作按钮的父容器是同一个元素，且在同一行（offsetTop 差 ≤1）。 */
-  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "诊断与更新" }).click();
-  await page.waitForTimeout(140);
+  await clickTab("诊断与更新");
   const acts = await page.evaluate(() => {
     const btn = (text) =>
       [...document.querySelectorAll(".settings-pane-body button")].find((el) => (el.textContent || "").trim() === text);
@@ -1395,8 +1502,8 @@ async function assertSettingsModal(page, add) {
      事故形态（1.7.3）：GPL 版里 kv 写着「GPL · 可用 libx264 / libx265」，同一屏下面又挂一条
      101 字红条「仅可用于本地开发验证，不得随默认安装包分发」——后端 warning 与前端判定各说了一遍，
      变体语境还错了（GPL 版本来就为此准备）。 */
-  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "FFmpeg" }).click();
-  await page.waitForTimeout(140);
+  await clickTab("FFmpeg");
+  await page.waitForTimeout(20);
   const lic = await page.evaluate(() => {
     const body = document.querySelector(".settings-pane-body");
     const visible = (el) => el.getClientRects().length > 0;
@@ -1437,8 +1544,8 @@ async function assertSettingsModal(page, add) {
       const visible = (el) => el.getClientRects().length > 0;
       return [...body.querySelectorAll(".note")].filter(visible).length;
     });
-  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "任务与输出" }).click();
-  await page.waitForTimeout(140);
+  await clickTab("任务与输出");
+  await page.waitForTimeout(20);
   const taskNotesIdle = await noteCount();
   const helpText = await page.evaluate(() =>
     [...document.querySelectorAll(".settings-pane-body .help-body")].map((el) => (el.textContent || "").replace(/\s+/g, " ")).join(" | "),
@@ -1458,8 +1565,8 @@ async function assertSettingsModal(page, add) {
   await page.locator('.field').filter({ hasText: "批次完成后" }).locator("select").selectOption("none");
   await page.waitForTimeout(160);
 
-  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "硬件能力" }).click();
-  await page.waitForTimeout(160);
+  await clickTab("硬件能力");
+  await page.waitForTimeout(40);
   /* U-103：展开明细不许再把高度冻在展开前（一屏只剩 3 行多），改成钉顶边往下长。 */
   const sheetBox = () =>
     page.evaluate(() => {
@@ -1779,8 +1886,8 @@ async function assertSettingsModal(page, add) {
     busyRow.slice(0, 140) || "未读到 hevc_nvenc 行",
   );
 
-  await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: "FFmpeg" }).click();
-  await page.waitForTimeout(140);
+  await clickTab("FFmpeg");
+  await page.waitForTimeout(20);
   const ffNotes = await noteCount();
   add("FFmpeg：常驻说明段不超过 1 条", ffNotes <= 1, `实测 ${ffNotes} 条`);
 

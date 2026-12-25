@@ -2253,3 +2253,54 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 ### 51.6 本轮脚本自错
 
 - 无新增脚本自错。反证那一步第一次只撤了 `nowrap` 一行，出现**全绿**——按 DT-2106 的口径判为「反证无效」，重做为整段撤除后才得到 5 条红；这一条已回写进 U-134 的验收记录。
+
+---
+
+## 52. 1.8.8（2026-12-25·批 H）：把「还没拿到」和「本来没有」分开
+
+### 52.1 问题
+
+- **U-135（P2）**：设置页还有 4 处「占位符当读数」。FFmpeg 页「路径 / 版本」、许可策略页「更新通道」在数据没回来时直接印 `—`，和「这东西本来就没有」长得一模一样；硬件能力页未探测时摘要行还多印一个 `—`，而它上一行已经写着「尚未探测」，同一个意思说了两遍。
+- **U-136（P3）**：状态栏编码段是 `软编 {n || "—"} · 硬编 {m}`，于是同一行里两种「零」用了两种画法：软编 0 印破折号、硬编 0 印数字。
+- **U-137（P2，判据自身缺陷）**：长值压力位是直接写真实节点的 `textContent` 再复原。这会顶掉 React 记着的 child 引用，下一次重渲染时 `removeChild` 抛 `NotFoundError`，整棵树进 ErrorBoundary。现象极具误导性：设置弹窗在第 9 次切组后「凭空消失」，之后每条判据都超时 30s，报错行落在随手一条 `locator.click` 上。
+
+### 52.2 改法
+
+- `src/components/SettingsSheet.tsx`：路径 → `tools ? (tools.ffmpeg?.path ?? "未找到") : "读取中…"`；版本 → `tools ? (tools.ffmpegVersion || "版本未知") : "读取中…"`；更新通道 → `flavor ? flavor.updateChannel : "读取中…"`；硬件摘要 `.cap-sum-meta` 改成 `caps ? … : null`（未探测时不渲染）。
+- `src/App.tsx`：`.stat-enc` 去掉 `|| "—"`，`软编 {softEncoderIds.length} · 硬编 {hardEncoders}`。
+- `scripts/setup-ui-check.mjs`：
+  - `FACT_PAGES` 4 → **7 页**：新增 FFmpeg（≥3 行，含来源 / 路径 / 版本）、许可策略（≥4 行，含当前 FFmpeg）、预设（≥3 行，含面板参数 / 输出命名）。
+  - 新增「设置八组：没有一处占位符当读数」——按组全扫，条件与逐页那条一致（整值 `—`、或以 `— ·` 开头即红）。
+  - 新增「状态栏编码数不把 0 画成破折号」：`.stat-enc` 必须满足 `^软编 \d+ · 硬编 \d+$`。
+  - 压力位改成把长值塞进**屏幕外同宽克隆容器**里量，真实 DOM 只读不写。
+  - 切组收成统一入口 `clickTab()`：点不到就判一条红，并打出「弹窗数 / 标签列表 / 页面错误」；每组量完再判一条「压力位后弹窗仍在」。
+- `design/audit/probe54-fact-pages.mjs`：从 4 页扩到 6 页，新增 FFmpeg 与许可策略两页（U-135 的现场），默认前缀 `settings188`。
+
+### 52.3 判据与反证
+
+- 判据总数 183 → **201**（+7「设置内容区在渲染」、+9 三页事实行×3、+1 八组全扫、+1 状态栏编码数）。
+- 反证 A（命中 U-135）：把 FFmpeg 路径改成恒印 `"—"` → **199 PASS / 2 FAIL**：`FFmpeg：事实行不是占位符｜占位符当读数：路径`、`设置八组：没有一处占位符当读数｜占位符当读数：FFmpeg/路径`。恢复 → 201 全绿。
+- 反证 B（命中 U-136）：把 `.stat-enc` 改回 `softEncoderIds.length || "—"` → **200 PASS / 1 FAIL**：`状态栏编码数不把 0 画成破折号｜实测「软编 — · 硬编 0」`。恢复 → 201 全绿。
+
+### 52.4 没做的
+
+- 全站 Grep `"—"` 约 20 处，只动 A 类（值永远出不来 / 0 被当空）4 处。B 类 16 处一律不动：`FileDialogs` 编解码与采样率、`FileTable` codec 兜底、`GifFrames` targetWidth、`LoudnessMeter` 未播放 peak、`ResizeFrames`、`SeqPlan` 序号、`SetupWizard` 已存在文件大小、`TaskList` 用时 / 质量 / 尝试、`measure` 的 `UNKNOWN`、`VideoPanel` sizePct、状态栏 `tools?.platform`（紧凑位工具未加载）。这些位置写 `—` 是准确的。
+- 没有把「读取中…」也纳入占位符判据：它是诚实的加载态；要拦得先给面板加 loading 语义，超出本批。
+
+### 52.5 实机取证
+
+- 官方 CLI `build:gpl` **一次成功**（`[build] exit=0 2026-12-25T13:54:52`）：portable 7,974,400 B / sha256 `5d412abe…357eb293`、msi 4,526,080 B、setup 3,128,418 B。
+- 屏幕外起包：`pid=40840 hwnd=23200052 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 positioned=425 reclaimed=0 stolen=False fgKept=True`。
+- `probe54-fact-pages.mjs`（`PREFIX=settings188`，六页，原图 `samples/settings188-{appearance,ffmpeg,caps,license,diag,about}.png`）：
+  - 外观与语言 880×549 kv=1 —— `当前生效 浅色 · 深海`
+  - **FFmpeg 880×453 kv=5** —— `来源 path` / `路径 C:\Users\…\WinGet\Links\ffmpeg.exe` / `版本 9.1-full_build-www.gyan.dev` / `平台 windows / x86_64（x86_64-pc-windows-msvc）` / `构建许可 GPL · 可用 libx264 / libx265`
+  - 硬件能力 880×344 kv=3 —— `硬件编码 NVENC · NVIDIA 0/3 · AMF · AMD 2/3 · QSV · Intel 0/3 · VideoToolbox · Apple 0/2 · D3D12VA · Windows 2/2 · VAAPI · Linux 0/3` / `解码加速 d3d11va · dxva2` / `当前 FFmpeg 9.1-full_build-www.gyan.dev`
+  - **许可策略 880×344 kv=7** —— 含 `当前 FFmpeg 9.1-full_build-www.gyan.dev · 与变体匹配`、`更新通道 transmutio-gpl-stable`
+  - 诊断与更新 880×344 kv=4 —— `当前版本 1.8.8` / `更新通道 transmutio-gpl-stable` / `平台 windows/x86_64` / `签名校验 公钥已配置，安装前验签`
+  - 关于 880×357 kv=8 —— `版本 Transmutio v1.8.8` / … / `FFmpeg 9.1-full_build-www.gyan.dev · GPL`
+- 六页合计 **0 处 `—`**；FFmpeg 与许可策略两页在本机（已探测、路径真实存在）读到的都是真值，四条 A 类占位符已无出口。
+
+### 52.6 本轮脚本自错
+
+- 后台出包第一次写成 `Start-Process pwsh -ArgumentList ...,'-Command',<拼好的命令串>`：命令串里的引号在拼命令行时被吞，进程秒退、无任何日志。改成 `.ps1` 脚本文件后仍不写日志——根因是 `-ArgumentList` 数组会被空格拼成一条命令行，**带空格的路径没加引号**（仓库路径含 `Tyler Zhang`），路径被空格截断。加内嵌引号后进程正常存活、日志开始写。
+- 压力位写真实 DOM（见 U-137）：先是让整段断言崩在一条无 catch 的 `locator.click` 上，连「到底是哪一步让弹窗消失」都看不到；补了 `clickTab()` 诊断入口才看到 ErrorBoundary 那句 `Failed to execute 'removeChild' on 'Node'`。
