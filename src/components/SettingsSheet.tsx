@@ -446,6 +446,20 @@ export function SettingsSheet({
             </div>
           </Field>
         </div>
+        {/* U-133：外观页原来只有可点的控件，没有一行说「现在实际生效的是什么」——
+            点完五张配色卡要靠眼睛判断有没有生效。这一行只写当前值。 */}
+        <div className="settings-sec">
+          <div className="kv-list">
+            <div className="kv">
+              <span>当前生效</span>
+              <b>
+                {settings.skin === "hig"
+                  ? `HIG 官方 · ${modeLabel}`
+                  : `${modeLabel} · ${palettes[settings.palette]?.name ?? settings.palette}`}
+              </b>
+            </div>
+          </div>
+        </div>
       </>
     ),
 
@@ -823,7 +837,7 @@ export function SettingsSheet({
             <span>当前 FFmpeg</span>
             <b>
               {tools?.ffmpeg?.exists
-                ? `${tools.ffmpegVersion || tools.build.version || "版本未知"} · ${tools.build.nonfree ? "nonfree（不可用）" : tools.build.gpl === Boolean(flavor?.requireGplBuild) ? "与变体匹配" : "与变体不匹配，需替换"}`
+                ? `${tools.ffmpegVersion || "版本未知"} · ${tools.build.nonfree ? "nonfree（不可用）" : tools.build.gpl === Boolean(flavor?.requireGplBuild) ? "与变体匹配" : "与变体不匹配，需替换"}`
                 : "未找到"}
             </b>
           </div>
@@ -957,27 +971,31 @@ export function SettingsSheet({
         <div className="kv">
           <span>发行变体</span>
           <b>
-            {flavor?.productName ?? "未知"}（{flavor?.id?.toUpperCase() ?? "—"}）
+            {flavor ? `${flavor.productName}（${flavor.id.toUpperCase()}）` : "读取中…"}
           </b>
         </div>
         <div className="kv">
           <span>许可</span>
-          <b>{flavor?.licenseLabel ?? "—"}</b>
+          <b>{flavor?.licenseLabel ?? "读取中…"}</b>
         </div>
         <div className="kv">
           <span>更新通道</span>
-          <b>{flavor?.updateChannel ?? "—"}</b>
+          <b>{flavor?.updateChannel ?? "读取中…"}</b>
         </div>
         <div className="kv">
           <span>应用标识</span>
-          <b>{flavor?.appIdentifier ?? "—"}</b>
+          <b>{flavor?.appIdentifier ?? "读取中…"}</b>
         </div>
+        {/* U-132：这里原来读 `build.version`，那个字段后端从没填过值，屏幕上永远是一行
+            「FFmpeg 构建配置 — · gpl」——占位符当读数。现在只写两个真值：探测到的版本 + 许可。 */}
         <div className="kv">
-          <span>FFmpeg 构建配置</span>
+          <span>FFmpeg</span>
           <b>
-            {tools
-              ? `${tools.build.version || "—"} · ${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "gpl" : "lgpl"}`
-              : "—"}
+            {tools?.ffmpeg?.exists
+              ? `${tools.ffmpegVersion || "版本未知"} · ${tools.build.nonfree ? "nonfree" : tools.build.gpl ? "GPL" : "LGPL"}`
+              : tools
+                ? "未找到"
+                : "读取中…"}
           </b>
         </div>
         <div className="kv">
@@ -986,7 +1004,7 @@ export function SettingsSheet({
         </div>
         <div className="kv">
           <span>架构</span>
-          <b>{tools ? `${tools.platform}/${tools.arch}` : "—"}</b>
+          <b>{tools ? `${tools.platform}/${tools.arch}` : "读取中…"}</b>
         </div>
         </div>
       </div>

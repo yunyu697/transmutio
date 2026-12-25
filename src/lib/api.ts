@@ -10,7 +10,7 @@ export interface ToolLocation {
 }
 
 export interface BuildFlags {
-  version: string;
+  /* U-132：`version` 已删（后端从没填过值）。版本真值是 ToolsInfo.ffmpegVersion。 */
   configuration: string;
   gpl: boolean;
   nonfree: boolean;

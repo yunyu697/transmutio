@@ -47,7 +47,7 @@ const baseTools = (over = {}) => ({
   ffprobe: null,
   ffmpegVersion: null,
   ffprobeVersion: null,
-  build: { version: "", configuration: "", gpl: false, nonfree: false, lgplOk: true, notes: [] },
+  build: { configuration: "", gpl: false, nonfree: false, lgplOk: true, notes: [] },
   platform: "windows",
   arch: "x86_64",
   targetTriple: "x86_64-pc-windows-msvc",
@@ -203,7 +203,6 @@ const lgplInspection = {
   exists: true,
   size: 142336000,
   sha256: "a".repeat(64),
-  version: "N-128352-gec887b13a8-20261103",
   configuration: "--disable-libx264 --disable-libx265 --enable-libopenh264 --enable-libmp3lame",
   gpl: false,
   nonfree: false,
@@ -216,7 +215,6 @@ const lgplInspection = {
 const nonfreeInspection = {
   ...lgplInspection,
   path: NONFREE_PATH,
-  version: "9.0.2-full_build",
   configuration: "--enable-gpl --enable-nonfree",
   gpl: true,
   nonfree: true,
@@ -228,7 +226,6 @@ const nonfreeTools = baseTools({
   ffmpeg: { path: NONFREE_PATH, source: "path", exists: true },
   ffmpegVersion: "9.0.2-full_build",
   build: {
-    version: "9.0.2-full_build",
     configuration: "--enable-gpl --enable-nonfree",
     gpl: true,
     nonfree: true,
@@ -242,7 +239,6 @@ const installedTools = baseTools({
   ffprobe: { path: `${INSTALLED_DIR}\\ffprobe.exe`, source: "app-data", exists: true },
   ffmpegVersion: "N-128352-gec887b13a8-20261103",
   build: {
-    version: "N-128352-gec887b13a8-20261103",
     configuration: "--disable-libx264 --enable-libopenh264",
     gpl: false,
     nonfree: false,
@@ -254,7 +250,6 @@ const installedTools = baseTools({
 const gplInspection = {
   ...lgplInspection,
   path: GPL_PATH,
-  version: "9.0.2-full_build",
   configuration: "--enable-gpl --enable-version3 --enable-libx264 --enable-libx265",
   gpl: true,
   nonfree: false,
@@ -267,7 +262,6 @@ const installedGplTools = baseTools({
   ffprobe: { path: `${INSTALLED_DIR}-gpl\\ffprobe.exe`, source: "app-data", exists: true },
   ffmpegVersion: "9.0.2-full_build",
   build: {
-    version: "9.0.2-full_build",
     configuration: "--enable-gpl --enable-version3 --enable-libx264",
     gpl: true,
     nonfree: false,
@@ -1312,11 +1306,14 @@ async function assertSettingsModal(page, add) {
     add(`组「${label}」无横向溢出`, info.overflowX <= 2, `scrollWidth-clientWidth=${info.overflowX}`);
   }
 
-  /* P-16：硬件能力 / 诊断与更新 / 关于三页不能只判「不空」——每页要有可核对的事实行。 */
+  /* P-16 / U-134：事实行不能只判「不空」——每页要有可核对的事实行，且**值不能是占位符**。
+     U-132 就是这么溜过去的：关于页那行读的是一个后端从没填过的字段，屏幕上永远是
+     「FFmpeg 构建配置 — · gpl」，「不空」判据一路绿。现在 `—` 与 `— · …` 直接判红。 */
   const FACT_PAGES = [
+    { label: "外观与语言", minKv: 1, must: ["当前生效"] },
     { label: "硬件能力", minKv: 3, must: ["硬件编码", "解码加速", "当前 FFmpeg"] },
     { label: "诊断与更新", minKv: 4, must: ["当前版本", "更新通道", "平台", "签名校验"] },
-    { label: "关于", minKv: 6, must: ["版本", "发行变体"] },
+    { label: "关于", minKv: 6, must: ["版本", "发行变体", "FFmpeg"] },
   ];
   for (const spec of FACT_PAGES) {
     await page.locator(`.settings-nav [role="tab"]`).filter({ hasText: spec.label }).click();
@@ -1334,21 +1331,20 @@ async function assertSettingsModal(page, add) {
         v: (row.querySelector("b")?.textContent || "").replace(/\s+/g, " ").trim(),
         kLines: kLines(row),
       }));
-      /* U-130 压力位：真实键名只在「值很长」（本机 6 家厂商全列出）时才被挤折。
-         mock 数据下值很短，光看静态读数测不出来，所以临时把值塞长再看键名高度。 */
-      let stress = "";
-      const first = rows[0];
-      if (first) {
-        const val = first.querySelector("b");
-        const keep = val?.textContent ?? "";
-        if (val) {
-          val.textContent = "NVENC · NVIDIA 0/3 · AMF · AMD 2/3 · QSV · Intel 0/3 · VideoToolbox · Apple 0/2 · D3D12VA · Windows 2/2 · VAAPI · Linux 0/3";
-          stress = first.querySelector("span")?.textContent?.trim() || "";
-          if (kLines(first) <= 1) stress = "";
-          val.textContent = keep;
-        }
+      /* U-130/U-134 压力位：真实键名只在「值很长」（本机 6 家厂商全列出）时才被挤折。
+         mock 数据下值很短，光看静态读数测不出来 —— 所以每一行都临时塞一次最长值再量。
+         第一版只量了第一行，等于给「其它行会被挤折」留了后门。 */
+      const long = "NVENC · NVIDIA 0/3 · AMF · AMD 2/3 · QSV · Intel 0/3 · VideoToolbox · Apple 0/2 · D3D12VA · Windows 2/2 · VAAPI · Linux 0/3";
+      const squeezed = [];
+      for (const row of rows) {
+        const val = row.querySelector("b");
+        if (!val) continue;
+        const keep = val.textContent;
+        val.textContent = long;
+        if (kLines(row) > 1) squeezed.push(row.querySelector("span")?.textContent?.trim() || "");
+        val.textContent = keep;
       }
-      return { list, stress };
+      return { list, squeezed };
     });
     const missing = spec.must.filter((key) => !facts.list.some((row) => row.k === key && row.v.length > 0));
     add(
@@ -1356,12 +1352,19 @@ async function assertSettingsModal(page, add) {
       facts.list.length >= spec.minKv && missing.length === 0,
       `${facts.list.length} 行${missing.length ? `；缺 ${missing.join("、")}` : ""}`,
     );
+    /* 占位符当读数：整值就是 `—`、或以 `— ·` 开头（后面还跟着别的东西最像真读数）。 */
+    const placeholders = facts.list.filter((row) => row.v === "" || row.v === "—" || /^—\s*·/.test(row.v)).map((row) => row.k);
+    add(
+      `${spec.label}：事实行不是占位符`,
+      placeholders.length === 0,
+      placeholders.length ? `占位符当读数：${placeholders.join("、")}` : `${facts.list.length} 行都有真值`,
+    );
     const wrapped = facts.list.filter((row) => row.kLines > 1).map((row) => row.k);
-    if (facts.stress) wrapped.push(`${facts.stress}（长值压力位）`);
+    for (const key of facts.squeezed) wrapped.push(`${key}（长值压力位）`);
     add(
       `${spec.label}：键名不折行`,
       wrapped.length === 0,
-      wrapped.length ? `折成多行：${wrapped.join("、")}` : `${facts.list.length} 行键名均单行`,
+      wrapped.length ? `折成多行：${wrapped.join("、")}` : `${facts.list.length} 行键名均单行（含长值压力位）`,
     );
   }
 

@@ -115,7 +115,7 @@ const TOOLS = {
   ffprobe: { path: "C:\\ffmpeg\\bin\\ffprobe.exe", source: "path", exists: true },
   ffmpegVersion: "N-128352",
   ffprobeVersion: "N-128352",
-  build: { version: "N-128352", configuration: "--disable-libx264 --enable-libopenh264", gpl: false, nonfree: false, lgplOk: true, notes: [] },
+  build: { configuration: "--disable-libx264 --enable-libopenh264", gpl: false, nonfree: false, lgplOk: true, notes: [] },
   platform: "windows",
   arch: "x86_64",
   targetTriple: "x86_64-pc-windows-msvc",

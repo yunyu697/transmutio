@@ -43,7 +43,9 @@ pub struct ToolLocation {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildFlags {
-    pub version: String,
+    /* U-132：这里原本有个 `version` 字段，两处构造都填 `String::new()` —— 从没取过值，
+    前端只能回落到「—」，关于页因此长期显示「FFmpeg 构建配置 — · gpl」这种假读数。
+    版本真值只有一处（`ToolsInfo.ffmpeg_version`，从 `ffmpeg -version` 首行取），字段删掉。 */
     pub configuration: String,
     pub gpl: bool,
     pub nonfree: bool,
@@ -276,7 +278,6 @@ pub fn resolve(app: &tauri::AppHandle, custom_ffmpeg: Option<String>) -> ToolsIn
         ffmpeg_version,
         ffprobe_version,
         build: BuildFlags {
-            version: String::new(),
             configuration,
             gpl,
             nonfree,
@@ -329,7 +330,6 @@ pub fn describe_from_paths(ffmpeg: &Path, ffprobe: Option<&Path>, source: &str) 
         ffmpeg_version,
         ffprobe_version,
         build: BuildFlags {
-            version: String::new(),
             configuration,
             gpl,
             nonfree,

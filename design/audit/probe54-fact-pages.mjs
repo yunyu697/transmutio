@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 
-/* 1.8.6 机侧读数：设置弹窗三页事实行（P-16 / U-129）。 */
+/* 机侧读数：设置弹窗事实行的页（1.8.6 三页 → 1.8.7 加外观页的「当前生效」，U-133）。
+   文件名前缀用 PREFIX 覆盖，默认 settings187。 */
 const b = await chromium.connectOverCDP("http://127.0.0.1:9222");
 const page = b.contexts()[0].pages()[0];
 await page.reload({ waitUntil: "domcontentloaded" });
@@ -8,7 +9,13 @@ await page.waitForTimeout(2600);
 await page.locator('.ibtn[aria-label="设置"]').click();
 await page.waitForSelector(".settings-modal", { timeout: 10000 });
 
-const pages = { "硬件能力": "settings186-caps", "诊断与更新": "settings186-diag", "关于": "settings186-about" };
+const prefix = process.env.PREFIX || "settings187";
+const pages = {
+  "外观与语言": `${prefix}-appearance`,
+  "硬件能力": `${prefix}-caps`,
+  "诊断与更新": `${prefix}-diag`,
+  "关于": `${prefix}-about`,
+};
 const read = {};
 for (const [label, file] of Object.entries(pages)) {
   await page.locator(".settings-nav button").filter({ hasText: label }).first().click();
