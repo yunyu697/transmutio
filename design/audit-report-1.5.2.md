@@ -3152,3 +3152,13 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 - `design/audit/samples/p70-seq-empty.png`（179,053 B）空态：底栏只有「输出 源文件夹」与右侧「加入文件」，中间留空。
 
 三次临时文件里新增的一次性取证脚本 `design/audit/temp-fh199.mjs` 用完即删，不入库。
+## 六十四、1.9.7 发版落地
+
+- 提交 `e81a0f1`（批 Q：U-158 底栏去叮嘱 14 处 / U-159 空态叮嘱归零 5 处 / U-160 `fh-push` 判据 / `probe69-narrow.mjs` 入库 / 版本 1.9.7 / 报告 §63 / PLAN §八 / 台账 / 发行说明），18 个文件 +524/−174；文档提交在前一批之后单独推。
+- pre-push 十四道全过：`[seal] 通过（全量）`、两段 `[gate] 0/0`、`[structure-check]` default 135 对象 / 171 行、skins 147 对象 / 183 行、`[rust-style]` fmt + clippy、`[decisions]` 三条钉子、引导页 **201 PASS / 0 FAIL**。
+- 推送 `db6959e..e81a0f1`。**第一次用后台隐藏进程跑 `git push` 被 pre-push 的 `sh` 卡住**（`error: cannot find 'sh' in PATH`，脚本内已前置 `C:\Program Files\Git\usr\bin`），同命令前台跑全过 —— 记进坑台账 DT-2334，此后推送一律前台。
+- main CI `51879639625` 三绿（frontend 26 s / backend 2m45s / ui-headless 含皮肤段），预览冒烟 `51879639611` success。
+- 三绿之后打 tag `v1.9.7`（对象 `bbcb686`）→ Release 流水线 `51880448322`：guard / ui-gate / build(windows) / build(linux) / release **全 success**，`release view` 得 `draft=False prerelease=False publishedAt=2026-12-26T02:11:53Z`、**23 资产 / 204,719,613 B**。
+- 本机官方 CLI 产物（验收口径）：portable 8,061,952 B / `8efa6047…0702c7c`、msi 4,861,952 B / `9e2b143f…50aa9`、setup 3,159,872 B / `5160b56c…1f637`。分发包 `Transmutio-GPL-1.9.7-portable-win-x64.zip` 3,954,839 B / `af52018c…bd09e6`，上传后 GET 200 + `application/zip` + 字节与 sha256 一致。
+- 机侧原图两张上传并核验（200 / `image/png` / 字节与 sha 一致）：`p70-conv-files.png` 246,366 B、`p70-seq-empty.png` 179,053 B。
+- 坑台账：DT-2334（后台 `git push` 的 `sh` 找不到）、DT-2335（纯文案改动的源码清点是候选集合，完成条件是新包逐屏读数）、DT-2336（报告对照表不填没实测的估数），`save.ps1` 后「未推送提交数：0」、共 **2305** 条 DT。
