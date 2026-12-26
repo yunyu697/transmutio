@@ -46,11 +46,19 @@ P-01 ~ P-46 见 `design/PLAN-1.9.md` 第一节待办总表（批次 A~Q 全部 �
 - 交付件：分发 zip `Transmutio-GPL-1.9.8-portable-win-x64.zip` 3,956,301 B / sha256 `6dfac52a…1797fa`（本机官方 CLI 产物打包，验收以它为准）+ 两张机侧原图。
 - 坑台账：DT-2394（磁盘满被 rustc 报成 `E0463`）、DT-2395（探针收尾关浮层没断言）已入库并推送，未推送提交数 0。
 
-## 六、本批（批 S → 1.9.9，已收口）
+## 六、本批（批 S → 1.9.9，已发版）
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-55 | `arm_exit_watchdog` 只在 `probe67` 的读数里体现，源码侧没人盯着：以后重构把 `ExitRequested` 分支的兜底摘掉，门禁全绿、机侧不重跑就发现不了 | 新增 `scripts/check-shutdown-watchdog.mjs` 进 `npm run build`：断言兜底挂在 `ExitRequested` 分支、`swap` 去重、时长在 800–3000 ms、落盘在 `close_sequence`；带坏输入自证（摘掉兜底/改时长/挪分支各自判红） | 已完成（`--self-test` 5 种坏输入各自判红、好输入 0 命中；`npm run build` 绿） |
+| P-55 | `arm_exit_watchdog` 只在 `probe67` 的读数里体现，源码侧没人盯着：以后重构把 `ExitRequested` 分支的兜底摘掉，门禁全绿、机侧不重跑就发现不了 | 新增 `scripts/check-shutdown-watchdog.mjs` 进 `npm run build`：断言兜底挂在 `ExitRequested` 分支、`swap` 去重、时长在 800–3000 ms、落盘在 `close_sequence`；带坏输入自证（摘掉兜底/改时长/挪分支各自判红） | 已完成（`--self-test` LF / CRLF 两种换行各跑 5 种坏输入各自判红、好输入 0 命中；`npm run build` 与 CI `ui-headless` 均绿） |
 | P-56 | 一批的机侧取证要连跑三条探针、手工拼三次起包与关窗，每条都要盯 `visibleMs=0`，容易漏跑或漏看 | 新增 `design/audit/onbox-check.ps1 -Exe <包>`：一条命令跑完「三窗关窗退出 → 跟随系统 4 步 → 26 屏矩阵」，汇总成一份 JSON + 一句结论，任一条红即退出码 1；全程屏幕外 | 已完成（1.9.9 官方包一条命令全绿：三窗 `exitMs=1356`、跟随 5/5、26 屏 0 红、`visibleMs=0/fgKept=True`） |
 | P-57 | 底栏 `.fh` 空态返回 `""`、`.fh:empty` 不占位，是批 Q 定的设计，但没有断言：有人往空态塞句子照样全绿（1.9.7 的「催人点开始」就是这么进来的） | `probe69` 增一条互斥断言：`fh === ""` 时 `fhH` 必须为 0、`fh !== ""` 时 `fhH` 必须 > 0，计入 checks 与退出码 | 已完成（26 屏「底栏空高不互斥 0 屏」；唯一有字的「音视频混流」`fh=17px` 即另一侧样本） |
 | P-58 | 「26 屏里 25 屏底栏留空」被当成待收口问题 | 复核：25 屏都是空态（没文件），`.fh` 返回空串、高度 0 是批 Q 的设计；有文件态底栏有读数（1.9.7 交付图 `p70-conv-files` 已证）。**不作主题**，改由 P-57 钉住 | 已完成 |
+
+### 发版落地（v1.9.9）
+
+- 首推 `878e766` 在 CI 的 `ui-headless` 红：新判据自证按 LF 写替换目标（`"    1200\n"`），CI 检出后 `.rs` 是 CRLF，一条都改不到，报「没改到源码」——自证抓到了自己。修法 `17116db`（替换目标不带行尾 + LF / CRLF 两份各跑 5 种坏输入），编号回填 `4b82e4a`。
+- CI 三绿：`frontend` / `ui-headless` / `backend` 全 success（run `51938807883`）；预览冒烟 `51938808002` success。
+- `v1.9.9` 标签 → Release 工作流 run `51939688427` 全绿（guard / ui-gate / windows / linux；macOS 按 P-12 常态不发），Release **23 资产 / 204,736,584 B**，CI 出 portable 7,766,528 B（与本地 8,062,976 B 的差异为既有 DP-32）。
+- 交付件：分发 zip `Transmutio-GPL-1.9.9-portable-win-x64.zip` 3,955,869 B / sha256 `17a46f99…d610f10`（本机官方 CLI 产物打包，验收以它为准）+ 一张机侧原图。
+- 坑台账：DT-2417（ZipFile 目标 zip 落在源目录会自锁）、DT-2418（自证按 LF 写替换目标，CI 检出 CRLF 后失配）已入库并推送，未推送提交数 0。
