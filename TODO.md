@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 67 · 进行中 0 · 待验收 0 · 已完成 65 · 挂账 2**
+统计：**待办 70 · 进行中 0 · 待验收 0 · 已完成 68 · 挂账 2**
 
 ---
 
@@ -98,6 +98,14 @@ eadout-rules --self-test 一道并绿） |
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-65 | `selftest-preview-gates.mjs` 支持 `--only <前缀>`；`build` 接 `--only colors` | `--only colors` 只跑 colors 三条并绿；`build` 里跑通；不带参数时用例数不变 | 已完成（新文件 selftest-preview-colors.mjs 3 条绿、1.4s；进 uild 链；selftest 全跑仍 50.6s 仅留 pre-push，selftest 里改为一条调用） |
+| P-65 | `selftest-preview-gates.mjs` 支持 `--only <前缀>`；`build` 接 `--only colors` | `--only colors` 只跑 colors 三条并绿；`build` 里跑通；不带参数时用例数不变 | 已完成（新文件 selftest-preview-colors.mjs 3 条绿、1.4s；进 `build` 链；selftest 全跑仍 50.6s 仅留 pre-push，selftest 里改为一条调用） |
 | P-66 | `scripts/lib/gate-rules.mjs` + `preview-probe.cjs --gate` 改调用 | 11 出口 + 4 条顺序反证全绿；`--gate` 两段（default / skins）行为与改前逐字等价 | 已完成（gate-rules 16 条自证绿；--gate 两段在 1.10.1 报告上输出与改前逐字一致：[gate] 报告 … 采集 135/147 对象 页面报错 0 + [gate] 通过…） |
-| P-67 | `scripts/check-selftest-coverage.mjs`：14 道门禁的自证账实核对 | 覆盖表 14 行；缺自证红 21；豁免恰 1 条且带理由；进 `build` 链 | 已完成（覆盖表 13 脚本 = 14 道门，豁免恰 1 条；自证 8 条；进 uild 链，读数 PASS 每一道门都能指出自证在哪） |
+| P-67 | `scripts/check-selftest-coverage.mjs`：14 道门禁的自证账实核对 | 覆盖表 14 行；缺自证红 21；豁免恰 1 条且带理由；进 `build` 链 | 已完成（覆盖表 13 脚本 = 14 道门，豁免恰 1 条；自证 8 条；进 `build` 链，读数 PASS 每一道门都能指出自证在哪） |
+
+## 十、本批（批 W → 1.10.2，已收口）
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-68 | 修 31 处文档控制字符 + 2 处断词 | 五个文件 C0 归零，每处可对上被吃掉的字母 | 已完成（36 处替换：台账 24 / TODO 2 / PLAN 2 / 报告 2 / 发行说明 1，另补 pm→npm、ustc→rustc 两处断词；五个文件 C0 归零，逐处可对上被吃掉的字母） |
+| P-69 | 新增 `check-docs-control-chars.mjs` 并进 `build` | 现状 0 处；自证 4 情形；报文件/行/码点/行摘要 | 已完成（自证 22 项绿：0x00/0x07/0x08/0x0B/0x0C/0x1B 各一处且行号对、DEL 命中、一行两处各报一条、干净 0、现状 0；全量扫 85 文件 / 8491 行 / 0 处；进 build 链） |
+| P-70 | 退出码表补 21 与 1（coverage / colors）+ 三方对账 | `<!-- exit-codes -->` 15 行与代码一致；check-preview-docs 绿 | 已完成（两条 --exit-codes 就位；check-preview-docs 对账 13 → 15 条全绿；反证把 README 副本改 0 22 → 「文档写 0 22，代码是 0 21」exit 1） |

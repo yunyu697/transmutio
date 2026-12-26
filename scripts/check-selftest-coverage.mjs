@@ -190,4 +190,7 @@ function require_tmpdir() {
 
 const argv = process.argv.slice(2);
 if (argv.includes("--self-test")) selfTest();
-else main();
+else if (argv.includes("--exit-codes")) {
+  console.log(JSON.stringify({ selftestCoverage: COVERAGE_EXIT }));
+  process.exit(COVERAGE_EXIT.pass);
+} else main();

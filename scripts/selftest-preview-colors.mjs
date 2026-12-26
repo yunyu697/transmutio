@@ -21,6 +21,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const SELFTEST_COLORS_EXIT = { pass: 0, fail: 1 };
+if (process.argv.includes("--exit-codes")) {
+  console.log(JSON.stringify({ selftestColors: SELFTEST_COLORS_EXIT }));
+  process.exit(SELFTEST_COLORS_EXIT.pass);
+}
+
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "colors-selftest-"));
 const results = [];
 
@@ -67,4 +73,4 @@ console.log(
     ? `[colors-selftest] 不通过 ${bad.length} / ${results.length}：颜色门禁没按预期返回`
     : `[colors-selftest] 通过 ${results.length} 项：橙 →1、灰 →0、无前缀 →1`,
 );
-process.exit(bad.length ? 1 : 0);
+process.exit(bad.length ? SELFTEST_COLORS_EXIT.fail : SELFTEST_COLORS_EXIT.pass);

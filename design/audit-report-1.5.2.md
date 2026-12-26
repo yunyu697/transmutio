@@ -2193,7 +2193,7 @@ PLAN-1.9 的 B 批写了三块，先复核再动手，结果是「一块已关�
 
 - `scripts/setup-ui-check.mjs` 新增 3 条按页断言：硬件页 ≥3 行且含「硬件编码 / 解码加速 / 当前 FFmpeg」；诊断页 ≥4 行且含「当前版本 / 更新通道 / 平台 / 签名校验」；关于页 ≥6 行且含「版本 / 发行变体」。判据总数 170 → **177**（+3 事实行、+3 键名不折行、+1 诊断页动作同行）。
 - 反证（判据不能空转）：首次跑出 **171 PASS / 2 FAIL** —— 诊断页 `0 行`（mock 没有 `update_info`，面板停在「更新信息读取中…」）。补 mock 的 `update_info` / `update_pending` 后 **173 PASS / 0 FAIL**；这条失败同时证明了「事实行」判据真的在看 DOM，不是恒真。
-- **U-130（P2，机侧读数暴露）**：三页事实行上机后，「硬件编码」的键名被长值挤成两行（「硬件编 / 码」），值又因 word-break: break-all 把 Windows 断成 Windo / ws。改法是把键名与值各守一条：键名 lex: 0 0 auto + white-space: nowrap，值 lex: 1 1 auto + overflow-wrap: anywhere（只在词自己都放不下时才断词）。判据每页一条「键名不折行」，带**长值压力位**（先把值临时换成六家厂商全长的串再量键名高度）——mock 数据值短，光看静态读数测不出，第一版判据就是这么空转的（撤掉约束仍 176 PASS）；真反证：撤约束 **173 PASS / 3 FAIL**，恢复 **176 PASS / 0 FAIL**。
+- **U-130（P2，机侧读数暴露）**：三页事实行上机后，「硬件编码」的键名被长值挤成两行（「硬件编 / 码」），值又因 word-break: break-all 把 Windows 断成 Windo / ws。改法是把键名与值各守一条：键名 `flex: 0 0 auto` + white-space: nowrap，值 `flex: 1 1 auto` + overflow-wrap: anywhere（只在词自己都放不下时才断词）。判据每页一条「键名不折行」，带**长值压力位**（先把值临时换成六家厂商全长的串再量键名高度）——mock 数据值短，光看静态读数测不出，第一版判据就是这么空转的（撤掉约束仍 176 PASS）；真反证：撤约束 **173 PASS / 3 FAIL**，恢复 **176 PASS / 0 FAIL**。
 - **U-131（P3，同一屏发现）**：「导出诊断日志」原来孤零零挂在卡片外面一行，和卡里的「检查更新 / 打开主页」分成两处动作。现在并进同一行动作组（onExportDiagnostics 作为 UpdatePanel 的 prop 传入），卡外那一行删掉。判据：三个按钮的父容器相同且 offsetTop 差 ≤1。反证：摘掉导出按钮 → **175 PASS / 2 FAIL**（缺按钮 + 不同行），恢复 → **177 PASS / 0 FAIL**。
 - Rust：`cargo test --manifest-path src-tauri/Cargo.toml --lib download::` → **12 passed**。新增三条：`manifest_is_internally_consistent`（schema 2、包必须有 rolling、`file==asset`、URL 不许含 `download/autobuild-`）、`rolling_plan_asks_upstream_before_download`（GPL 计划条目标 `resolves_at_runtime` 且 size=0/sha 空）、`pick_asset_rejects_missing_digest_and_unknown_asset`（shared 变体可单独取、无摘要拒绝、资产名消失时给出「清单要跟着上游改」）。另修两处旧断言：镜像前缀断言 `github.com/BtbN/` → `github.com/FFmpeg-Builds/`，manual 理由必须含「不提供自动下载」（macOS GPL 原文只有「同上」）。
 
@@ -3231,7 +3231,7 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 
 ### 65.5 本批两处自错（已入坑台账）
 
-- **磁盘满被读成依赖问题。** 第一次 `build:gpl` 报 `error[E0463]: can't find crate for 'tauri'` / `tauri_plugin_opener`，看着像 feature 或依赖树的事；手动复现才拿到真因 `rustc-LLVM ERROR: IO failure on output stream: no space on device`——D 盘只剩 0.39 GB。处置：删 `src-tauri/target/debug/incremental`（25.75 GB，cargo 增量缓存、可再生），重跑一次成功。**记得看磁盘，不要先怀疑 feature。**
+- **磁盘满被读成依赖问题。** 第一次 `build:gpl` 报 `error[E0463]: can't find crate for 'tauri'` / `tauri_plugin_opener`，看着像 feature 或依赖树的事；手动复现才拿到真因 `rrustc-LLVM ERROR: IO failure on output stream: no space on device`——D 盘只剩 0.39 GB。处置：删 `src-tauri/target/debug/incremental`（25.75 GB，cargo 增量缓存、可再生），重跑一次成功。**记得看磁盘，不要先怀疑 feature。**
 - **探针收尾没断言，「关掉」其实是没关。** `probe70` 首版收尾用 `.ibtn[title="设置"]` 关设置弹窗——弹窗开着时那颗按钮在遮罩后面，点了不生效；紧接着跑 `probe69` 的 26 张截图全被设置弹窗盖住（读数仍是主区几何，但截图不能当证据）。修法：收尾先 `Escape`、不行再点弹窗里的 `aria-label="关闭设置"`，最后**断言 `.settings-modal` 不存在**，并加进 checks（现在 5 条）。
 ## 六十六、批 S：1.9.9 判据常设化与上机一键体检
 
@@ -3460,3 +3460,49 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 
 - 不给 `setup-ui-check.mjs` 抽纯函数自证：它 60 余条判据全部依赖真浏览器 DOM，抽出来验的是模拟器。它在 coverage 里是**唯一豁免**，且 coverage 自检锁死「豁免只能一条、必须带理由、被豁免的门必须真在钩子里」。
 - 不动界面、不新增探针、不改产物形态。
+
+## 七十、批 W（1.10.2）：把「文档里的隐形字节」变成一条判据
+
+### 70.1 怎么发现的
+
+批 V 收尾把三行状态写进 `TODO.md`，写完读回一看：「进 `build` 链」成了「进 ␈uild 链」。`PowerShell` 双引号 here-string 里反引号是转义符——`` `b`` 就是 0x08。扫全仓 Markdown 后共 **31 处**：
+
+| 文件 | 处数 | 被吃掉的 |
+| --- | --- | --- |
+| `audit-ledger.md` | 24 | `formatDuration` / `fmtTC` / `fmtSec` / `fmtLen` / `export` / `0:00` / `0:04` / `0:10` / `verify:ui` / `alignItems` / `arm_exit_watchdog` / `exit-watchdog` / sha 片段 |
+| `TODO.md` | 2 | `build` ×2 |
+| `PLAN-1.9.md` | 2 | `build`、`version-sync` |
+| `audit-report-1.5.2.md` | 2 | `flex: 0 0 auto`、`flex: 1 1 auto` |
+| `release-notes/v1.9.8.md` | 1 | `v1.9.8` |
+
+这些字节在渲染里是空白、在 `grep` 里是隐形断点，而**没有任何一道门看过 Markdown 的字节合法性**——最早的一处从 12 月就躺在台账里，一路全绿。同源还有两处更隐的损伤：`` `n`` 变换行把 `npm` 劈成 `pm`，`` `r`` 变回车把 `rustc` 劈成 `ustc`，肉眼与门禁都抓不住。
+
+### 70.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-68 | 按「控制字符 + 后文」逐处还原：0x08→`build`、0x0B→`v1.10.1` / `version-sync` / `verify:ui`、0x0C→`formatDuration` / `fmtTC` / `fmtSec` / `fmtLen` / `flex: …`、0x00→`0:00` / `0:04` / `0:10` / `0.40 s` / sha 前缀 `0`、0x1B→`export …` / `exit-watchdog` / `exit_watchdog_ms()` / `arm…`、0x07→`alignItems` / `activeScene?.why` / `arm_exit_watchdog`；另修 `pm`→`npm`、`ustc`→`rustc` 两处断词。共 36 处替换，五个文件归零 |
+| P-69 | 新增 `scripts/check-docs-control-chars.mjs`：`scanText` 纯函数（只吃字符串、吐 `{line, col, code, snippet}`，snippet 里控制字符显示成 `<0x08>`），扫 `TODO.md` / `README.md` / `scripts/preview-README.md` / `design/**/*.md` / `release-notes/*.md`；白名单只有 `\t\n\r`；DEL 同样红。接进 `npm run build`（`--self-test` 各一道） |
+| P-70 | 退出码表补两条：`check-selftest-coverage.mjs`（0 / 21）与 `selftest-preview-colors.mjs`（0 / 1）各支持 `--exit-codes`，`check-preview-docs.mjs` 把它们纳入 `actual` 表，`preview-README.md` 的 `<!-- exit-codes -->` 块补两行 |
+
+### 70.3 判据与反证
+
+- 新门禁自证 **22 项**：干净文本（含制表 / 反引号 / 中文 / CRLF）0 处；0x00 / 0x07 / 0x08 / 0x0B / 0x0C / 0x1B 各命中一处且**行号对**、摘要里能看见 `<0xNN>`；DEL 命中；一行两处各报一条（防「一行只报第一条」）；**仓库现状必须 0 处**（这条是本门存在的理由，它扫的就是这批刚清干净的文件）。
+- 退出码反证：把 README 副本里 `selftest-coverage: 0 21` 改成 `0 22`，`check-preview-docs` 输出「文档写 0 22，代码是 0 21」、**exit 1**；真文件保持 21、通过。
+- `check-preview-docs` 现在对 **15 个 key** 逐条比对（原 13 条 + 本轮 2 条），入口表仍是 9 个。
+
+### 70.4 门禁与机侧
+
+- `npm run build` 绿（新增两道：`--self-test` 22 项 + 全量扫 85 个文件 / 8444 行 / 0 处）。
+- `npm run ship` **default=0 / skins=0**（166.7 s），gate 两段通过，`[structure-check]` default **135 对象 / 171 行**、skins **147 对象 / 183 行**（与 1.10.1 一致，零像素改动）。
+- `build:gpl` 一次成功：portable **8,062,976 B** / `6ff81183717efff30323d9757ec25cf252e7c8ce5ed309b6d5a9558d892c1938`、msi 4,857,856 B / `3cc5995b38a7516e2141986fbf75d0aa49dd461d980239e2725b51e15c368014`、setup 3,160,361 B / `375658ecdbe013c6342355d4acab8baed9308b025380c2126bef7bdbcf21f2c8`。
+- 机侧 `onbox-check.ps1 -Exe … -Round r113` **PASS**：`exitMs=1346 windowsAfter=0`、起包 `pid=177932 visibleMs=0 fgKept=True`、跟随系统四步、26 屏 @1054×610 横向溢出 0 / 右越界 0 / 硬切 0 / 常驻说明 30 段 / 底栏催点 0 屏 / 底栏空高不互斥 0 屏 / 底栏留空 25 屏。
+
+### 70.5 纪律
+
+PLAN §三 新增第 7 条：**含反引号的文本一律用单引号 here-string 写**。字节层面能查的五种已交给 `check-docs-control-chars.mjs`；`n` / `r` 被吃成换行与回车的那种，在文件里与真正的段落分界**同字节**，任何静态检查都区分不出来——只能靠这条纪律，外加「写完读回」这个习惯。
+
+### 70.6 本批不做
+
+- 不扫 `src/**`（控制字符由 `tsc` 与格式化兜住，重复造门）；
+- 不把 `samples/`、`dist/` 纳入扫描（机器产物，天然含二进制与压缩内容）。

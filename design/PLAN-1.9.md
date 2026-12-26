@@ -107,6 +107,7 @@
 4. **文档蹭构建。** 发行说明、台账 U 条目、报告节，全部在构建窗口里写，不占出包后的时间。
 5. **实机取证一批一次。** 屏幕外起包 + 探针 + 两张原图，一批做一次就够；批内每块不再单独跑探针，除非改的是取证本身。
 6. **机侧读数暴露同类残留即整批重出（§8.3 定常设，批 U 起生效）。** 一批的机侧读数（探针 / 26 屏矩阵 / `onbox-check`）一旦暴露了本批主题内的同类残留，当场修、当场重跑门禁、当场重出包，第一次包作废，**不许登记成下一批**。理由：同类残留说明这条判据在本批范围内覆盖不全，拖到下一批会把同一处返工两次，还要多做一次出包与取证。反之，机侧暴露的是**本批主题之外**的问题，才登记入 `TODO.md`。
+7. **含反引号的文本一律用单引号 here-string 写（批 W 起生效）。** 双引号 here-string 里反引号是转义符：反引号 + b 变 0x08、+ v 变 0x0B、+ f 变 0x0C、+ e 变 0x1B、+ 0 变 0x00，还有 + n / + r 变成换行与回车。前五种进文件后渲染成空白、grep 时是隐形断点（批 W 一次清出 31 处，最早的在仓库躺了好几轮、门禁全绿）；后两种直接把词劈成两半（`npm` 变 `pm`、`rustc` 变 `ustc`）。字节层面能查的已交给 `check-docs-control-chars.mjs`（进 `build`），查不到的那两种只能靠这条纪律。
 
 ## 四、已拍板（原「要你拍板」3 件，结论）
 
@@ -274,7 +275,7 @@
 | 状态 | 判据 |
 | --- | --- |
 | 有自证且门禁里跑 | `check-shutdown-watchdog --self-test`、`design/audit/lib/probe-rules.mjs --self-test` |
-| 有自证、但只在 pre-push 跑（不在 uild） | check:colors（自证由 selftest-preview-gates.mjs 三条 colors 用例覆盖：硬编码橙 →1 / 中性灰 →0 / 卡没声明 prefixes →1） |
+| 有自证、但只在 pre-push 跑（不在 `build`） | check:colors（自证由 selftest-preview-gates.mjs 三条 colors 用例覆盖：硬编码橙 →1 / 中性灰 →0 / 卡没声明 prefixes →1） |
 | **完全没有自证** | `check-placeholder-units`、`check-px-readout`、`check-pct-readout`、`check-head-line`、`check-measure-imports` |
 
 五道判据的判定全内联在脚本主流程里：阈值、豁免正则、注释跳过、`head-lead` 的 8 行窗口，都写死在行循环上。把 px 的 `vw + 0.5` 放宽、把 pct 的取模排除 `(?!\s*[A-Za-z0-9_$(])` 删掉、把 `fh-push` 的「要求带点字」去掉，源码现状照样全绿。批 T 修的是探针层同一个病，源码层还剩五分之四。
@@ -377,9 +378,33 @@
 
 ### 13.5 版本号
 
-批 U 已到 1.10.0，patch 段还能走：本批 **1.10.1**（ersion-sync 通过）。顺手记下规则细节——minor 段同样有上限 10，1.11.0 会被判「minor 段 11 超过上限 10」直接拒，所以 1.10.10 之后只能进 major。
+批 U 已到 1.10.0，patch 段还能走：本批 **1.10.1**（`version-sync` 通过）。顺手记下规则细节——minor 段同样有上限 10，1.11.0 会被判「minor 段 11 超过上限 10」直接拒，所以 1.10.10 之后只能进 major。
 
 ### 13.6 本批不做
 
 - 不给 `setup-ui-check.mjs` 补纯函数自证：它的 60 余条判据全部依赖真浏览器 DOM，抽纯函数等于把判据改成「对模拟输入值断言」，那验证的是模拟器不是界面。本批把它登记成唯一豁免，并在 coverage 自检里锁住「豁免只能有一条」。
 - 不动界面、不新增探针、不改产物形态。
+
+## 十四、批 W（1.10.2）：文档里的码点卫生
+
+**起因（实测，不是推测）**：批 V 收尾时把三行状态写进 `TODO.md`，写入后读回发现「进 `build` 链」变成了「进 ␈uild 链」——`PowerShell` 的双引号字符串里，反引号是转义符，`` `b`` 变成 0x08、`` `v`` 变成 0x0B、`` `f`` 变成 0x0C、`` `0`` 变成 0x00、`` `e`` 变成 0x1B。扫全仓 Markdown 后共 **31 处**：`TODO.md` 2、`PLAN-1.9.md` 2、`audit-report-1.5.2.md` 2、`release-notes/v1.9.8.md` 1、`audit-ledger.md` 24。
+
+这些东西在渲染时是空白或乱码，在 `grep` 里是隐形断点，而且**没有任何一道门检查过 Markdown 的字节合法性**——31 处里最早的已在仓库躺了多轮，一路全绿。
+
+### 14.1 三块
+
+| ID | 内容 | 出口判据 |
+| --- | --- | --- |
+| P-68 | 修掉 31 处控制字符，还原为被吃掉的标识符（`build` / `version-sync` / `formatDuration` / `fmtTC` / `0:00` / `export` / `verify:ui` / `alignItems` / `arm_exit_watchdog` / `exit-watchdog` / sha 片段等），连带修 `npm` → `pm`、`rustc` → `ustc` 两处被换行/回车吃掉的断词 | 五个文件 C0 控制字符归零（白名单仅 `\t\n\r`）；逐行替换前后语义不变（每处都能对上被吃掉的字母） |
+| P-69 | 新增 `scripts/check-docs-control-chars.mjs`：扫 `TODO.md`、`design/*.md`（含 `design/audit/**`）、`release-notes/*.md`、`README.md`、`scripts/preview-README.md`，出现除 `\t\n\r` 外的 C0 控制字符或 DEL 即红 | 现状 0 处；自证：干净文本 0、注入 0x08 / 0x1B / 0x00 各红、报「文件 + 行号 + 码点 + 该行摘要（控制字符显示成 `<0x08>`）」；进 `npm run build` |
+| P-70 | 退出码表补账：`check-selftest-coverage.mjs`（0 / 21）与 `selftest-preview-colors.mjs`（0 / 1）各自支持 `--exit-codes`；`check-preview-docs.mjs` 把它们纳入对账；`preview-README.md` 的 `<!-- exit-codes -->` 块补两行 | 块里 15 行、代码 `--exit-codes` 输出逐条一致；`check-preview-docs` 绿；故意改一处码 → 该门红（反证） |
+
+### 14.2 顺序
+
+先修（P-68）→ 再加门禁（P-69，此时现状必须 0）→ 再补退出码（P-70）。反过来的话新门禁第一跑就红，等于自己给自己造一次假红。
+
+### 14.3 本批不做
+
+- 不扫 `src/**`（TS/TSX 的控制字符由 `tsc` 与 `prettier` 兜，重复造门）；
+- 不追「`n` / `r` / `t` 被吃成换行」这类**看得见但检测不到**的断词（P-68 只修已发现的 `npm` / `rustc` 两处）；根因在写入方式，纪律写进 PLAN §三 第 7 条：含反引号的文本一律用单引号 here-string 写。
+- 不动界面，不改产物形态。

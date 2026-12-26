@@ -18,6 +18,8 @@ rust-style: 0 17
 hooks-installed: 0 18
 release-provenance: 0 19
 decisions: 0 20
+selftest-coverage: 0 21
+selftest-colors: 0 1
 -->
 上面那段是给 `node scripts/check-preview-docs.mjs` 校对的：它会把各脚本的 `--exit-codes` 输出读回来，和这里逐个比。**改退出码忘了改这一页，提交会被拦**（exit 1）。
 
