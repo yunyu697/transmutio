@@ -90,3 +90,5 @@ pm run build 新增 eadout-rules --self-test 一道并绿） |
 | P-64 | 「机侧读数暴露同类残留即整批重出包」只写在 PLAN §8.3 正文里，没有进效率规则，容易被当成建议 | PLAN §三 新增第 6 条常设规则（主题内残留当场重出、主题外才登记），本批起生效 | 已完成（PLAN §三 第 6 条，批 U 起生效；本批机侧数为主题外残留 0，未触发重出） |
 
 本批不做：不动界面（`ship` 对象数与 1.9.10 一致即为证）；不新增探针；不改发版流程。
+
+**发版落地（1.10.0）**：提交 `3c78275` → CI `51950576883` 三绿（frontend / backend / ui-headless）+ 预览冒烟 `51950576934` 绿 → tag `v1.10.0` → Release `51951480143` 全绿（guard / ui-gate / build(windows) / build(linux) / release 全 success，macos 按默认 skipped）、**23 资产 / 204,736,006 B**。交付：分发 zip 3,955,947 B / `54c3f62e…e7aa03`（内含 portable 8,062,976 B / `cca20c4b…f84d86`，内外双 sha 一致）+ 机侧原图 194,212 B / `6a1ba988…`，上传后 GET 均 200、类型对、字节与 sha 一致。

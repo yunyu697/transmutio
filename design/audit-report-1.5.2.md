@@ -3400,3 +3400,10 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 - 不动界面：`ship` 对象数与 1.9.10 一致即为证。
 - 不新增探针、不改探针层：批 T 刚收口。
 - 不改发版流程与产物形态。
+
+### 68.7 发版落地
+
+- 提交 `3c78275`（18 文件 +715 / −229）：CI `51950576883` 三绿（frontend / backend / ui-headless）、预览冒烟 `51950576934` 绿。
+- tag `v1.10.0` → Release `51951480143` 全绿：guard / ui-gate / build(windows) / build(linux) / release 全 success，build-macos 与 attach-macos 按默认 skipped；**23 资产 / 204,736,006 B**，非 draft、非 prerelease。
+- 落地提交（本节与 TODO / 台账 / 发行说明同批）见本轮 HEAD。
+- 交付：分发 zip `Transmutio-GPL-1.10.0-portable-win-x64.zip` **3,955,947 B** / `54c3f62e…e7aa03`（内含 `Transmutio-1.10.0-gpl-portable.exe` 8,062,976 B，sha 与仓库产物一致，内外双 sha 已核）；机侧原图 `u110-transcode.png`（194,212 B / `6a1ba988b1b74806…`）。两者上传后均 GET 核验 200 / 类型正确 / 字节与 sha 一致。
