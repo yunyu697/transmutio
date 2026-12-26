@@ -110,34 +110,46 @@ const hits = checkShutdownSource(raw);
 
 // 坏输入自证：每条规则改坏一次，必须**只**由它自己判红；好输入必须 0 命中。
 // 只跑「改坏必须红」不够——判据自己坏掉（比如正则写错）也会全绿，所以好输入那一半同样要断言。
+//
+// 换行无关：仓库里的 .rs 是 LF，但 CI 检出后是 CRLF（.gitattributes 没锁死），
+// 而这里做的是**字符串替换**——替换目标里带 `\n` 就会在 CI 上一条都改不到，自证报「没改到源码」。
+// 1.9.9 的第一次推送就是这么红的：本机 LF 绿、CI CRLF 红。所以替换目标一律不带行尾，
+// 且两份换行各跑一遍全部用例。
 if (process.argv.includes("--self-test")) {
   const cases = [
-    ["watchdog-armed", raw.replace("            arm_exit_watchdog(app);", "            // arm 挪走了")],
-    ["watchdog-not-exit", raw.replace("tauri::RunEvent::Exit => trace(app, \"run-event Exit\"),", "tauri::RunEvent::Exit => { trace(app, \"run-event Exit\"); arm_exit_watchdog(app); }")],
-    ["watchdog-once", raw.replace("EXIT_WATCHDOG.swap(true, Ordering::SeqCst)", "EXIT_WATCHDOG.load(Ordering::SeqCst)")],
-    ["watchdog-window", raw.replace("    1200\n", "    400\n")],
-    ["close-lands-first", raw.replace("close_sequence(", "close_sequence_gone(")],
+    ["watchdog-armed", ["            arm_exit_watchdog(app);", "            // arm 挪走了"]],
+    ["watchdog-not-exit", ['tauri::RunEvent::Exit => trace(app, "run-event Exit"),', 'tauri::RunEvent::Exit => { trace(app, "run-event Exit"); arm_exit_watchdog(app); }']],
+    ["watchdog-once", ["EXIT_WATCHDOG.swap(true, Ordering::SeqCst)", "EXIT_WATCHDOG.load(Ordering::SeqCst)"]],
+    ["watchdog-window", ["    1200", "    400"]],
+    ["close-lands-first", ["close_sequence(", "close_sequence_gone("]],
   ];
   let bad = 0;
-  for (const [rule, mutated] of cases) {
-    if (mutated === raw) {
-      console.error(`[shutdown] 自证失败：坏输入「${rule}」没改到源码（替换目标已变）`);
-      bad++;
-      continue;
+  const variants = [
+    ["LF", raw],
+    ["CRLF", raw.replace(/\r?\n/g, "\r\n")],
+  ];
+  for (const [label, text] of variants) {
+    for (const [rule, [from, to]] of cases) {
+      const mutated = text.split(from).join(to);
+      if (mutated === text) {
+        console.error(`[shutdown] 自证失败（${label}）：坏输入「${rule}」没改到源码（替换目标已变）`);
+        bad++;
+        continue;
+      }
+      const got = checkShutdownSource(mutated).map((h) => h.rule);
+      if (!got.includes(rule)) {
+        console.error(`[shutdown] 自证失败（${label}）：把「${rule}」改坏后没判红（实际命中 ${got.join(",") || "无"}）`);
+        bad++;
+      }
     }
-    const got = checkShutdownSource(mutated).map((h) => h.rule);
-    if (!got.includes(rule)) {
-      console.error(`[shutdown] 自证失败：把「${rule}」改坏后没判红（实际命中 ${got.join(",") || "无"}）`);
+    if (checkShutdownSource(text).length !== 0) {
+      console.error(`[shutdown] 自证失败（${label}）：好输入应当 0 命中，实际 ${checkShutdownSource(text).length}`);
       bad++;
     }
-  }
-  if (hits.length !== 0) {
-    console.error(`[shutdown] 自证失败：好输入（现状源码）应当 0 命中，实际 ${hits.length}`);
-    bad++;
   }
   if (bad > 0) process.exit(1);
   console.log("[shutdown] 通过：兜底挂在退出请求上、只挂一次、窗口 1.2 s，落盘仍在关闭链路里");
-  console.log(`[shutdown] 自证通过：好输入 0 处；坏输入 ${cases.length} 种各自判红`);
+  console.log(`[shutdown] 自证通过：LF / CRLF 两种换行各跑 ${cases.length} 种坏输入，全部各自判红；好输入 0 处`);
   process.exit(0);
 }
 
