@@ -109,3 +109,4 @@ eadout-rules --self-test 一道并绿） |
 | P-68 | 修 31 处文档控制字符 + 2 处断词 | 五个文件 C0 归零，每处可对上被吃掉的字母 | 已完成（36 处替换：台账 24 / TODO 2 / PLAN 2 / 报告 2 / 发行说明 1，另补 pm→npm、ustc→rustc 两处断词；五个文件 C0 归零，逐处可对上被吃掉的字母） |
 | P-69 | 新增 `check-docs-control-chars.mjs` 并进 `build` | 现状 0 处；自证 4 情形；报文件/行/码点/行摘要 | 已完成（自证 22 项绿：0x00/0x07/0x08/0x0B/0x0C/0x1B 各一处且行号对、DEL 命中、一行两处各报一条、干净 0、现状 0；全量扫 85 文件 / 8491 行 / 0 处；进 build 链） |
 | P-70 | 退出码表补 21 与 1（coverage / colors）+ 三方对账 | `<!-- exit-codes -->` 15 行与代码一致；check-preview-docs 绿 | 已完成（两条 --exit-codes 就位；check-preview-docs 对账 13 → 15 条全绿；反证把 README 副本改 0 22 → 「文档写 0 22，代码是 0 21」exit 1） |
+| P-71 | 批 W 发版落地 | CI 三绿 + 冒烟 + tag + Release 资产核验 + 两份交付 GET 核验 | 已完成（CI 51979953972 三绿 / 冒烟 51979953910 / tag v1.10.2 → Release 51981115412 全绿、23 资产 / 204,735,704 B；分发 zip 3,955,960 B / `6eb0ca87…078b9f` GET 200 application/zip；机侧图 u1102-transcode.png 194,151 B GET 200 image/png；坑台账 DT-2484 / DT-2485 入库、未推送 0） |
