@@ -6,30 +6,34 @@
  * 也不许在组件里定义和格式器同名的局部 `pct`。
  *
  *   - 进度 / 占比 / 输入镜像（整数步进档位）→ `pctInt(v)` → `43%`
- *   - 变化量 / 相对差异、0.5 步进档位（字号 5.5%）→ `pct(v)` → `43.2%`
+ *   - 变化量 / 相对差异、0.5 步进档位 → `pct(v)` → `43.2%`
  *   反例：`{progress}%`、`≈{ratio}%`、`${Math.round(x)}%`、`const pct = (db) => …`
  *
  * 覆盖对象：`.tsx` 的 JSX 文本与模板字符串里的 `}%` / `)%`，以及 `src/**` 的 `pct` 局部声明。
- * 不覆盖：CSS 值（行内含 style= / calc( / CSS 属性名即豁免）、注释行。
+ * 不覆盖：CSS 值（行内含 style= / calc( / CSS 属性名即豁免）、注释行、取模运算符。
+ *
+ * 判定本体在 `scripts/lib/readout-rules.mjs`（批 U 抽出，带自证）；本脚本只取文件、报读数。
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { judgePctReadout, selfTest } from "./lib/readout-rules.mjs";
+
+if (process.argv.includes("--self-test")) {
+  const { fails, bad, good } = selfTest({ only: "pct-readout" });
+  if (fails.length) {
+    console.error(`[pct-readout] 自证不通过：${fails.length} 条`);
+    for (const f of fails) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log(`[pct-readout] 自证通过：${bad} 种坏输入各自只红自己那条、${good} 组好输入 0 命中`);
+  process.exit(0);
+}
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
 const EXTS = new Set([".ts", ".tsx"]);
-
-// 手拼百分号：`{x}%`（JSX 文本）或 `)%`（模板里 Math.round(...)%）。
-// 后面紧跟标识符/数字/左括号的是**取模运算符**（`(a + b) % 4`），不是百分号 —— 首版没排除，一次误伤 10 处。
-const HAND_PCT = /[\})]%(?!\s*[A-Za-z0-9_$(])/;
-// 局部 `pct` 声明：与格式器同名，读代码时会误以为已经格式化过
-const LOCAL_PCT = /(?:const|let|var)\s+pct\s*=|\bfunction\s+pct\s*\(|^\s*pct\?:\s*\(/;
 // 格式器本体（measure.ts）当然要声明 pct，跳过
 const FORMATTER_FILE = join(SRC, "lib", "measure.ts");
-
-// CSS 值豁免：本项目的 CSS 百分比都写在 style 对象或 calc 里，同行必带 style 或 CSS 属性名
-const CSS_HINT =
-  /(?:style=|calc\(|(?:width|height|left|top|right|bottom|maxWidth|minWidth|maxHeight|minHeight|fontSize|gap|transform|maskImage|background)\s*:|\$\{[^}]*\}\s*%(?:`|\s*[,}])|%`)/;
 
 function walk(dir) {
   const out = [];
@@ -46,33 +50,11 @@ const files = walk(SRC);
 const hits = [];
 for (const file of files) {
   if (file === FORMATTER_FILE) continue;
+  const rel = relative(ROOT, file);
   const isTsx = file.endsWith(".tsx");
-  const lines = readFileSync(file, "utf8").split(/\r?\n/);
-  lines.forEach((line, i) => {
-    // 注释里写反例是说明，不是读数
-    const head = line.trimStart();
-    if (head.startsWith("//") || head.startsWith("/*") || head.startsWith("*")) return;
-
-    if (LOCAL_PCT.test(line)) {
-      hits.push({
-        file: relative(ROOT, file),
-        line: i + 1,
-        rule: "local-pct",
-        text: line.trim().slice(0, 140),
-      });
-      return;
-    }
-
-    if (!isTsx) return;
-    if (!HAND_PCT.test(line)) return;
-    if (CSS_HINT.test(line)) return;
-    hits.push({
-      file: relative(ROOT, file),
-      line: i + 1,
-      rule: "hand-pct",
-      text: line.trim().slice(0, 140),
-    });
-  });
+  for (const h of judgePctReadout(readFileSync(file, "utf8"), { isTsx })) {
+    hits.push({ file: rel, line: h.line, rule: h.rule, text: h.text });
+  }
 }
 
 if (hits.length) {

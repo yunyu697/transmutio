@@ -19,10 +19,25 @@
  * 用法：
  *   node scripts/check-measure-imports.mjs
  *   node scripts/check-measure-imports.mjs --root src        # 自检时指到临时目录
+ *   node scripts/check-measure-imports.mjs --self-test       # 只跑自证，不扫源码
+ *
+ * 判定本体在 `scripts/lib/readout-rules.mjs`（批 U 抽出，带自证）；本脚本只取文件、报读数。
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { judgeMeasureImports, selfTest } from "./lib/readout-rules.mjs";
+
+if (process.argv.includes("--self-test")) {
+  const { fails, bad, good } = selfTest({ only: "measure-imports" });
+  if (fails.length) {
+    console.error(`[measure-imports] 自证不通过：${fails.length} 条`);
+    for (const f of fails) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log(`[measure-imports] 自证通过：${bad} 种坏输入各自只红自己那条、${good} 组好输入 0 命中`);
+  process.exit(0);
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -34,7 +49,6 @@ const argOf = (name) => {
 
 const srcRoot = path.resolve(argOf("--root") || path.join(ROOT, "src"));
 const MEASURE = path.join(srcRoot, "lib", "measure.ts");
-const FORBIDDEN = ["formatBytes", "formatDuration"];
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -45,29 +59,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** 从一条 import/export 语句里取出具名导入的标识符。 */
-function namesOf(statement) {
-  const brace = statement.match(/\{([\s\S]*?)\}/);
-  if (!brace) return [];
-  return brace[1]
-    .split(",")
-    .map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim())
-    .filter(Boolean);
-}
-
-/** `export { formatDuration as timecode }` 里真正对外暴露的名字（`as` 右边）。 */
-function exportedNamesOf(statement) {
-  const brace = statement.match(/\{([\s\S]*?)\}/);
-  if (!brace) return [];
-  return brace[1]
-    .split(",")
-    .map((s) => {
-      const parts = s.trim().replace(/^type\s+/, "").split(/\s+as\s+/);
-      return (parts[1] || parts[0] || "").trim();
-    })
-    .filter(Boolean);
-}
-
 const hits = [];
 if (!fs.existsSync(srcRoot)) {
   console.error(`check-measure-imports：目录不存在 ${srcRoot}`);
@@ -76,25 +67,10 @@ if (!fs.existsSync(srcRoot)) {
 
 for (const file of walk(srcRoot)) {
   const rel = path.relative(ROOT, file).replace(/\\/g, "/");
-  const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
-  lines.forEach((line, i) => {
-    if (!/^\s*(import|export)\b/.test(line)) return;
-    if (file === MEASURE) {
-      // measure 是唯一允许直连 design-tokens 的地方；但对外只能暴露自家名字
-      // （`formatDuration as timecode` 可以，`formatBytes` 原样再导出不行）。
-      if (/^\s*export\s*\{/.test(line)) {
-        const leaked = exportedNamesOf(line).filter((n) => FORBIDDEN.includes(n));
-        if (leaked.length) hits.push({ rel, line: i + 1, what: `measure 原样再导出 ${leaked.join(" / ")}`, text: line.trim() });
-      }
-      return;
-    }
-    if (!/@transmutio\/design-tokens/.test(line)) return;
-    const bad = namesOf(line).filter((n) => FORBIDDEN.includes(n));
-    if (bad.length) {
-      const use = bad.map((n) => (n === "formatBytes" ? "bytes" : "dur")).join(" / ");
-      hits.push({ rel, line: i + 1, what: `从 design-tokens 直连 ${bad.join(" / ")}（改用 measure 的 ${use}）`, text: line.trim() });
-    }
-  });
+  const isMeasure = file === MEASURE;
+  for (const h of judgeMeasureImports(fs.readFileSync(file, "utf8"), { isMeasure })) {
+    hits.push({ rel, line: h.line, what: h.what, text: h.text });
+  }
 }
 
 if (hits.length) {

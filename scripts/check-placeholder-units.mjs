@@ -12,17 +12,27 @@
  *
  * 覆盖对象：字面量 `"—"` → JSX 表达式收尾 `}` → 紧接单位或拼接符（中间只允许空白）。
  * 不覆盖：变量形态（例如常量 UNKNOWN 的调用点）、整格孤立的 `—`（表格空值位是合法画法）。
+ *
+ * 判定本体在 `scripts/lib/readout-rules.mjs`（批 U 抽出，带自证）；本脚本只取文件、报读数。
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { judgePlaceholderUnits, selfTest } from "./lib/readout-rules.mjs";
+
+if (process.argv.includes("--self-test")) {
+  const { fails, bad, good } = selfTest({ only: "placeholder-units" });
+  if (fails.length) {
+    console.error(`[placeholder-units] 自证不通过：${fails.length} 条`);
+    for (const f of fails) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log(`[placeholder-units] 自证通过：${bad} 种坏输入各自只红自己那条、${good} 组好输入 0 命中`);
+  process.exit(0);
+}
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
 const EXTS = new Set([".ts", ".tsx"]);
-
-// 破了这条，屏幕上就是一句带单位的读数
-const UNIT_OR_JOIN = String.raw`(?:\/|·|%|px|Hz|kHz|dB|dBFS|ms|秒|次|声道|张|帧)`;
-const RISK = new RegExp(String.raw`"—"\s*\}\s*${UNIT_OR_JOIN}`);
 
 function walk(dir) {
   const out = [];
@@ -38,20 +48,10 @@ function walk(dir) {
 const files = walk(SRC);
 const hits = [];
 for (const file of files) {
-  const text = readFileSync(file, "utf8");
-  const lines = text.split(/\r?\n/);
-  lines.forEach((line, i) => {
-    // 注释里写反例是说明，不是代码；只跳过整行注释（块注释中间行以 * 开头）
-    const head = line.trimStart();
-    if (head.startsWith("//") || head.startsWith("/*") || head.startsWith("*")) return;
-    const m = RISK.exec(line);
-    if (!m) return;
-    hits.push({
-      file: relative(ROOT, file),
-      line: i + 1,
-      text: line.trim().slice(0, 120),
-    });
-  });
+  const rel = relative(ROOT, file);
+  for (const h of judgePlaceholderUnits(readFileSync(file, "utf8"))) {
+    hits.push({ file: rel, line: h.line, text: h.text });
+  }
 }
 
 if (hits.length) {

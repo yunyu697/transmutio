@@ -14,41 +14,33 @@
  * 覆盖对象：模板字符串（`${…}`）与 JSX 文本（`{…}`）里的占位符与 px / × 的组合。
  * 不覆盖：CSS 值（`style={{ maxHeight: `${cap}px` }}` 这类，行内含 style 或 CSS 属性名即豁免）、
  *        注释行、毫秒 `ms`、百分比 `%`（`%` 在 CSS 与参数标签里大量合法，另条判据管）。
+ *
+ * 判定本体在 `scripts/lib/readout-rules.mjs`（批 U 抽出，带自证）；本脚本只取文件、报读数。
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { judgePxReadout, selfTest } from "./lib/readout-rules.mjs";
+
+if (process.argv.includes("--self-test")) {
+  const { fails, bad, good } = selfTest({ only: "px-readout" });
+  if (fails.length) {
+    console.error(`[px-readout] 自证不通过：${fails.length} 条`);
+    for (const f of fails) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log(`[px-readout] 自证通过：${bad} 种坏输入各自只红自己那条、${good} 组好输入 0 命中`);
+  process.exit(0);
+}
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
 const EXTS = new Set([".ts", ".tsx"]);
 
-// 占位符：模板 `${…}` 或 JSX `{…}`（内部不许跨花括号，够用）
-const PH = String.raw`(?:\$\{[^{}]*\}|\{[^{}]*\})`;
-
-const RULES = [
-  {
-    id: "pair-unit",
-    // `${w}×${h} px` / `{w}x{h} px`
-    re: new RegExp(String.raw`[×x]\s*${PH}\s*px`),
-    why: "成对尺寸后面不许带 px（单位在旁边的标签里），成对一律走 dims()",
-  },
-  {
-    id: "ascii-x",
-    // `${a}x${b}` —— ASCII x 当乘号
-    re: new RegExp(String.raw`${PH}x${PH}`),
-    why: "乘号用 ×，不用 ASCII x（列×行、宽×高都一样）",
-  },
-  {
-    id: "glued-px",
-    // `${n}px` 贴死无空格
-    re: new RegExp(String.raw`${PH}px`),
-    why: "单值像素走 pxOf()（数字与单位之间一个空格）",
-    cssExempt: true,
-  },
-];
-
-// CSS 值豁免：本项目所有 CSS px 都写在 style 对象里，同行必带 style 或 CSS 属性名
-const CSS_HINT = /(?:style=|(?:width|height|left|top|right|bottom|maxHeight|minHeight|maxWidth|minWidth|fontSize|gap|cap)\s*:)/;
+const WHY = {
+  "pair-unit": "成对尺寸后面不许带 px（单位在旁边的标签里），成对一律走 dims()",
+  "ascii-x": "乘号用 ×，不用 ASCII x（列×行、宽×高都一样）",
+  "glued-px": "单值像素走 pxOf()（数字与单位之间一个空格）",
+};
 
 function walk(dir) {
   const out = [];
@@ -64,25 +56,10 @@ function walk(dir) {
 const files = walk(SRC);
 const hits = [];
 for (const file of files) {
-  const text = readFileSync(file, "utf8");
-  const lines = text.split(/\r?\n/);
-  lines.forEach((line, i) => {
-    // 注释里写反例是说明，不是读数（U-140 首版漏了这一条，反例被当真命中）
-    const head = line.trimStart();
-    if (head.startsWith("//") || head.startsWith("/*") || head.startsWith("*")) return;
-    for (const rule of RULES) {
-      if (!rule.re.test(line)) continue;
-      if (rule.cssExempt && CSS_HINT.test(line)) continue;
-      hits.push({
-        file: relative(ROOT, file),
-        line: i + 1,
-        rule: rule.id,
-        why: rule.why,
-        text: line.trim().slice(0, 140),
-      });
-      break;
-    }
-  });
+  const rel = relative(ROOT, file);
+  for (const h of judgePxReadout(readFileSync(file, "utf8"))) {
+    hits.push({ file: rel, line: h.line, rule: h.rule, why: WHY[h.rule], text: h.text });
+  }
 }
 
 if (hits.length) {

@@ -12,15 +12,24 @@
  *                  「改成整数再开始，否则后端会拒单」）不在此列：那是原因与后果，不是催促。
  *
  * 三条都从现状（合规）代码反推：先跑现状必须 0 命中，再把规则改坏做反证必须真红。
+ * 判定本体在 `scripts/lib/readout-rules.mjs`（批 U 抽出，带自证）；本脚本只取文件、报读数。
  */
 import fs from "node:fs";
 import path from "node:path";
+import { judgeHeadLine, selfTest } from "./lib/readout-rules.mjs";
+
+if (process.argv.includes("--self-test")) {
+  const { fails, bad, good } = selfTest({ only: "head-line" });
+  if (fails.length) {
+    console.error(`[head-line] 自证不通过：${fails.length} 条`);
+    for (const f of fails) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log(`[head-line] 自证通过：${bad} 种坏输入各自只红自己那条、${good} 组好输入 0 命中`);
+  process.exit(0);
+}
 
 const ROOT = path.resolve(process.cwd(), "src");
-const HEAD_WINDOW = 8;
-// fh-push：`后点「开始`（确认预算后点「开始压缩」）、`后开始`（至少添加 2 个文件后开始合并）、
-// `再点开始` / `再点「开始`（看过校验再点开始）。要求「点」字，好让「改成整数再开始」这类阻断句过关。
-const PUSH = /(?:后点「开始|后开始|再点「?开始)/;
 
 const files = [];
 (function walk(dir) {
@@ -32,64 +41,11 @@ const files = [];
 })(ROOT);
 
 const hits = [];
-
-// 注释剥离：整段 `/* … *\/` 与行尾 `// …` 换成等长空白（换行保留，行号不变）。
-// head-lead / fh-lead 沿用行首判断的老做法；fh-push 要判正文里的字符串模板，
-// 注释里本来就写了反例（「以前这里还跟一句…」），必须先把注释抹掉再判。
-function stripComments(src) {
-  const noBlock = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
-  return noBlock.replace(/\/\/[^\n]*/g, (m) => " ".repeat(m.length));
-}
-
 for (const file of files) {
   const rel = path.relative(process.cwd(), file).replace(/\\/g, "/");
-  const raw = fs.readFileSync(file, "utf8");
-  const lines = raw.split(/\r?\n/);
-  const codeLines = stripComments(raw).split(/\r?\n/);
-
-  lines.forEach((line, index) => {
-    // 注释行不判：本批就在注释里写了「底栏别再写『拖图片进来』」，首版把它自己判红了
-    // （同类第五次：U-139 注释行 / U-142 真乘法 / 批 K 的取模运算符）。
-    const bare = line.trim();
-    if (bare.startsWith("//") || bare.startsWith("/*") || bare.startsWith("*") || bare.startsWith("{/*")) return;
-
-    // head-lead：从 `className="wb-head"` 起向后数 8 行，出现 `<p>` 即红。
-    if (/className="wb-head"/.test(line)) {
-      const window = lines.slice(index, index + HEAD_WINDOW).join("\n");
-      const p = window.match(/<p[\s>]/);
-      if (p) {
-        hits.push({
-          rule: "head-lead",
-          where: `${rel}:${index + 1}`,
-          text: line.trim(),
-          why: `标题区里出现第二个文本块（第 ${index + 1} 行起 ${HEAD_WINDOW} 行内找到 <p>）`,
-        });
-      }
-    }
-    // fh-lead：面板源码里不许再手写底栏空态句（「拖…进来」这一种写法）。
-    // 另一半「把视频拖到窗口任意位置」在源码级判不了——主区与底栏都可能有「拖…窗口」，
-    // 无法只靠行内上下文区分，交由机侧 probe58 的 A4 在真渲染上拦。
-    const lead = line.match(/拖(图片|文件|视频|音频)进来/);
-    if (lead) {
-      hits.push({
-        rule: "fh-lead",
-        where: `${rel}:${index + 1}`,
-        text: line.trim(),
-        why: "底栏又在说主区空态已经说过的那句「拖…进来」",
-      });
-    }
-    // fh-push：底栏读数后面不许粘「…后点「开始 X」／…后开始 X」。只判代码（注释已抹掉）。
-    const code = codeLines[index] ?? "";
-    const push = code.match(PUSH);
-    if (push) {
-      hits.push({
-        rule: "fh-push",
-        where: `${rel}:${index + 1}`,
-        text: line.trim(),
-        why: "底栏读数后面粘了一句催人去点「开始…」的叮嘱；读数归底栏、出口是那颗按钮",
-      });
-    }
-  });
+  for (const h of judgeHeadLine(fs.readFileSync(file, "utf8"))) {
+    hits.push({ rule: h.rule, where: `${rel}:${h.line}`, why: h.why, text: h.text });
+  }
 }
 
 if (hits.length === 0) {

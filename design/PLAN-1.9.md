@@ -106,6 +106,7 @@
 3. **校验串一条。** 门禁已在 `npm run ship` 里（build + 两段采集 + gate + structure-check），`verify:ui` 单独一条 —— 一批只跑一次，跑完不重复跑。
 4. **文档蹭构建。** 发行说明、台账 U 条目、报告节，全部在构建窗口里写，不占出包后的时间。
 5. **实机取证一批一次。** 屏幕外起包 + 探针 + 两张原图，一批做一次就够；批内每块不再单独跑探针，除非改的是取证本身。
+6. **机侧读数暴露同类残留即整批重出（§8.3 定常设，批 U 起生效）。** 一批的机侧读数（探针 / 26 屏矩阵 / `onbox-check`）一旦暴露了本批主题内的同类残留，当场修、当场重跑门禁、当场重出包，第一次包作废，**不许登记成下一批**。理由：同类残留说明这条判据在本批范围内覆盖不全，拖到下一批会把同一处返工两次，还要多做一次出包与取证。反之，机侧暴露的是**本批主题之外**的问题，才登记入 `TODO.md`。
 
 ## 四、已拍板（原「要你拍板」3 件，结论）
 
@@ -263,3 +264,59 @@
 - 不动界面：判据与探针都在渲染层之外，`ship` 对象数不变即为证。
 - 不新增探针：现有三支覆盖三段，缺的是反证能力而不是覆盖面。
 - 不改发版流程与产物形态。
+
+## 十二、批 U（1.10.0）：把反证铺到剩下的五道源码判据
+
+### 12.1 基线现象
+
+`npm run build` 链里共八道判据，反证状况三档：
+
+| 状态 | 判据 |
+| --- | --- |
+| 有自证且门禁里跑 | `check-shutdown-watchdog --self-test`、`design/audit/lib/probe-rules.mjs --self-test` |
+| 有自证、但只在 pre-push 跑（不在 uild） | check:colors（自证由 selftest-preview-gates.mjs 三条 colors 用例覆盖：硬编码橙 →1 / 中性灰 →0 / 卡没声明 prefixes →1） |
+| **完全没有自证** | `check-placeholder-units`、`check-px-readout`、`check-pct-readout`、`check-head-line`、`check-measure-imports` |
+
+五道判据的判定全内联在脚本主流程里：阈值、豁免正则、注释跳过、`head-lead` 的 8 行窗口，都写死在行循环上。把 px 的 `vw + 0.5` 放宽、把 pct 的取模排除 `(?!\s*[A-Za-z0-9_$(])` 删掉、把 `fh-push` 的「要求带点字」去掉，源码现状照样全绿。批 T 修的是探针层同一个病，源码层还剩五分之四。
+
+### 12.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-62 | 新建 `scripts/lib/readout-rules.mjs`：`judgePlaceholderUnits(text)` / `judgePxReadout(text)` / `judgePctReadout(text, {isTsx, isFormatter})` / `judgeHeadLine(text)` / `judgeMeasureImports(text, {isMeasure})` 五个纯函数，各自返回 `{line, rule, text}`；带 `--self-test` |
+| P-63 | 五个脚本改为只做「取文件 → 调规则层 → 报读数 / 退出码」，各自支持 `--self-test`（只跑自己那条子集）；`npm run build` 新增一道 `node scripts/lib/readout-rules.mjs --self-test`。（原计划里「`check:colors` 补 `--self-test`」开工复核后撤回：它的自证由 `selftest-preview-gates.mjs` 在 pre-push 覆盖，缺的不是自证而是位置） |
+| P-64 | §三 新增第 6 条：机侧读数暴露本批主题内同类残留即整批重出包，不许登记成下一批 |
+
+### 12.3 判据与反证
+
+| 判据 | 坏输入（必须**只红自己那条**） | 好输入 |
+| --- | --- | --- |
+| `dash-with-unit` | `{size ?? "—"} · {name}` | `{size ?? "—"}`（整格孤立） |
+| `pair-unit` | `{w}×{h} px` | `dims(w, h)` |
+| `ascii-x` | `{a}x{b}` | `\`${w}×${h}\`` |
+| `glued-px` | `宽 {n}px` | `pxOf(n)`；`style={{ width: \`${n}px\` }}`（CSS 豁免） |
+| `hand-pct` | `{progress}%` | `pctInt(progress)`；`(a + b) % 4`（取模） |
+| `local-pct` | `const pct = (db) => …` | `const ratioOf = (db) => …` |
+| `head-lead` | `className="wb-head"` 后 8 行内含 `<p>` | 窗口内只有 `<h1>` + 问号 |
+| `fh-lead` | `拖图片进来` | 主区 `EMPTY_TEXT` 那一句（不在 `.fh`） |
+| `fh-push` | `确认预算后点「开始压缩」` | `改成整数再开始，否则后端会拒单`（阻断句） |
+| `tokens-direct` | 非 measure 文件 `import { formatBytes } from "@transmutio/design-tokens"` | 从 `../lib/measure` 导入 |
+| `measure-leak` | measure 里 `export { formatBytes }` | `export { formatDuration as timecode }` |
+
+两条硬要求：
+1. **每条坏输入只命中自己那一条**（`rule` 集合精确等于期望、长度 1），否则判据互相兜住、写坏一条自证照样过（DT-2427）。
+2. 好输入 0 命中；注释里的反例行必须 0 命中（这条曾连踩五次：U-139 / U-140 / U-142 / 批 K / 批 Q）。
+
+### 12.4 顺序
+
+规则层 → 五个脚本改为调用（行为必须与改前逐条等价）→ `--self-test` 各自绿 → `npm run build`（含新自证）→ `npm run ship`（对象数应与 1.9.10 一致：源码判据不产生像素）→ 官方 CLI 出包 → `onbox-check.ps1` 一次跑完 → 文档 → 发版链。
+
+### 12.5 版本号
+
+`version-rules` 规定 patch 段上限 10，`1.9.11` 会被 `version-sync` 直接判不合法（「patch 段 11 超过上限 10」）。连续到 `1.9.10` 之后本批自然进 minor：**1.10.0**。
+
+### 12.6 本批不做
+
+- 不动界面、不新增探针：本批只碰 `scripts/` 与门禁链。
+- 不改探针层：批 T 刚收口，本批不重复。
+- P-13 / P-14 继续挂账。

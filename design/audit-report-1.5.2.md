@@ -3343,3 +3343,60 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 - tag `v1.9.10` → Release run `51946274420` 全绿：**23 资产 / 204,738,373 B**。
 - 坑台账新增 **DT-2427**（判据自证只验「判红」不够，要验「只被自己那条抓到」）、**DT-2428**（体检脚本要有一个不真起包的自证入口），`save.ps1` 后未推送提交数 0。
 - CI 出 portable 7,766,528 B 与本地 8,062,976 B 差异是既有 DP-32；验收与交付一律用本地产物。
+
+## 六十八、批 U（1.10.0）：把反证铺到五道源码判据
+
+### 68.1 基线现象
+
+`npm run build` 链里八道判据，反证状况三档：
+
+| 状态 | 判据 |
+| --- | --- |
+| 有自证且 `build` 里跑 | `check-shutdown-watchdog --self-test`、`probe-rules --self-test` |
+| 有自证、但只在 pre-push 跑 | `check:colors`（`selftest-preview-gates.mjs` 三条 colors 用例：硬编码橙 →1 / 中性灰 →0 / 卡没声明 prefixes →1） |
+| 完全没有自证 | `placeholder-units` / `px-readout` / `pct-readout` / `head-line` / `measure-imports` |
+
+五道的判定全内联在行循环里：阈值、CSS 豁免正则、注释跳过、`head-lead` 的 8 行窗口，都写死在真实源码上。把 px 的豁免放宽、把 pct 的取模排除 `(?!\s*[A-Za-z0-9_$(])` 删掉、把 `fh-push` 的「要求带点字」去掉，69 个源文件照样全绿。
+
+**开工复核推翻了一条原判断**：原计划把 `check:colors` 记为「有自证但门禁不跑」，按 `PREVIEW_SELFTEST_ROOT` 追下去，它的自证由 `selftest-preview-gates.mjs` 在 pre-push 第 5 道覆盖，缺的不是自证而是位置。口径已回填 PLAN §12.1 / TODO P-63。
+
+### 68.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-62 | 新建 `scripts/lib/readout-rules.mjs`：`judgePlaceholderUnits(text)` / `judgePxReadout(text)` / `judgePctReadout(text, {isTsx})` / `judgeHeadLine(text)` / `judgeMeasureImports(text, {isMeasure})`，只吃字符串、只吐 `{line, rule, text}`；带 `--self-test`，可带判据名只跑一则 |
+| P-63 | 五个 `check-*.mjs` 退化成「取文件 → 调规则层 → 报读数 / 退出码」，各自支持 `--self-test`；`npm run build` 在 `probe-rules --self-test` 之后接一道 `readout-rules --self-test` |
+| P-64 | PLAN §三 新增第 6 条常设规则：机侧读数暴露**本批主题内**同类残留即整批重出包，主题外的才登记入 `TODO.md` |
+
+### 68.3 判据与反证
+
+| 判据 | 坏输入（只红自己那条） | 好输入 |
+| --- | --- | --- |
+| `dash-with-unit` | `{size ?? "—"} · {name}`、`{dur ?? "—"} 秒` | `{size ?? "—"}` 整格孤立、`// 反例：…}%` |
+| `pair-unit` / `ascii-x` / `glued-px` | `{w}×{h} px` / `{cols}x{rows}` / `宽 {n}px` | `dims(w, h)`、`style={{ width: `${n}px` }}`（CSS 豁免） |
+| `hand-pct` / `local-pct` | `{progress}%` / `const pct = (db) => …` | `pctInt(progress)`、`(a + b) % 4`（取模）、`ratioOf` |
+| `head-lead` / `fh-lead` / `fh-push` | 8 行窗口内有 `<p>` / `拖图片进来` / `确认预算后点「开始压缩」` | 标题区只有 h1 + 问号、`改成整数再开始，否则后端会拒单`（阻断句）、注释里的反例 |
+| `tokens-direct` / `measure-leak` | `import { formatBytes } from "@transmutio/design-tokens"` / measure 里 `export { formatDuration }` | 从 `../lib/measure` 导入、`formatDuration as timecode` |
+
+自证断言 `rule` 集合**精确等于期望且长度 1**：判据互相兜住时，写坏一条别的照样判红，只验「红」的自证必过（DT-2427）。
+
+自证第一次跑就抓到我自己写错的一例：placeholder 的第二条坏输入写成 `{(cap ?? "—") as string}px`，`"—"` 后面跟的是 `)` 不是 `}`，正则不匹配 → 全绿，被判据点名。改用 `{dur ?? "—"} 秒`；顺带记下跨判据的真重叠（`—}%` / `—}px` 同时违反两条），所以样本要挑纯的。
+
+### 68.4 门禁与机侧
+
+- 行为等价：改前 / 改后五个脚本在现状源码上都是 **69 个文件 / 0 处**、`check-measure-imports：PASS`，逐字一致。
+- `npm run build` 绿，新增一道自证在链里跑：`[readout-rules] 自证通过：12 种坏输入各自只红自己那条、14 组好输入 0 命中`。
+- 五个脚本各自自证：`placeholder-units` 2 坏 / 2 好、`px-readout` 3 / 3、`pct-readout` 2 / 4、`head-line` 3 / 3、`measure-imports` 2 / 2。
+- `npm run ship` **default=0 / skins=0**（171.0 s），`[structure-check]` default **135 对象 / 171 行**、skins **147 对象 / 183 行**（与 1.9.10 完全一致，零像素改动）。
+- `build:gpl` 一次成功：portable **8,062,976 B** / `cca20c4bf35255512c9cb9e2859d6d505d531bc698e11c1eab537a3f1bf84d86`、msi 4,861,952 B / `e6c861dfe1566a1164eda03220532f16427ac46f33ca215556921b30c3fd154a`、setup 3,160,632 B / `61ff430f13b5ccc87892ef4295dac7852437135c8300885ebdfde5c99830da07`。
+- 机侧 `onbox-check.ps1 -Exe <1.10.0 官方包> -Round r111` **PASS**：三窗全关 `verdict=exited exitMs=1353 windowsAfter=0`；起包 `pid=201588 visibleMs=0 fgKept=True offscreen=True`；跟随系统 **10/10**；26 屏 @1054×610 横向溢出 0 / 右越界 0 / 硬切 0 / 常驻说明 30 段 / 底栏催点 0 屏 / 底栏空高不互斥 0 屏 / 底栏留空 25 屏。
+
+### 68.5 版本号
+
+`1.9.11` 被 `version-sync` 判不合法（patch 段上限 10），本版自然进 minor：**1.10.0**。
+
+### 68.6 本批不做
+
+- 不动界面：`ship` 对象数与 1.9.10 一致即为证。
+- 不新增探针、不改探针层：批 T 刚收口。
+- 不改发版流程与产物形态。
