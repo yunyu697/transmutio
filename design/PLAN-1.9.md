@@ -225,3 +225,41 @@
 - P-58（「25 屏底栏留空」）不作主题：全是空态，空态高度 0 是 1.9.7 的设计，已由 P-57 的互斥断言接管。
 - P-13（共存安装）/ P-14（托盘常驻）继续挂账：包型不变、便携包用完就关，收益不明。
 - 不动界面：本批没有一处像素改动，`ship` 的对象数（135/171、147/183）与 1.9.8 完全一致即为证。
+
+## 十一、批 T（1.9.10）：给判据补反证
+
+### 11.1 基线现象
+
+批 R、批 S 把该钉的东西钉成了判据：`probe69` 五类窄窗判据、`probe70` 跟随系统四步、`onbox-check.ps1` 三段汇总。但**没有一条判据被反证过**——它们只会跑真界面，跑出来绿就没人再问「它会不会红」。三个具体的假绿路径：
+
+1. `probe69` 的判据内联在脚本末尾，阈值与过滤条件都写死在真实读数上。把 `docOverX > 0` 改成 `> 40`、把 `overRight` 的 `vw + 0.5` 放宽、把 `badFh` 的空/非空判反，跑 26 屏照样全绿。
+2. `probe70` 的 checks 由 `dataTheme === expectTheme` 单点判。`Emulation.setEmulatedMedia` 不生效时 `sysDark` 恒 false：第 2 步「系统深色→应深色」会红，但第 1 步「系统浅色→应浅色」是**假绿**——它本来就该是浅色，模拟没生效也一样通过。
+3. `onbox-check.ps1` 自己空转没人管：包路径写错的旧写法是 `throw`（有退出码，但没有结论行、没有 JSON）；段 A 读数解析失败时 `exitMs=-1` 只累加「无读数」，如果哪天把这条删了，`windowsAfter=-1` 也不会说话。
+
+### 11.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-59 | 新增 `design/audit/lib/probe-rules.mjs`：`judgeNarrow(rows)` 纯函数，收 `docOverX / overRight[] / clipped[] / fh / fhH`，出 `badDocOver / badOverRight / badClip / badFh / badPush / red`。`probe69-narrow.mjs` 只负责取读数与截图，判据全部走它 |
+| P-60 | 同文件 `judgeFollow(steps, stillOpen, expectSteps=4)`：每步两条（主题、系统媒体模拟）+ 步数 + 收尾弹窗。`probe70-follow.mjs` 的 `step()` 只收集 `{label, dataTheme, sysDark, expectTheme, expectSysDark}`，判定交给它 |
+| P-61 | `onbox-check.ps1` 抽三个判定函数：`Test-ExePath`（空/不存在/0 B）、`Test-ThreeWinClose`（verdict / exitMs / windowsAfter，含「没读到残留数」）、`Test-LaunchLine`（pid / visibleMs=0 / fgKept=True / offscreen=True）；`-Exe` 不存在从 `throw` 改成「写结论行 + 写 JSON + exit 1」；新增 `-SelfTest` |
+
+### 11.3 判据与反证
+
+| 判据 | 坏输入（必须红） | 好输入 |
+| --- | --- | --- |
+| `judgeNarrow` | 溢出 1px / 右越界 1px / 硬切无 title / `fh` 有字高度 0 / `fh` 空但有高度 / `fh` 塞「点开始」一句 | 空态一屏，0 命中 |
+| `judgeFollow` | 第 2 步仍浅色 / 第 4 步被钉住 / `sysDark` 与期望不符 / 缺一步 / 收尾弹窗没关 | 四步齐 + 弹窗已关，0 条 |
+| `onbox -SelfTest` | 包路径空、假路径 / 段 A 四条坏读数（alive、99999 ms、全 -1、windowsAfter=2）/ 段 B 五条坏行（visibleMs=350、fgKept=False、offscreen=False、空行、无 pid） | 真文件 + 一组真读数，0 条 |
+
+自证还断言**不连带**：一种坏 row 只许被它对应那条判据抓到，避免「什么都报红」的假严格。`judgeNarrow` 的自证进 `npm run build`（`node design/audit/lib/probe-rules.mjs --self-test`），与 `check-shutdown-watchdog --self-test` 同口径。
+
+### 11.4 顺序
+
+`lib/probe-rules.mjs` → 两支探针改为调用 → `onbox-check.ps1` 重构 + `-SelfTest` → 三处自证本机绿 → `npm run build`（含新自证）→ `npm run ship`（对象数应与 1.9.9 一致）→ `npm run build:gpl` → 机侧跑一次真 `onbox-check`（用 1.9.10 官方包）+ `-SelfTest` → 文档 → 发版链。
+
+### 11.5 本批不做
+
+- 不动界面：判据与探针都在渲染层之外，`ship` 对象数不变即为证。
+- 不新增探针：现有三支覆盖三段，缺的是反证能力而不是覆盖面。
+- 不改发版流程与产物形态。

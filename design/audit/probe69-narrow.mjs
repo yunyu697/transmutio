@@ -16,6 +16,7 @@
  * 前置：包已在跑且开了 CDP（design/audit/launch-behind.ps1 起的进程默认带 9222）。
  */
 import { chromium } from "playwright-core";
+import { judgeNarrow } from "./lib/probe-rules.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -175,14 +176,10 @@ for (const [g, methods] of GROUPS) {
   }
 }
 
-// 批 Q 的机侧判据：底栏不许再出现「催人点开始」的拎句（与源码判据 fh-push 同口径）。
-const PUSH = /(?:后点「开始|后开始|再点「?开始)/;
-
-// 批 S（P-57）：读数与高度互斥——空串时高度必须 0（`.fh:empty` 不占位），有文本时高度必须 > 0。
-// 空态返 `""` 是批 Q 定的设计；以前没人断言，所以往空态塞一句「催人点开始」也能全绿。
-const badFh = rows
-  .filter((r) => (r.fh === "" ? r.fhH !== 0 : !(r.fhH > 0)))
-  .map((r) => `${r.g}/${r.m}:fh="${r.fh.slice(0, 16)}" h=${r.fhH}`);
+// 判据在 design/audit/lib/probe-rules.mjs 的纯函数层里（批 T / P-59）。
+// 抽出去的原因：内联判据只能跑真实界面，喂不进坏截面，于是没人能回答「它会不会红」。
+// 那边有 --self-test：坏 row 各自判红、好 row 0 命中，跟 npm run build 一起跑。
+const verdict = judgeNarrow(rows);
 
 const summary = {
   round: ROUND,
@@ -190,13 +187,13 @@ const summary = {
   vw: rows[0]?.vw ?? 0,
   vh: rows[0]?.vh ?? 0,
   screens: rows.length,
-  badDocOver: rows.filter((r) => r.docOverX > 0).map((r) => `${r.g}/${r.m}:${r.docOverX}`),
-  badOverRight: rows.filter((r) => r.overRight.length).map((r) => `${r.g}/${r.m}:${r.overRight.length}`),
-  badClip: rows.filter((r) => r.clipped.length).map((r) => `${r.g}/${r.m}:${r.clipped.length}`),
-  noteTotal: rows.reduce((a, r) => a + r.notes.length, 0),
-  badPush: rows.filter((r) => PUSH.test(r.fh)).map((r) => `${r.g}/${r.m}:${r.fh.slice(0, 24)}`),
-  badFh,
-  fhEmpty: rows.filter((r) => !r.fh).length,
+  badDocOver: verdict.badDocOver,
+  badOverRight: verdict.badOverRight,
+  badClip: verdict.badClip,
+  noteTotal: verdict.noteTotal,
+  badPush: verdict.badPush,
+  badFh: verdict.badFh,
+  fhEmpty: verdict.fhEmpty,
   rows,
 };
 fs.writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2), "utf8");
@@ -204,7 +201,7 @@ console.log(
   `\n[${ROUND}] ${rows.length} 屏 @${summary.vw}x${summary.vh}｜横向溢出 ${summary.badDocOver.length}｜右越界 ${summary.badOverRight.length}｜` +
     `硬切 ${summary.badClip.length}｜常驻说明 ${summary.noteTotal} 段｜底栏催点按钮 ${summary.badPush.length} 屏｜底栏空高不互斥 ${summary.badFh.length} 屏｜底栏留空 ${summary.fhEmpty} 屏\n读数：${JSON_OUT}`,
 );
-if (summary.badDocOver.length || summary.badOverRight.length || summary.badClip.length || summary.badPush.length || summary.badFh.length) {
+if (verdict.red > 0) {
   console.error(`[${ROUND}] 红：docOverX ${summary.badDocOver.length} / overRight ${summary.badOverRight.length} / clip ${summary.badClip.length} / push ${summary.badPush.length} / fh ${summary.badFh.length}`);
   process.exitCode = 1;
 }

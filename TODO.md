@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 58 · 进行中 0 · 待验收 0 · 已完成 56 · 挂账 2**
+统计：**待办 61 · 进行中 0 · 待验收 0 · 已完成 59 · 挂账 2**
 
 ---
 
@@ -62,3 +62,17 @@ P-01 ~ P-46 见 `design/PLAN-1.9.md` 第一节待办总表（批次 A~Q 全部 �
 - `v1.9.9` 标签 → Release 工作流 run `51939688427` 全绿（guard / ui-gate / windows / linux；macOS 按 P-12 常态不发），Release **23 资产 / 204,736,584 B**，CI 出 portable 7,766,528 B（与本地 8,062,976 B 的差异为既有 DP-32）。
 - 交付件：分发 zip `Transmutio-GPL-1.9.9-portable-win-x64.zip` 3,955,869 B / sha256 `17a46f99…d610f10`（本机官方 CLI 产物打包，验收以它为准）+ 一张机侧原图。
 - 坑台账：DT-2417（ZipFile 目标 zip 落在源目录会自锁）、DT-2418（自证按 LF 写替换目标，CI 检出 CRLF 后失配）已入库并推送，未推送提交数 0。
+
+## 七、本批（批 T → 1.9.10，已收口）
+
+一句话：**判据会红，不等于它真会红**。批 R/S 把该钉的东西钉成了判据，但没一条判据被反证过——判据自己写错、阈值放宽、过滤条件改坏，跑起来照样全绿。批 T 只做这一件事：给三条判据各自的「坏输入必须红」补上。
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-59 | `probe69` 的四类判据（`docOverX` / `overRight` / `clip` / `badFh`）内联在脚本末尾，取不到坏截面就验不了会不会红：过滤条件写松（比如 `> vw + 40`）、阈值改大、把 `badFh` 判反，跑出来一样全绿 | 判据抽成 `design/audit/lib/probe-rules.mjs` 的纯函数 `judgeNarrow(rows)`，配 `--self-test`：4 种坏 row（溢出 1px / 右越界 1px / 硬切且无 title / `fh` 有字但高度 0）各自判红、1 组好 row 0 命中；自证进 `npm run build` | 已完成（`--self-test` 6 种坏 row 各自判红且不连带、好 row 0 命中；已进 `npm run build`，26 屏真机读数与 1.9.9 一致） |
+| P-60 | `probe70` 的「跟随系统 5/5」只看红不看能不能红，而且「媒体模拟真的生效了吗」也没断言——`setEmulatedMedia` 不生效时 `sysDark` 恒 false，第 2 步会红，但第 1 步的「浅色」其实是假绿 | `judgeFollow(steps, stillOpen)` 抽纯函数，判据含「每步 `data-theme` 等于期望」+「`sysDark` 与模拟值一致」+「收尾弹窗已关」；自证 5 种坏输入（第 2 步仍浅色 / 第 4 步被钉住 / 弹窗未关 / `sysDark` 不符 / 缺步）各自判红 | 已完成（5 种坏输入各自判红、好输入 0 条；机侧 checks **5 → 10 条**全绿：4 步 × 主题 + 系统媒体模拟、步数、弹窗） |
+| P-61 | `onbox-check.ps1` 自己空转不会被发现：包路径写错走 `throw`（有退出码但没有结论行、没有 JSON）、段 A 读数全 `-1` 只累加几条没读数的 `fails`、段 B 抢了前台只判 `fgKept` 一列 | 抽 `Test-ExePath` / `Test-ThreeWinClose` / `Test-LaunchLine` 三个判定函数；`-Exe` 不存在从 `throw` 改为写结论 + `exit 1`；新增 `-SelfTest`：5 种坏读数（verdict=alive / exitMs=99999 / windowsAfter=2 / visibleMs=350 / fgKept=False）必须各自判红，5 种好读数 0 条 `fails` | 已完成（`-SelfTest` 绿：坏路径 2 种、段 A 坏读数 4 种、段 B 坏读数 5 种各自判红；`-Exe` 不存在改走结论 + JSON + exit 1，实测 `FAIL 1 条`） |
+
+本批不做：不动界面（`ship` 对象数应与 1.9.9 一致）；不新增探针（现有三支够用）；不动发版流程。
+
+**读数**：`npm run build` 绿（新增 `probe-rules --self-test` 一道）；`npm run ship` **default=0 / skins=0**（172.4s），`[structure-check]` default **135 对象 / 171 行**、skins **147 对象 / 183 行**（与 1.9.9 完全一致，本批零像素改动）；官方 CLI `build:gpl` 303s 一次成功：portable **8,062,976 B** / `fdc4ed47630b562b17ccf0016eb969ddf9676467e02125e32b2e79a9f462d428`、msi 4,857,856 B / `799858b59cae7fda04a552c86c15e891d3b3a421d4b69224a9d4162c7ec34b94`、setup 3,160,048 B / `78b5e0b5bc26571022b99c12b58ed90abd6b543045ef69492272694addb14d46`；机侧一条命令 `onbox-check.ps1 -Round r110` **PASS**：三窗全关 `exitMs=1480 windowsAfter=0`、起包 `visibleMs=0 fgKept=True`、跟随 **10/10**、26 屏 @1054×610 五类红全 0（常驻说明 30 段 / 底栏留空 25 屏，与 1.9.9 一致）。

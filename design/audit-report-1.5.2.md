@@ -3288,3 +3288,51 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 | 坑台账 | DT-2417（ZipFile 目标 zip 落在源目录会自锁）、DT-2418（自证按 LF 写替换目标，CI 检出 CRLF 后失配）；`save.ps1` 后未推送提交数 0、共 2386 条 |
 
 **这一版判据抓到自己的一次错**：自证的第一版只在 LF 下做替换，CI 一检出就失配。它报的「没改到源码」不是噪音，是「你的验证方式绑死了仓库行尾」。
+
+## 六十七、批 T（1.9.10）：给判据补反证
+
+### 67.1 基线现象
+
+批 R / S 把该钉的东西钉成了判据，但没有一条被反证过。三条具体的假绿路径：
+
+| 判据 | 假绿路径 |
+| --- | --- |
+| `probe69` 五类窄窗判据 | 判据内联在脚本末尾，阈值与过滤条件写死在真实读数上；改 `> 0` 为 `> 40`、放宽 `overRight` 的 `vw + 0.5`、把 `badFh` 判反，26 屏照样全绿 |
+| `probe70` 跟随系统四步 | 只判 `dataTheme === expectTheme`。`Emulation.setEmulatedMedia` 不生效时 `sysDark` 恒 false：第 2 步会红，但第 1 步「系统浅色 → 应浅色」是假绿 |
+| `onbox-check.ps1` | 包路径写错走 `throw`（有退出码、没有结论行与 JSON）；段 A 解析失败时 `exitMs=-1` 只累加「无读数」，`windowsAfter=-1` 不说话 |
+
+### 67.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-59 | 新增 `design/audit/lib/probe-rules.mjs`：`judgeNarrow(rows)` → `badDocOver / badOverRight / badClip / badFh / badPush / red`。`probe69-narrow.mjs` 只取读数与截图 |
+| P-60 | 同文件 `judgeFollow(steps, stillOpen, expectSteps=4)`：每步两条（主题、系统媒体模拟）+ 步数 + 收尾弹窗。`probe70-follow.mjs` 的 `step()` 只收集 `{label, dataTheme, sysDark, expectTheme, expectSysDark}` |
+| P-61 | `onbox-check.ps1` 抽 `Test-ExePath` / `Test-ThreeWinClose` / `Test-LaunchLine`；`-Exe` 不存在改为结论行 + JSON + `exit 1`；新增 `-SelfTest` |
+
+### 67.3 判据与反证
+
+| 判据 | 坏输入（必须红） | 好输入 |
+| --- | --- | --- |
+| `judgeNarrow` | 溢出 1px / 右越界 1px / 硬切无 title / `fh` 有字高度 0 / `fh` 空但有高度 / `fh` 塞「点开始」 | 空态一屏 0 命中 |
+| `judgeFollow` | 第 2 步仍浅色 / 第 4 步被钉住 / `sysDark` 不符 / 缺一步 / 弹窗没关 | 四步齐 + 弹窗关，0 条 |
+| `onbox -SelfTest` | 路径空、假路径；段 A 四条（alive / 99999 ms / 全 -1 / windowsAfter=2）；段 B 五条（visibleMs=350 / fgKept=False / offscreen=False / 空行 / 无 pid） | 真文件 + 真读数，0 条 |
+
+`judgeNarrow` 的自证还断言**不连带**：一种坏 row 只许被它对应那条判据抓到。自证进 `npm run build`。
+
+实测输出：
+- `[probe-rules] 自证通过：窄窗 6 种坏 row 各自判红（且不连带）、跟随 5 种坏输入各自判红；两组好输入 0 命中`
+- `[onbox-selftest] 通过：包路径 2 种坏输入、段 A 4 种坏读数、段 B 5 种坏读数各自判红；三组好读数 0 条 fails`
+- 前置失败路径实测：`-Exe C:\nope\fake-Transmutio.exe` → `[onbox] FAIL 1 条 / - 找不到包` + `onbox-failtest.json`（`pass:false`）+ 退出码 1
+
+### 67.4 门禁与机侧
+
+- `npm run build` 绿（新增一道 `probe-rules --self-test`）。
+- `npm run ship` **default=0 / skins=0**（172.4 s），`[structure-check]` default **135 对象 / 171 行**、skins **147 对象 / 183 行**，与 1.9.9 完全一致（零像素改动）。
+- `build:gpl` 303 s 一次成功：portable 8,062,976 B / `fdc4ed47…462d428`、msi 4,857,856 B / `799858b5…ec34b94`、setup 3,160,048 B / `78b5e0b5…b14d46`。
+- 机侧 `onbox-check.ps1 -Exe <1.9.10 官方包> -Round r110` **PASS**：三窗全关 `verdict=exited exitMs=1480 windowsAfter=0`；起包 `pid=137612 visibleMs=0 fgKept=True`；跟随系统 **10/10**；26 屏 @1054×610 五类红全 0（`noteTotal=30`、`fhEmpty=25`，与 1.9.9 一致）。
+
+### 67.5 本批不做
+
+- 不动界面：`ship` 对象数不变即为证。
+- 不新增探针：缺的是反证能力，不是覆盖面。
+- 不改发版流程与产物形态。

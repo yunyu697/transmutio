@@ -12,6 +12,7 @@
  * 用法：node design/audit/probe70-follow.mjs --json <读数文件> [--round 标签]
  */
 import { chromium } from "playwright-core";
+import { judgeFollow } from "./lib/probe-rules.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -73,14 +74,14 @@ if (!gotAppearance) {
   process.exit(1);
 }
 
+// 判据在 design/audit/lib/probe-rules.mjs（批 T / P-60）：每步主题对不对、媒体模拟是否真的生效
+// （sysDark 与期望不符 = setEmulatedMedia 没生效，这时「浅色通过」其实是假绿）、步数是否齐、弹窗是否关掉。
+// 那边有 --self-test：5 种坏输入各自判红。
 const steps = [];
-const checks = [];
 const step = async (label, expectTheme) => {
   const r = await read();
-  const ok = r.dataTheme === expectTheme;
-  steps.push({ label, ...r, expectTheme, ok });
-  checks.push({ label, ok });
-  console.log(`[${ok ? "ok  " : "FAIL"}] ${label}  data-theme=${r.dataTheme} sysDark=${r.sysDark}`);
+  steps.push({ label, ...r, expectTheme, expectSysDark: expectTheme === "dark" });
+  console.log(`[记  ] ${label}  data-theme=${r.dataTheme} sysDark=${r.sysDark}`);
 };
 
 // 1) 跟随系统 + 系统浅色
@@ -113,10 +114,9 @@ if (stillOpen) {
   await page.waitForTimeout(400);
   stillOpen = await page.evaluate(() => Boolean(document.querySelector(".settings-modal")));
 }
-checks.push({ label: "收尾：设置弹窗已关闭", ok: !stillOpen });
-console.log(`[${stillOpen ? "FAIL" : "ok  "}] 收尾：设置弹窗已关闭`);
+const { checks, fail } = judgeFollow(steps, stillOpen);
+for (const c of checks) console.log(`[${c.ok ? "ok  " : "FAIL"}] ${c.label}`);
 
-const fail = checks.filter((c) => !c.ok).map((c) => c.label);
 const summary = { round: ROUND, at: new Date().toISOString(), checks, steps, fail };
 fs.writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2), "utf8");
 console.log(

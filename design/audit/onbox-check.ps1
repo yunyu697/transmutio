@@ -4,28 +4,123 @@
 # 每段各自起包、各自记 pid、各自确认「窗口没露脸」。漏跑一段、或拿错 pid 关错实例，都要靠人盯。
 # 这里把三段收成一条命令：自己起包、自己收尾、自己汇总，任一段红就退出码 1。
 #
+# 批 T（P-61）：体检自己空转不会被发现——包路径写错走 throw（有退出码但没有结论行、没有 JSON）、
+# 段 A 读数全 -1 只累加几条没读数的 fails、段 B 抢了前台只判一列。现在把三种判定抽成纯函数
+# （Test-ExePath / Test-ThreeWinClose / Test-LaunchLine），并加 -SelfTest 喂坏读数必须红。
+#
 # 用法：
 #   pwsh -NoProfile -File design\audit\onbox-check.ps1 -Exe "<官方包路径>" [-Round r199] [-OutDir <目录>]
+#   pwsh -NoProfile -File design\audit\onbox-check.ps1 -SelfTest      # 不真起包，秒级
 #
 # 约定（与既有探针同口径）：
 #   · 全程屏幕外：两段起包都走 launch-behind.ps1，要求 visibleMs=0 且 fgKept=True；
 #   · 三窗全关与主窗路径是两条路，这里只跑「三窗全打」（旧 close-window.ps1 的口径，最脏的一条）；
 #   · 关窗统一走 close-window.ps1 的 WM_CLOSE，不用 Stop-Process 冒充正常关闭。
 param(
-  [Parameter(Mandatory = $true)][string]$Exe,
+  [string]$Exe = "",
   [string]$Round = "onbox",
   [string]$OutDir = "",
   [int]$CloseTimeoutsSec = 12,
-  [int]$ThreeWinBudgetMs = 8000
+  [int]$ThreeWinBudgetMs = 8000,
+  [switch]$SelfTest
 )
 $ErrorActionPreference = "Stop"
 $audit = $PSScriptRoot
+
+# ---------------------------------------------------------------- 判定（纯函数：只吃读数，不碰进程）
+function Test-ExePath([string]$path) {
+  if (-not $path) { return @("包路径为空（-Exe 必填）") }
+  if (-not (Test-Path -LiteralPath $path)) { return @("找不到包：$path") }
+  $item = Get-Item -LiteralPath $path
+  if ($item.Length -le 0) { return @("包是空文件（0 B）：$path") }
+  return @()
+}
+
+function Test-ThreeWinClose($a, [int]$budgetMs = 8000) {
+  $f = @()
+  if ($a.verdict -ne "exited") { $f += "A 三窗全关后进程没退出（verdict=$($a.verdict)）" }
+  if ($a.exitMs -lt 0) { $f += "A 退出耗时无读数" }
+  elseif ($a.exitMs -gt $budgetMs) { $f += "A 退出耗时 $($a.exitMs) ms 超过预算 $budgetMs ms" }
+  if ($a.windowsAfter -gt 0) { $f += "A 进程已退但还剩 $($a.windowsAfter) 个顶层窗口" }
+  if ($a.windowsAfter -lt 0) { $f += "A 没读到残留窗口数" }
+  return $f
+}
+
+function Test-LaunchLine([string]$line) {
+  if (-not $line) { return @("B 起包没拿到 pid 行") }
+  $f = @()
+  if ($line -notmatch 'pid=(\d+)') { $f += "B 起包行没有 pid" }
+  $mvm = [regex]::Match($line, 'visibleMs=(\d+)')
+  if (-not $mvm.Success) { $f += "B 起包行没有 visibleMs 读数" }
+  elseif ([int]$mvm.Groups[1].Value -ne 0) { $f += "B 起包时窗口在屏幕内 $($mvm.Groups[1].Value) ms" }
+  $mfk = [regex]::Match($line, 'fgKept=(\w+)')
+  if (-not $mfk.Success) { $f += "B 起包行没有 fgKept 读数" }
+  elseif ($mfk.Groups[1].Value -ne "True") { $f += "B 起包抢了前台（fgKept=$($mfk.Groups[1].Value)）" }
+  $mof = [regex]::Match($line, 'offscreen=(\w+)')
+  if (-not $mof.Success) { $f += "B 起包行没有 offscreen 读数" }
+  elseif ($mof.Groups[1].Value -ne "True") { $f += "B 起包没有挪出屏幕（offscreen=$($mof.Groups[1].Value)）" }
+  return $f
+}
+
+# ---------------------------------------------------------------- 自证：坏读数必须红，好读数 0 条
+if ($SelfTest) {
+  $bad = 0
+  $report = { param($msg) Write-Host "[onbox-selftest] 失败：$msg"; $script:bad++ }
+
+  $fake = Join-Path $env:TEMP "no-such-Transmutio-pack.exe"
+  if (@(Test-ExePath $fake).Count -eq 0) { & $report "假路径没判红" }
+  if (@(Test-ExePath "").Count -eq 0) { & $report "空路径没判红" }
+  if (@(Test-ExePath $PSCommandPath).Count -ne 0) { & $report "真文件被误判红" }
+
+  $goodA = @{ verdict = "exited"; exitMs = 1356; windowsAfter = 0 }
+  if (@(Test-ThreeWinClose $goodA).Count -ne 0) { & $report "段 A 好读数被误判红" }
+  $badA = @(
+    @{ verdict = "alive"; exitMs = 4000; windowsAfter = 0 },
+    @{ verdict = "exited"; exitMs = 99999; windowsAfter = 0 },
+    @{ verdict = "exited"; exitMs = -1; windowsAfter = -1 },
+    @{ verdict = "exited"; exitMs = 1356; windowsAfter = 2 }
+  )
+  foreach ($a in $badA) {
+    if (@(Test-ThreeWinClose $a).Count -eq 0) { & $report ("段 A 坏读数没判红：" + ($a | ConvertTo-Json -Compress)) }
+  }
+
+  $goodL = "pid=175332 rect=-8000,-8000,-6920,-7320 offscreen=True visibleMs=0 visibleSamples=0 positioned=744 reclaimed=0 stolen=False fgKept=True"
+  if (@(Test-LaunchLine $goodL).Count -ne 0) { & $report "段 B 好读数被误判红" }
+  $badL = @(
+    "pid=175332 offscreen=True visibleMs=350 visibleSamples=2 fgKept=True",
+    "pid=175332 offscreen=True visibleMs=0 fgKept=False",
+    "pid=175332 offscreen=False visibleMs=0 fgKept=True",
+    "",
+    "visibleMs=0 fgKept=True"
+  )
+  foreach ($l in $badL) {
+    if (@(Test-LaunchLine $l).Count -eq 0) { & $report "段 B 坏读数没判红：`"$l`"" }
+  }
+
+  if ($bad -gt 0) { Write-Host "[onbox-selftest] FAIL $bad 条"; exit 1 }
+  Write-Host "[onbox-selftest] 通过：包路径 2 种坏输入、段 A 4 种坏读数、段 B 5 种坏读数各自判红；三组好读数 0 条 fails"
+  exit 0
+}
+
+# ---------------------------------------------------------------- 前置：包必须真的在
+$pre = @(Test-ExePath $Exe)
+if ($pre.Count -gt 0) {
+  Write-Host "[onbox] FAIL $($pre.Count) 条"
+  foreach ($f in $pre) { Write-Host "  - $f" }
+  if ($OutDir) {
+    if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir | Out-Null }
+    @{ round = $Round; at = (Get-Date).ToString("o"); exe = $Exe; checks = @{}; fails = $pre; pass = $false } |
+      ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutDir "onbox-$Round.json") -Encoding utf8
+    Write-Host "[onbox] 读数：$(Join-Path $OutDir "onbox-$Round.json")"
+  }
+  exit 1
+}
+
 if (-not $OutDir) { $OutDir = Join-Path $env:TEMP ("onbox-" + (Get-Date -Format "yyyyMMdd-HHmmss")) }
 if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir | Out-Null }
 $shots = Join-Path $OutDir "shots"
 if (-not (Test-Path $shots)) { New-Item -ItemType Directory -Path $shots | Out-Null }
 
-if (-not (Test-Path -LiteralPath $Exe)) { throw "找不到包：$Exe" }
 $exeInfo = Get-Item -LiteralPath $Exe
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = "C:\Program Files\nodejs\node.exe" }
@@ -52,10 +147,7 @@ if ($p67line) {
   }
 }
 $checks["threeWindowClose"] = $a
-if ($a.verdict -ne "exited") { $fails += "A 三窗全关后进程没退出（verdict=$($a.verdict)）" }
-if ($a.exitMs -lt 0) { $fails += "A 退出耗时无读数" }
-elseif ($a.exitMs -gt $ThreeWinBudgetMs) { $fails += "A 退出耗时 $($a.exitMs) ms 超过预算 $ThreeWinBudgetMs ms" }
-if ($a.windowsAfter -gt 0) { $fails += "A 进程已退但还剩 $($a.windowsAfter) 个顶层窗口" }
+$fails += @(Test-ThreeWinClose $a -budgetMs $ThreeWinBudgetMs)
 
 # ---------------------------------------------------------------- 段 B：界面矩阵（跟随系统 + 26 屏）
 Write-Host "`n[onbox] B/2 起包（屏幕外）→ 跟随系统 → 26 屏"
@@ -64,13 +156,16 @@ try {
   $launch = & pwsh -NoProfile -File (Join-Path $audit "launch-behind.ps1") -Exe $Exe -Wait 14 -Keep -Width 1067 -Height 645 2>&1
   $launch | ForEach-Object { Write-Host "    $_" }
   $lline = ($launch | Where-Object { "$_" -match '^pid=(\d+)' } | Select-Object -First 1)
-  if (-not $lline) { throw "起包没拿到 pid 行" }
-  $bpid = [int]([regex]::Match("$lline", 'pid=(\d+)').Groups[1].Value)
-  $vm = [int]([regex]::Match("$lline", 'visibleMs=(\d+)').Groups[1].Value)
-  $fk = [regex]::Match("$lline", 'fgKept=(\w+)').Groups[1].Value
-  $checks["launch"] = @{ pid = $bpid; visibleMs = $vm; fgKept = $fk }
-  if ($vm -ne 0) { $fails += "B 起包时窗口在屏幕内 $vm ms" }
-  if ($fk -ne "True") { $fails += "B 起包抢了前台（fgKept=$fk）" }
+  if ($lline) { $bpid = [int]([regex]::Match("$lline", 'pid=(\d+)').Groups[1].Value) }
+  $fails += @(Test-LaunchLine "$lline")
+  if ($bpid -gt 0) {
+    $checks["launch"] = @{
+      pid = $bpid
+      visibleMs = [int]([regex]::Match("$lline", 'visibleMs=(\d+)').Groups[1].Value)
+      fgKept = [regex]::Match("$lline", 'fgKept=(\w+)').Groups[1].Value
+    }
+  }
+  if ($bpid -le 0) { throw "起包没拿到 pid，后面两段无法进行" }
 
   Write-Host "`n[onbox] B1 跟随系统四步（probe70）"
   $json70 = Join-Path $OutDir "probe70.json"
@@ -88,6 +183,9 @@ try {
   $checks["screens"] = @{ exit = $code69; line = "$summary69" }
   if ($code69 -ne 0) { $fails += "B2 26 屏矩阵红（probe69 exit=$code69）" }
 }
+catch {
+  $fails += "B 段异常中止：$($_.Exception.Message)"
+}
 finally {
   if ($bpid -gt 0) {
     Write-Host "`n[onbox] 收尾：关窗（close-window.ps1，pid=$bpid）"
@@ -100,7 +198,7 @@ finally {
 }
 
 # ---------------------------------------------------------------- 汇总
-$report = [ordered]@{
+$report2 = [ordered]@{
   round = $Round
   at = (Get-Date).ToString("o")
   exe = $exeInfo.FullName
@@ -111,7 +209,7 @@ $report = [ordered]@{
   pass = ($fails.Count -eq 0)
 }
 $jsonPath = Join-Path $OutDir "onbox-$Round.json"
-$report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $jsonPath -Encoding utf8
+$report2 | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $jsonPath -Encoding utf8
 
 Write-Host ""
 if ($fails.Count -eq 0) {
