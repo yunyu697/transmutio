@@ -336,19 +336,12 @@ fn ensure_on_screen(window: &WebviewWindow) {
 }
 
 fn geometry_path(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join("window-geometry.txt"))
+    crate::paths::data_root(app).map(|dir| dir.join("window-geometry.txt"))
 }
 
 /// 早于 `AppHandle` 的路径：Windows 的配置目录就是 `%APPDATA%\<identifier>`（与底色同一条路）。
 fn geometry_path_early() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|dir| {
-        PathBuf::from(dir)
-            .join(crate::flavor::Flavor::current().app_identifier())
-            .join("window-geometry.txt")
-    })
+    crate::paths::early_data_root().map(|dir| dir.join("window-geometry.txt"))
 }
 
 fn read(path: Option<PathBuf>) -> Option<Geometry> {

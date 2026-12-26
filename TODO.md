@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 74 · 进行中 0 · 待验收 0 · 已完成 72 · 挂账 2**
+统计：**待办 79 · 进行中 1 · 待验收 0 · 已完成 75 · 挂账 3**
 
 ---
 
@@ -117,3 +117,13 @@ eadout-rules --self-test 一道并绿） |
 | P-72 | `selftest-preview-gates.mjs` 的假 README 改为从 `scripts/preview-README.md` 派生 | 加退出码 key 只改真 README，自检自动跟随；坏样本改为「取真块改一个数字」仍红 1 | 已完成（`blockOf()` 抽 exit-codes / modes / overview 三块；坏样本换成 `bumpLastNumber()`；元自证 expect 64 → 66 条；全量自检 70 项通过） |
 | P-73 | `preview-README.md` 叙述数字按真值重写 + 新增 `<!-- overview -->` 机器块，`check-preview-docs` 对账 | 八项读数与代码/清单/封印一致；删一条 → 1；把 23 改 22 → 1 | 已完成（overview 八项 cards=23 key-lines=44 must-lines=140 list-version=9 inputs=78 structure-default=171 structure-skins=183 hooks=14 全绿；反证删条 / 改数各红 1；正文四处旧数改真值、三处「跑才知道」的量改为指向出处） |
 | P-74 | 1.10.2 首屏复查：暗色 + 窄窗两档机侧原图 | 官方 CLI 包起包 `visibleMs=0`/`fgKept=True`；两档图各一张，横向溢出与右越界 0 | 已完成（1080×680 起包 pid=189328 offscreen=True visibleMs=0 fgKept=True；两档 @1067×645 overX=0 overRight=0 clip=0，body 对比度 14.71 / 16.44；关窗 exitMs=107 残留 0） |
+
+## 十二、本批（批 Y：便携模式 + 托盘常驻 + 现状快照 → 2.0.0 · 进行中）
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-75 | 现状快照进 `audit-report` 顶部 `<!-- snapshot -->` 块并与 overview 同源对账 | 四项与派生源一致；改错一数 → 1；缺块 → 1 | 已完成（`check-preview-docs` 对账 `version=2.0.0 hooks=14 cards=23 inputs=78`，报告 3580→3620 行） |
+| P-76 | 便携模式：标记文件存在则数据落 exe 旁 `data\` | 带标记 `data\` 就位且 %APPDATA% 侧 mtime 不变；无标记回落（反证）；分发 zip 含标记 | 已完成（2.0.0 包：`portable=true`、五个数据文件全在 `<exe>\data`、`%APPDATA%` 零写入；无标记反证落 `<identifier>`；首版漏 `geometry_path`/`chrome_path` 两条运行时路径，同批第二次出包修正） |
+| P-77 | 托盘常驻：托盘图标 + 菜单 + 关闭偏好两选 | `available=true`；托盘偏好下关窗隐藏且进程存活；两条退出路径都真退出并落盘 | 已完成（`available=true`；设置页切「驻留托盘」→ 偏好写盘，关窗 `close-pass → close-to-tray` 且进程存活、窗口不可见；再启动一次窗口回来；`退出并中断` 137 ms、默认偏好关窗 135 ms 均真退出并落盘） |
+| P-78 | 安装版跨 major 并存（需模板分族 + 双版本实测） | 本批不做，挂账 | 挂账 |
+| P-79 | 2.0.0 发版落地 | CI 三绿 + 冒烟 + tag + Release 资产核验 + 交付 GET 核验 | 进行中 |

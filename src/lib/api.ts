@@ -9,6 +9,14 @@ export interface ToolLocation {
   exists: boolean;
 }
 
+/** 托盘接线状态（`tray_state` 的返回）：available 只在托盘真建起来时为真。 */
+export interface TrayState {
+  available: boolean;
+  closeAction: "exit" | "tray";
+  portable: boolean;
+  dataRoot: string | null;
+}
+
 export interface BuildFlags {
   /* U-132：`version` 已删（后端从没填过值）。版本真值是 ToolsInfo.ffmpegVersion。 */
   configuration: string;
@@ -882,5 +890,10 @@ export const api = {
   updateInstall: () => invoke<UpdateInstallResult>("update_install"),
   /** 关闭确认：「退出并中断」——置位后由后端真的关窗，这次不再拦。 */
   confirmExit: () => invoke<void>("confirm_exit"),
+  /** 关窗行为：exit（退出应用）/ tray（驻留托盘）。存后端数据根，不进 localStorage。 */
+  getCloseAction: () => invoke<"exit" | "tray">("get_close_action"),
+  setCloseAction: (action: "exit" | "tray") => invoke<void>("set_close_action", { action }),
+  /** 托盘接线状态 + 数据根：机侧探针只问这一处。 */
+  trayState: () => invoke<TrayState>("tray_state"),
   openHomepage: () => invoke<void>("open_homepage"),
 };

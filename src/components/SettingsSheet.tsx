@@ -122,12 +122,22 @@ export function SettingsSheet({
    * 现在只钉顶边 + 给到视口的高度上限，按钮不动、一屏能看满。
    */
   const [anchor, setAnchor] = useState<{ top: number; cap: number } | null>(null);
+  /* 关窗行为存在后端数据根（便携模式下跟着 exe 走），所以这里读一次、改一次都走后端命令；
+     读失败按旧语义「退出」显示，不让设置页因为一条偏好空转。 */
+  const [closeAction, setCloseAction] = useState<"exit" | "tray">("exit");
   /** 系统偏好是否深色：只用于「跟随系统」那行的解析结果，系统切换时跟着变。 */
   const [sysDark, setSysDark] = useState(systemPrefersDark);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   /** 打开前焦点在谁身上：关闭后要还回去，不能把键盘用户丢到主区某个方法按钮上。 */
   const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    void api
+      .getCloseAction()
+      .then((value) => setCloseAction(value === "tray" ? "tray" : "exit"))
+      .catch(() => setCloseAction("exit"));
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -548,6 +558,28 @@ export function SettingsSheet({
               <option value="none">什么都不做</option>
               <option value="open-folder">自动打开输出目录</option>
               <option value="shutdown">关机（需环境变量授权）</option>
+            </select>
+          </Field>
+          <Field
+            label="关闭窗口时"
+            help="驻留托盘时关窗只隐藏窗口：任务照常跑，托盘图标菜单里可以还原窗口或退出。无论选哪一项，「退出并中断」都是真退出。"
+          >
+            <select
+              className="select"
+              value={closeAction}
+              onChange={async (event) => {
+                const next = event.target.value === "tray" ? "tray" : "exit";
+                const prev = closeAction;
+                setCloseAction(next);
+                try {
+                  await api.setCloseAction(next);
+                } catch {
+                  setCloseAction(prev);
+                }
+              }}
+            >
+              <option value="exit">退出应用</option>
+              <option value="tray">驻留托盘</option>
             </select>
           </Field>
         </div>

@@ -101,10 +101,7 @@ fn apply(window: &WebviewWindow, theme: &str, bg: &str, caption: &str) -> Result
 }
 
 fn chrome_path(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join("window-chrome.txt"))
+    crate::paths::data_root(app).map(|dir| dir.join("window-chrome.txt"))
 }
 
 /// 记住最近一次的窗口配色，供下次启动在首帧之前使用；失败不影响主题切换本身。
@@ -120,11 +117,7 @@ fn save_chrome(app: &tauri::AppHandle, theme: &str, bg: &str, caption: &str) {
 
 /// 早于 `AppHandle` 的路径：Windows 的配置文件目录就是 `%APPDATA%\<identifier>`。
 fn early_chrome_path() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|dir| {
-        PathBuf::from(dir)
-            .join(crate::flavor::Flavor::current().app_identifier())
-            .join("window-chrome.txt")
-    })
+    crate::paths::early_data_root().map(|dir| dir.join("window-chrome.txt"))
 }
 
 fn read_chrome_file(path: Option<PathBuf>) -> (String, String, String) {

@@ -3,7 +3,6 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
-use tauri::Manager;
 use tokio::process::Command;
 
 use crate::tools::ToolsInfo;
@@ -599,10 +598,7 @@ fn fingerprint_of(info: &ToolsInfo) -> String {
 }
 
 fn cache_path(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join("capabilities.json"))
+    crate::paths::data_root(app).map(|dir| dir.join("capabilities.json"))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -919,11 +915,9 @@ pub async fn detect(
         .or_else(|| video_encoders.iter().find(|e| e.available))
         .map(|e| e.id.clone());
     let mut decode_accels = Vec::new();
-    let sample_dir = app
-        .path()
-        .app_data_dir()
+    let sample_dir = crate::paths::data_root(app)
         .map(|d| d.join("probe"))
-        .unwrap_or_else(|_| std::env::temp_dir());
+        .unwrap_or_else(std::env::temp_dir);
     match decode_enc {
         Some(enc) => {
             let sample = make_decode_sample(&ffmpeg, &enc, &sample_dir).await;

@@ -675,10 +675,9 @@ fn downloads_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn pending_path(app: &AppHandle) -> PathBuf {
-    app.path()
-        .app_data_dir()
+    crate::paths::data_root(app)
         .map(|p| p.join("updates").join("pending.json"))
-        .unwrap_or_else(|_| {
+        .unwrap_or_else(|| {
             std::env::temp_dir()
                 .join("transmutio-updates")
                 .join("pending.json")

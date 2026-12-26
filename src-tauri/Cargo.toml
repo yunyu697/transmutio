@@ -1,7 +1,7 @@
 [package]
 name = "transmutio"
 default-run = "transmutio"
-version = "1.10.2"
+version = "2.0.0"
 description = "Transmutio · 跨平台多媒体转换"
 authors = ["Transmutio"]
 edition = "2021"
@@ -58,7 +58,7 @@ required-features = ["dev-tools"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 # 单实例：第二次启动把命令行参数转交给已运行的实例后自己退出，避免两套队列抢同一输出目录。

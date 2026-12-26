@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 pub const MANIFEST_JSON: &str = include_str!("../resources/tools-manifest.json");
 pub const PROGRESS_EVENT: &str = "tools-download-progress";
@@ -1031,10 +1031,8 @@ pub async fn download_tool(
     package_id: String,
     source_id: Option<String>,
 ) -> Result<LandedTool, String> {
-    let app_data = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("无法定位应用数据目录：{e}"))?;
+    let app_data =
+        crate::paths::data_root(&app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
     let flavor = Flavor::current();
     let emitter = app.clone();
     let result = tokio::task::spawn_blocking(move || {

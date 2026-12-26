@@ -217,6 +217,9 @@ if (process.env.PORTABLE !== "0") {
     const portableName = `${mergedConfig.productName}_${pkgVersion}_x64-portable${exeSuffix}`;
     const portableTarget = join(distDir, portableName);
     copyFileSync(portableSource, portableTarget);
+    // 便携标记：与 exe 同目录出现时数据落 `<exe 目录>\data`（见 src-tauri/src/paths.rs）。
+    // 分发 zip 必须把它和 exe 打进同一个目录，否则解压后又回到 %APPDATA% 那一套。
+    writeFileSync(join(distDir, "Transmutio.portable"), "portable\n");
     artifacts.push({
       file: portableTarget,
       name: portableName,

@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -281,10 +281,8 @@ pub async fn install_ffmpeg_files(
     expected_sha256: Option<String>,
     allow_gpl: bool,
 ) -> Result<tools::ToolsInfo, String> {
-    let app_data = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("无法定位应用数据目录：{e}"))?;
+    let app_data =
+        crate::paths::data_root(&app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
     let flavor_now = flavor::Flavor::current();
     let dev_override = flavor::allow_gpl_effective(allow_gpl);
     let info = tokio::task::spawn_blocking(move || {

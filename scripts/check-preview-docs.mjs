@@ -191,6 +191,43 @@ if (!ovBlock) {
   }
   if (!problems.length) notes.push(`规模 ${Object.entries(overview).map(([k, v]) => `${k}=${v}`).join(" ")}`);
 }
+// —— 现状快照：报告头部那四行，与 overview 同源（版本另从 package.json 读）——
+// 报告是历史文档，各章节里的数字是当时的事实，不改；这里只钉住「现在是哪个版本、
+// 几道门禁、多少卡、多少输入」——读报告的人不会把旧版本当现行件。
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+const snapshotWanted = {
+  version: String(pkg.version ?? ""),
+  hooks: String(overview.hooks),
+  cards: String(overview.cards),
+  inputs: String(overview.inputs),
+};
+const SNAPSHOT_DOC = path.join(ROOT, "design", "audit-report-1.5.2.md");
+if (!fs.existsSync(SNAPSHOT_DOC)) {
+  problems.push("design/audit-report-1.5.2.md 不存在，现状快照无处对账");
+} else {
+  const snapDoc = fs.readFileSync(SNAPSHOT_DOC, "utf8");
+  const snapBlock = snapDoc.match(/<!--\s*snapshot\s*([\s\S]*?)-->/);
+  if (!snapBlock) {
+    problems.push("报告里没有 <!-- snapshot … --> 块（现行版本 / 门禁道数 / 规模要机器可读）");
+  } else {
+    const docSnap = {};
+    for (const line of snapBlock[1].split("\n")) {
+      const m = line.match(/^\s*([a-z-]+)\s*:\s*([0-9][0-9.]*)\s*$/);
+      if (m) docSnap[m[1]] = m[2];
+    }
+    for (const [k, want] of Object.entries(snapshotWanted)) {
+      const got = docSnap[k];
+      if (got === undefined) problems.push(`现状快照缺 ${k}（实际是 ${want}）`);
+      else if (got !== want) problems.push(`snapshot.${k}：报告写 ${got}，实际是 ${want}`);
+    }
+    for (const k of Object.keys(docSnap)) {
+      if (!(k in snapshotWanted)) problems.push(`现状快照里有 ${k}，check-preview-docs 不认这一项`);
+    }
+    if (!problems.length) {
+      notes.push(`快照 ${Object.entries(snapshotWanted).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+    }
+  }
+}
 if (problems.length) {
   console.log(`[docs] 不通过 ${problems.length} 处：`);
   for (const p of problems) console.log(`  ${p}`);

@@ -6,6 +6,18 @@
 - 采集方式：CDP 接真包 `--remote-debugging-port=9222`，逐面板 DOM + 计算样式采样，不用 mock
 - 版本基线：commit `27ee8fb`（tag `v1.5.2` 指 `11b62d0`，两者仅差 Cargo.lock 与控制台诊断）
 
+## 现行件（机器对账）
+
+这一节只放「现在是什么」，不放「当时是多少」——各章节里的数字是那批的事实，不改。这四行由 `check-preview-docs.mjs` 与 `scripts/preview-README.md` 的 `<!-- overview -->` 同源对账：版本读 `package.json`，门禁道数数 `scripts/hooks/pre-push`，卡数与输入数读预览卡清单与封印；任何一处对不上，推送就被拦。
+
+<!-- snapshot
+version: 2.0.0
+hooks: 14
+cards: 23
+inputs: 78
+-->
+
+规模明细（档位、must、结构行数）不在这里重复，见 `scripts/preview-README.md` 的 overview 块。
 ## 1. 概览
 
 | 项 | 值 |
@@ -3566,3 +3578,43 @@ PLAN §三 新增第 7 条：**含反引号的文本一律用单引号 here-stri
 - 不把「自检项数」自动化（要跑 50 s 才知，放进 `guard` 是纯浪费）；
 - 不重构 `check-preview-docs` 已有的两段，只加第三段；
 - 不升版本、不出包、不动界面：产品代码零改动，1.10.2 仍是现行件，复查直接用它。
+## 七十二、批 Y（2.0.0）：便携模式 + 托盘常驻 + 现状快照
+
+### 72.1 为什么两块同批
+
+两条需求各自都不大，但共用同一件事：**数据落哪**。便携模式改的是「哪个目录算数据根」，托盘常驻要记「关窗算不算退出」这条偏好——偏好放错地方，便携就是假的（设置跟着 `%APPDATA%` 走，换个目录就丢）。所以先立数据根，再让偏好落在数据根里，两块一批做完才有可验收的对象。
+
+### 72.2 三块
+
+1. **U-184 数据根单一判定**：新建 `src-tauri/src/paths.rs`，三档优先级（`TRANSMUTIO_DATA_DIR` → exe 旁 `Transmutio.portable` 标记 → `%APPDATA%\<identifier>`），分 `early_data_root()`（panic hook、建窗之前）与 `data_root(app)` 两个入口，全仓 13 处调用点替换；`build-flavor.mjs` 归档便携包后写标记。
+2. **U-185 托盘常驻**：新建 `src-tauri/src/tray.rs`（偏好文件、三条命令、托盘菜单与左键还原），`shutdown.rs` 加 `quit()` 与「关窗是退出还是收起」的分流，设置页「任务与输出」加「关闭窗口时」两选，默认仍是退出。
+3. **U-186 现状快照**：`check-preview-docs.mjs` 新增 `<!-- snapshot -->` 四项对账（version / hooks / cards / inputs），报告顶部「现行件（机器对账）」小节。
+
+### 72.3 两条自己踩的坑
+
+**判据的行窗口**：给 `CloseRequested` 加分流的直觉写法是「先判断要不要隐藏、再落盘」，这把 `close_sequence(` 推出了 `close-lands-first` 的固定行窗口——自家判据红，连自证（好输入应当 0 命中）也一起失败。正解是反过来：**先落盘，再决定要不要隐藏**。判据没错，错的是顺序。
+
+**便携只改了一半**：第一版只把「建窗之前」的路径换成便携根，`geometry_path` / `chrome_path` 两条运行时路径仍在用 `app.config_dir()`。静态上「13 处替换完成、残留只有 paths.rs 自身」看着很干净，机侧逐文件核对才露出来：`<exe>\data` 里少了 `window-geometry.txt` 与 `window-chrome.txt`，`%APPDATA%` 侧反而多了两次写入。修完同批第二次出包（本批未交付过），复测五个文件全在程序目录旁、appData 零写入。
+
+### 72.4 机侧读数（2.0.0 官方 CLI 包，1080×680）
+
+| 项 | 读数 |
+| --- | --- |
+| 便携档 | `portable=true`、`dataRoot=<exe>\data`、五个数据文件全在程序目录旁、`%APPDATA%` 零写入 |
+| 反证（无标记） | 不建 `<exe>\data`，落 `%APPDATA%\app.transmutio.desktop.gpl` |
+| 托盘接线 | `tray_state().available=true`；切「驻留托盘」→ 偏好文件 `tray` |
+| 关窗（托盘偏好） | `close-pass pending=0 history=true geometry=true` → `close-to-tray`，进程存活、窗口不可见 |
+| 还原 | 再启动一次：窗口可见、第二实例自行退出 |
+| 退出并中断 | 137 ms，`close-pass`（无 `close-to-tray`）→ `ExitRequested` → `Exit` |
+| 默认偏好关窗 | 135 ms 真退出，语义与 1.10.2 一致 |
+| 结构 | default 135 对象 / 171 行、skins 147 对象 / 183 行，`--judge` 两段 0 漂移 |
+
+### 72.5 版本为什么是 2.0.0
+
+`version-sync` 的规则是**每段上限 10**：`1.10.2` 之后 patch 与 minor 都到顶，`1.11.0` 被直接判「minor 段 11 超过上限 10」拒绝，只能进 major。语义上并没有破坏性变更，纯属版本号空间用尽——这也让 P-78（跨 major 并存安装）从「想象中的需求」变成真实场景：装过 1.10.2 的机器再装 2.0.0，MSI 的 upgradeCode 与安装目录目前都是同一族。
+
+### 72.6 本批不做
+
+- **P-78 跨 major 并存**：需要定制 WiX / NSIS 模板分族（upgradeCode + 安装目录），且必须双版本同机实测，挂账；
+- 不做托盘气泡通知、不做「最小化到托盘」（只做关窗一条路径）；
+- 不改主题持久化位置：主题仍走 WebView2 的 localStorage + `window-chrome.txt` 首帧兜底，本批不动。

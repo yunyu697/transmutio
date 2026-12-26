@@ -5970,7 +5970,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-26T01:33:42.658Z",
+  "updatedAt": "2026-12-26T23:14:08.987Z",
   "env": {
     "default": {
       "platform": "win32-x64",
@@ -6002,44 +6002,6 @@
     }
   },
   "history": [
-    {
-      "at": "2026-12-24T02:05:14.189Z",
-      "mode": "default",
-      "via": "accept",
-      "head": "d8e8a2a",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "159",
-        "node": "22.23.2"
-      },
-      "changeCount": 2,
-      "changes": [
-        "水印 加入后（未启用）.btnTitle  \"水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」\" → \"水印素材没选：右栏开启开关并选一张图\"",
-        "裁剪 自定义（整幅起手）.btnTitle  \"裁剪窗越界或宽高为 0：先在右栏把矩形改到源图内，按钮才会变成「开始裁剪」\" → \"裁剪窗越界：右栏把矩形改到源图内\""
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
-    {
-      "at": "2026-12-24T02:08:28.430Z",
-      "mode": "skins",
-      "via": "accept",
-      "head": "d8e8a2a",
-      "env": {
-        "platform": "win32-x64",
-        "chromeMajor": "159",
-        "node": "22.23.2"
-      },
-      "changeCount": 2,
-      "changes": [
-        "水印 加入后（未启用）.btnTitle  \"水印未启用或没选素材：先在右栏开启并选图，按钮会变成「开始加水印」\" → \"水印素材没选：右栏开启开关并选一张图\"",
-        "裁剪 自定义（整幅起手）.btnTitle  \"裁剪窗越界或宽高为 0：先在右栏把矩形改到源图内，按钮才会变成「开始裁剪」\" → \"裁剪窗越界：右栏把矩形改到源图内\""
-      ],
-      "envForced": false,
-      "envDiff": null,
-      "note": null
-    },
     {
       "at": "2026-12-24T16:57:16.103Z",
       "mode": "default",
@@ -6444,6 +6406,38 @@
       "envForced": false,
       "envDiff": null,
       "note": null
+    },
+    {
+      "at": "2026-12-26T23:11:07.689Z",
+      "mode": "default",
+      "via": "update",
+      "head": "b687593",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "26.15.1"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "envForced": false,
+      "envDiff": null,
+      "note": "无字段变化（初始化 history 或重定环境）"
+    },
+    {
+      "at": "2026-12-26T23:14:08.987Z",
+      "mode": "skins",
+      "via": "update",
+      "head": "b687593",
+      "env": {
+        "platform": "win32-x64",
+        "chromeMajor": "159",
+        "node": "26.15.1"
+      },
+      "changeCount": 0,
+      "changes": [],
+      "envForced": false,
+      "envDiff": null,
+      "note": "无字段变化（初始化 history 或重定环境）"
     }
   ]
 }

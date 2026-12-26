@@ -12,6 +12,7 @@ pub mod flavor;
 pub mod flavor_check;
 pub mod headless;
 mod jobs;
+pub mod paths;
 pub mod peaks;
 pub mod preset;
 pub mod preview;
@@ -20,6 +21,7 @@ mod setup;
 pub mod setup_check;
 pub mod shutdown;
 pub mod tools;
+pub mod tray;
 pub mod updater;
 pub mod window_chrome;
 pub mod window_geometry;
@@ -86,7 +88,7 @@ fn deliver_open_paths(app: &AppHandle, paths: Vec<String>) {
     let _ = app.emit(OPEN_PATHS_SIGNAL, ());
 }
 
-fn focus_main_window(app: &AppHandle) {
+pub fn focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -548,10 +550,8 @@ fn flavor_info() -> serde_json::Value {
 
 #[tauri::command]
 fn save_diagnostics(app: AppHandle, text: String) -> Result<String, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("无法定位应用数据目录：{e}"))?
+    let dir = crate::paths::data_root(&app)
+        .ok_or_else(|| "无法定位应用数据目录".to_string())?
         .join("logs");
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建日志目录失败：{e}"))?;
     let stamp = std::time::SystemTime::now()
@@ -569,9 +569,7 @@ fn save_diagnostics(app: AppHandle, text: String) -> Result<String, String> {
 fn install_panic_hook() {
     use std::io::Write;
 
-    let dir = std::env::var_os("APPDATA")
-        .map(|p| PathBuf::from(p).join(flavor::Flavor::current().app_identifier()))
-        .unwrap_or_else(std::env::temp_dir);
+    let dir = crate::paths::early_data_root().unwrap_or_else(std::env::temp_dir);
     let log_path = dir.join("crash.log");
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -639,18 +637,22 @@ pub fn run(open_paths: Vec<String>) {
             window_chrome::apply_saved_chrome(&handle);
             // 尺寸与位置同理在创建前已写进配置，这里只做可见性兜底 + 接管拖动事件。
             window_geometry::install(&handle);
+            // 托盘：建不起来不拦启动（tray_state().available 会把这条接线判红）。
+            if let Err(e) = tray::install(&handle) {
+                shutdown::trace(&handle, &format!("tray-install-failed {e}"));
+            }
             let shared = app.state::<Arc<AppState>>().inner().clone();
             let boot_handle = handle.clone();
             let boot_state = shared.clone();
             // 任务列表跨重启：先把历史读回来（排队/运行中的标成中断），再接写盘通道。
             // 放在调度器之前：这样第一帧 list_jobs 就已经带历史，不会先闪一下空列表。
-            if let Ok(dir) = handle.path().app_data_dir() {
+            if let Some(dir) = crate::paths::data_root(&handle) {
                 let history_path = jobs::history_path(&dir);
                 let (_restored, rx) = jobs::install_history(&shared, history_path.clone());
                 tauri::async_runtime::spawn(jobs::history_writer(shared.clone(), history_path, rx));
             }
             tauri::async_runtime::spawn(async move {
-                if let Ok(dir) = boot_handle.path().app_data_dir() {
+                if let Some(dir) = crate::paths::data_root(&boot_handle) {
                     *boot_state.log_dir.lock().await = Some(dir.join("logs"));
                 }
                 let info = tools::resolve(&boot_handle, None);
@@ -730,7 +732,10 @@ pub fn run(open_paths: Vec<String>) {
             updater::update_install,
             updater::open_homepage,
             window_chrome::set_window_chrome,
-            shutdown::confirm_exit
+            shutdown::confirm_exit,
+            tray::get_close_action,
+            tray::set_close_action,
+            tray::tray_state
         ])
         .build(context)
         .expect("error while running tauri application")

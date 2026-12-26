@@ -67,7 +67,7 @@ pub fn pending_jobs(app: &AppHandle) -> usize {
 /// 「单实例隐藏窗被关时 `RunEvent::ExitRequested` 到底有没有发出来」——这条路径
 /// 桌面点不到（隐藏窗没有可见表面），只能靠文件留痕事后判读。
 pub fn trace(app: &AppHandle, line: &str) {
-    let Ok(dir) = app.path().app_data_dir() else {
+    let Some(dir) = crate::paths::data_root(app) else {
         return;
     };
     let _ = std::fs::create_dir_all(&dir);
@@ -158,6 +158,33 @@ pub fn handle(window: &Window, event: &WindowEvent) {
         &app,
         &format!("close-pass pending={pending} history={history_ok} geometry={geometry_ok}"),
     );
+
+    // 托盘偏好：确认过「退出并中断」的走真退出，其余只隐藏。落盘已经在上面做完，
+    // 所以隐藏后从托盘还原，任务列表与窗口几何还是关之前的样子。
+    if !confirmed && crate::tray::current(&app) == crate::tray::CloseAction::Tray {
+        api.prevent_close();
+        let _ = window.hide();
+        trace(&app, "close-to-tray");
+    }
+}
+
+/// 托盘菜单的「退出」：落盘顺序与关窗放行同一条，然后真退。
+pub fn quit(app: AppHandle) {
+    if let Some(state) = app.try_state::<ShutdownState>() {
+        state.confirm();
+    }
+    let (history_ok, geometry_ok) = close_sequence(
+        || {
+            let state = app.state::<std::sync::Arc<crate::jobs::AppState>>();
+            crate::jobs::flush_history_now(state.inner())
+        },
+        || crate::window_geometry::flush_now(&app),
+    );
+    trace(
+        &app,
+        &format!("tray-quit history={history_ok} geometry={geometry_ok}"),
+    );
+    app.exit(0);
 }
 
 /// 前端确认「退出并中断」后调用：置位并真的关窗（这次会放行）。
