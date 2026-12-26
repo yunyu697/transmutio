@@ -3233,3 +3233,44 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 
 - **磁盘满被读成依赖问题。** 第一次 `build:gpl` 报 `error[E0463]: can't find crate for 'tauri'` / `tauri_plugin_opener`，看着像 feature 或依赖树的事；手动复现才拿到真因 `rustc-LLVM ERROR: IO failure on output stream: no space on device`——D 盘只剩 0.39 GB。处置：删 `src-tauri/target/debug/incremental`（25.75 GB，cargo 增量缓存、可再生），重跑一次成功。**记得看磁盘，不要先怀疑 feature。**
 - **探针收尾没断言，「关掉」其实是没关。** `probe70` 首版收尾用 `.ibtn[title="设置"]` 关设置弹窗——弹窗开着时那颗按钮在遮罩后面，点了不生效；紧接着跑 `probe69` 的 26 张截图全被设置弹窗盖住（读数仍是主区几何，但截图不能当证据）。修法：收尾先 `Escape`、不行再点弹窗里的 `aria-label="关闭设置"`，最后**断言 `.settings-modal` 不存在**，并加进 checks（现在 5 条）。
+## 六十六、批 S：1.9.9 判据常设化与上机一键体检
+
+### 66.1 基线（为什么这批不是界面活）
+
+1.9.8 的四块改完，界面侧的四类判据与三条机侧探针全绿。剩下的缺口不在像素上，而在「谁来盯着」：
+
+| 缺口 | 现状 | 一旦退化的表现 |
+| --- | --- | --- |
+| 退出兜底没人盯 | `shutdown.rs:90-99` 只有两行（留痕 + `arm_exit_watchdog`），`cargo test` 只钉时长区间 | 重构删掉那一行，源码判据/tsc/ship/CI 全绿，直到又有人碰到「关不掉」 |
+| 空态底栏没断言 | 11 处 `.fh` 空态返回 `""`，`.fh:empty` 不占位；源码判据只有 `fh-push`（禁句式） | 往空态塞一句「确认后点「开始」」时，`fh-push` 管句式、没人管高度 |
+| 机侧取证要拼三段 | `probe67` / `probe70` / `probe69` 各自起包、各自记 pid、各自看 `visibleMs` | 漏跑一段、拿错 pid 关错实例，读数还是「绿的」 |
+
+### 66.2 三块改
+
+- **P-55 `scripts/check-shutdown-watchdog.mjs`**（进 `npm run build`，`--self-test` 模式）：`watchdog-armed`（`ExitRequested` 分支必须留痕 + 挂兜底）、`watchdog-not-exit`（`Exit` 分支不许挂）、`watchdog-once`（`EXIT_WATCHDOG.swap(true` + `process::exit(0)`）、`watchdog-window`（800–3000 ms）、`close-lands-first`（`CloseRequested` 必须调 `close_sequence(`）。解析前剥注释。
+- **P-57 `probe69-narrow.mjs` 增 `badFh`**：`fh === ""` → 高度必须 0；`fh !== ""` → 高度必须 > 0。probe69 从「只打读数」改成有退出码（任一红即 1）。
+- **P-56 `design/audit/onbox-check.ps1`**：段 A `probe67`（三窗全打，预算 8 s，JSON 落 `p67-onbox.json`）；段 B `launch-behind -Keep` → `probe70` → `probe69` → `close-window`；`finally` 保证中途抛错也关窗；汇总 `checks/fails/pass` 到 `onbox-<round>.json`。
+
+### 66.3 判据与反证
+
+- 新判据自证 5 种坏输入各自判红：摘兜底 / 挪到 `Exit` / `load` 换 `swap` / 窗口改 400 / `close_sequence` 改名。好输入 0 命中。自证跟构建一起跑（`[shutdown] 通过` + `[shutdown] 自证通过：好输入 0 处；坏输入 5 种各自判红`）。
+- `probe69` 的 `badFh` 与既有 `badPush` 互补：前者管「有没有字 / 高度搭不搭」，后者管「字里别催人点按钮」。
+- 门禁：`npm run build` 全链过（六道源码判据 + 新判据自证 + tsc + vite）；`npm run ship` `default=0 / skins=0`（168.2 s），`[structure-check]` 通过，对象数与 1.9.8 完全一致（default 135/171、skins 147/183）——本批零像素改动。
+
+### 66.4 机侧读数（1.9.9 官方包，`onbox-check.ps1 -Round r199` 一次跑完）
+
+| 段 | 读数 | 判 |
+| --- | --- | --- |
+| A 三窗全关 | `posted=3 verdict=exited exitMs=1356 windowGoneMs=139 mainAlive=False windowsAfter=0 threads=0` | PASS（预算 8000 ms） |
+| B 起包 | `pid=175332 visibleMs=0 visibleSamples=0 offscreen=True stolen=False fgKept=True` | PASS（屏幕外、没抢前台） |
+| B1 跟随系统 | 四步 `data-theme` light→dark→dark→light + 收尾弹窗已关 = **5/5** | PASS |
+| B2 26 屏 @1054×610 | 横向溢出 0 / 右越界 0 / 硬切 0 / 常驻说明 **30 段** / 催点按钮 0 屏 / **底栏空高不互斥 0 屏** / 底栏留空 25 屏 | PASS |
+| 收尾 | `closed pid=175332 windows=1 waitedMs=100`，无残留实例 | PASS |
+
+`probe69` 里唯一有字的那屏是「音视频混流」：`fh=17px "未选视频 · 未选音频"` —— 有文本、高度非 0，正好是 `badFh` 互斥断言的另一侧样本（其余 25 屏 `fh=0px (空)`）。
+
+### 66.5 本批不做
+
+- P-58「25 屏底栏留空」不作主题：25 屏都是空态，`.fh` 空串 + 高度 0 是 1.9.7 定的设计；有文件态底栏本来就有读数。这条已由 `badFh` 接管。
+- P-13 / P-14 继续挂账（包型不变、便携包用完就关）。
+- 不动界面：`ship` 对象数与本版一致即为证。

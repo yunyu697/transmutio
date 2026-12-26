@@ -196,3 +196,32 @@
 - P-48 / P-49 → `probe69` 26 屏常驻说明 **33 → 30 段**（3 段预设 `why` 归零、编码器句「可以使用」已删），其余判据与 1.9.7 持平。
 - P-50 → 新增 `probe70-follow.mjs`，**5/5 通过**（四步明暗 + 收尾弹窗已关），已作为每包机侧判据。
 - 本批踩到两件事，都进了坑台账：磁盘满时 rustc 报 `E0463 can't find crate`（真因 D 盘 0.39 GB）；探针收尾「关弹窗」没有断言，害得后续 26 张截图全被设置弹窗盖住。
+## 十、批 S · 1.9.9 判据与上机工具（3 项改 + 1 类判据）
+
+### 10.1 基线现象
+
+- **兜底没人盯（P-55）**：`src-tauri/src/shutdown.rs:90-99` 的 `trace_run_event` 里，`ExitRequested` 分支做两件事——留痕、`arm_exit_watchdog(app)`。1.9.8 的机侧读数（`probe67` 三窗全关 `exitMs=1494`、trace 有 `exit-watchdog fired`）只能证明「这一次是好的」。源码侧没有任何判据，`cargo test` 只钉了时长区间（`exit_watchdog_window_is_safe`）。
+- **空态底栏没断言（P-57）**：`src/panels/*.tsx` 共 11 处 `.fh`，空态都返回 `""`（例：`CompositePanels.tsx:335-345`），`.fh:empty` 不占位。源码判据只有 `check-head-line.mjs` 的 `fh-push`（禁「后点开始」这类句式），管不了「空态该不该有字」「有字时高度对不对」。
+- **机侧取证要拼三段（P-56）**：一批要跑 `probe67-close.ps1`（三窗全关）、`launch-behind.ps1` + `probe70-follow.mjs`（跟随系统）、`probe69-narrow.mjs`（26 屏），每段自己起包、自己记 pid，`visibleMs=0 / fgKept=True` 要人逐段看。
+
+### 10.2 改法
+
+1. **P-55**：新增 `scripts/check-shutdown-watchdog.mjs`，进 `npm run build` 链（`--self-test` 模式）。五条规则：`watchdog-armed` / `watchdog-not-exit` / `watchdog-once` / `watchdog-window`（800–3000 ms）/ `close-lands-first`（`CloseRequested` 必须调 `close_sequence(`）。解析前先剥注释，避免把注释里的反例判红。
+2. **P-57**：`design/audit/probe69-narrow.mjs` 增 `badFh`：`fh === ""` 时 `fhH` 必须为 0、否则必须 `> 0`；与 `docOverX / overRight / clipped / badPush` 一起计入退出码（此前 probe69 只打读数、不设退出码）。
+3. **P-56**：新增 `design/audit/onbox-check.ps1 -Exe <包> [-Round] [-OutDir]`：段 A 跑 `probe67`（三窗全打，预算 8 s）；段 B 用 `launch-behind.ps1 -Keep -Width 1067 -Height 645` 起包 → `probe70` → `probe69` → `close-window.ps1` 收尾；汇总 `checks` / `fails` / `pass` 到 `onbox-<round>.json`，任一条红退出码 1。`finally` 保证中途抛错也关窗。
+
+### 10.3 判据与反证
+
+- `check-shutdown-watchdog` 自证 5 种坏输入（摘兜底 / 挪到 `Exit` / 换 `load` 去掉去重 / 窗口改 400 / 改名 `close_sequence`）各自判红；好输入 0 命中。**自证跟构建一起跑**，判据自己坏掉不会装作全绿。
+- `probe69` 的 `badFh` 反证：把某屏 `.fh` 空态改成返回一句「确认后点「开始」」——`badPush` 与 `badFh` 应同时红（前者管句式、后者管高度）。
+- `onbox-check` 自身：段 A 的三窗预算从 3 s 放到 8 s（兜底 1.2 s + 落盘余量），段 B 起包必须 `visibleMs=0 / fgKept=True`。
+
+### 10.4 顺序
+
+量基线（1.9.8 官方包跑一次旧三段，读数作对照）→ 三块改 → 新判据自证 → `cargo test` / `npm run build` → `npm run ship` → 官方 CLI 出包 → `onbox-check.ps1` 一次跑完 → 台账 / 报告 / 发行说明 → 提交推送 → CI 三绿 → tag → Release。
+
+### 10.5 本批不做
+
+- P-58（「25 屏底栏留空」）不作主题：全是空态，空态高度 0 是 1.9.7 的设计，已由 P-57 的互斥断言接管。
+- P-13（共存安装）/ P-14（托盘常驻）继续挂账：包型不变、便携包用完就关，收益不明。
+- 不动界面：本批没有一处像素改动，`ship` 的对象数（135/171、147/183）与 1.9.8 完全一致即为证。

@@ -178,6 +178,12 @@ for (const [g, methods] of GROUPS) {
 // 批 Q 的机侧判据：底栏不许再出现「催人点开始」的拎句（与源码判据 fh-push 同口径）。
 const PUSH = /(?:后点「开始|后开始|再点「?开始)/;
 
+// 批 S（P-57）：读数与高度互斥——空串时高度必须 0（`.fh:empty` 不占位），有文本时高度必须 > 0。
+// 空态返 `""` 是批 Q 定的设计；以前没人断言，所以往空态塞一句「催人点开始」也能全绿。
+const badFh = rows
+  .filter((r) => (r.fh === "" ? r.fhH !== 0 : !(r.fhH > 0)))
+  .map((r) => `${r.g}/${r.m}:fh="${r.fh.slice(0, 16)}" h=${r.fhH}`);
+
 const summary = {
   round: ROUND,
   at: new Date().toISOString(),
@@ -189,12 +195,17 @@ const summary = {
   badClip: rows.filter((r) => r.clipped.length).map((r) => `${r.g}/${r.m}:${r.clipped.length}`),
   noteTotal: rows.reduce((a, r) => a + r.notes.length, 0),
   badPush: rows.filter((r) => PUSH.test(r.fh)).map((r) => `${r.g}/${r.m}:${r.fh.slice(0, 24)}`),
+  badFh,
   fhEmpty: rows.filter((r) => !r.fh).length,
   rows,
 };
 fs.writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2), "utf8");
 console.log(
   `\n[${ROUND}] ${rows.length} 屏 @${summary.vw}x${summary.vh}｜横向溢出 ${summary.badDocOver.length}｜右越界 ${summary.badOverRight.length}｜` +
-    `硬切 ${summary.badClip.length}｜常驻说明 ${summary.noteTotal} 段｜底栏催点按钮 ${summary.badPush.length} 屏｜底栏留空 ${summary.fhEmpty} 屏\n读数：${JSON_OUT}`,
+    `硬切 ${summary.badClip.length}｜常驻说明 ${summary.noteTotal} 段｜底栏催点按钮 ${summary.badPush.length} 屏｜底栏空高不互斥 ${summary.badFh.length} 屏｜底栏留空 ${summary.fhEmpty} 屏\n读数：${JSON_OUT}`,
 );
+if (summary.badDocOver.length || summary.badOverRight.length || summary.badClip.length || summary.badPush.length || summary.badFh.length) {
+  console.error(`[${ROUND}] 红：docOverX ${summary.badDocOver.length} / overRight ${summary.badOverRight.length} / clip ${summary.badClip.length} / push ${summary.badPush.length} / fh ${summary.badFh.length}`);
+  process.exitCode = 1;
+}
 await b.close();
