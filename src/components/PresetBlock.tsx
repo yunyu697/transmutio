@@ -70,13 +70,15 @@ export function PresetBlock({
   }, [edit?.id]);
 
   /**
-   * 说明行只在有内容时占一行（U-72）。
-   * 以前这里常驻「选一个预设，参数会一次改好，之后仍可手改」——那是操作说明，
-   * 预设 chip 本身已经把这套动作摆齐了；没有选中也没有错误时不渲染，省掉一行空话。
+   * 说明行只在有内容时占一行（U-72），且只放「改名 / 错误 / 一个预设都没有」三种状态。
+   * 选中预设时不再把 `scene.why` 铺一行（P-48）：chip 本身已经写着选中的是哪一档，
+   * 「这一档为什么这么选」属于悬停解释，留在 chip 的 title 里就够了。
    */
   const hintText = edit
     ? edit.error ?? `改名 ${edit.draft.trim().length}/${SCENE_NAME_MAX} · 回车保存，Esc 取消`
-    : activeScene?.why ?? (scenes.length ? "" : "无预设");
+    : scenes.length
+      ? ""
+      : "无预设";
 
   const menuEntries = (scene: Scene): MenuEntry[] => {
     const entries: MenuEntry[] = [];

@@ -444,7 +444,7 @@ function AudioTranscode({
               <div className={`note ${encoderReady ? "" : "warn"}`}>
                 {caps
                   ? encoderReady
-                    ? `${encoderCap?.label ?? formatSpec.encoders[0]} · 试编通过，可以使用。`
+                    ? `${encoderCap?.label ?? formatSpec.encoders[0]} · 试编通过。`
                     : `${formatSpec.label} 编码器不可用：${encoderCap?.reason ?? "当前 FFmpeg 构建未包含该编码器"}。`
                   : "正在探测本机编码能力…"}
               </div>

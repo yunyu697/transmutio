@@ -3162,3 +3162,74 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 - 本机官方 CLI 产物（验收口径）：portable 8,061,952 B / `8efa6047…0702c7c`、msi 4,861,952 B / `9e2b143f…50aa9`、setup 3,159,872 B / `5160b56c…1f637`。分发包 `Transmutio-GPL-1.9.7-portable-win-x64.zip` 3,954,839 B / `af52018c…bd09e6`，上传后 GET 200 + `application/zip` + 字节与 sha256 一致。
 - 机侧原图两张上传并核验（200 / `image/png` / 字节与 sha 一致）：`p70-conv-files.png` 246,366 B、`p70-seq-empty.png` 179,053 B。
 - 坑台账：DT-2334（后台 `git push` 的 `sh` 找不到）、DT-2335（纯文案改动的源码清点是候选集合，完成条件是新包逐屏读数）、DT-2336（报告对照表不填没实测的估数），`save.ps1` 后「未推送提交数：0」、共 **2305** 条 DT。
+## 六十五、批 R（1.9.8）：退出兜底 + 预设说明行 + 跟随系统判据
+
+### 65.1 两条诊断（在 1.9.7 官方包上只读）
+
+**（一）「33 段常驻说明」不是一批的量。**
+
+`probe69-narrow.mjs` 在 1.9.7 于 `$env:TEMP\r198-diag\narrow.json` 留的 26 屏读数，按 `rows[].notes[].t` 逐条拆开：
+
+| 类别 | 段数 | 真身 | 处置 |
+| --- | --- | --- | --- |
+| 主区空态正文 | 23 屏各 1 段 | `EmptyHint`「把文件拖进窗口，或点右下「加入文件」」（批 L 定的合规空态，每屏只说一次） | 保留 |
+| 预设档位解释 | 3 段 | `scenes.ts` 的 `why`，被 `PresetBlock` 常驻铺在参数栏下一行（「多图合成，0.2 秒一帧」/「平台通用的播出响度，后端按 EBU R128 归到 -16 LUFS」/「听感还清楚，时长直接砍掉三分之一」） | **收（P-48）** |
+| 编码器状态 | 1 段 | 「LAME · MP3 · 试编通过，可以使用。」与 Field 的 tag「可用」重复 | **收评价（P-49）** |
+| checkbox label | 1 段 | 「保留元数据（EXIF/ICC）」是控件标签，不是说明 | 不动 |
+| 空态 hint | 1 段 | 「先拖进一个视频，再拖进一条音轨」（音视频混流的空态出口） | 不动 |
+
+所以「33 段」不适合当批主题——可议的只有 4 段，其中 3 段同一处代码（`PresetBlock` 的 `activeScene?.why`）。
+
+**（二）「跟随系统」三条读数全绿，不复现。**
+
+1.9.7 官方包屏幕外起（`pid=109936`，1080×680，`visibleMs=0 fgKept=True`），`design/audit/temp-r199.mjs` 点设置 → 外观与语言切档，外部用 `DwmGetWindowAttribute(20)` 读原生 `DWMWA_USE_IMMERSIVE_DARK_MODE`：
+
+| 档位 | `immersiveDark` | `data-theme` | `sysDark` |
+| --- | --- | --- | --- |
+| 跟随系统 | 0（未强制） | 由系统解析 | false |
+| 手选深色 | 1 | dark | false |
+| 再回跟随系统 | **0** | **light** | false |
+
+外加 CDP `Emulation.setEmulatedMedia` 三态（浅 / 深 / 先钉深色再回跟随）：`data-theme` 依次 light → dark → light，`pinnedBug=false`。四条一致，**「跟随系统」在 Web 层与原生 DWM 层都跟随，没有被钉住**。此前只有人眼看，没有判据——这才是缺口，转成 P-50。
+
+口径说明：`Emulation.setEmulatedMedia` 只覆盖渲染层 media query，因此上面判的是**应用自己那条链路**（`matchMedia` → `syncTheme` → `data-theme` + `set_window_chrome`）；WebView2 在真机系统切换时会不会派发 `prefers-color-scheme` change 属宿主行为，本批不改，也不为了取证去改用户桌面外观（那是一次真实的系统写操作）。
+
+### 65.2 三块
+
+- **P-47 退出兜底**：`shutdown.rs` 新增 `arm_exit_watchdog(app)`——`RunEvent::ExitRequested` 之后 1.2 s 仍未走到 `Exit` 就 `trace` 一行 `exit-watchdog fired` 并 `process::exit(0)`。落盘已在 `CloseRequested` 的关闭链路里做完（`close_sequence`），兜底只负责「别再挂着」；正常路径 150 ms 退，线程随之消失不会误伤。时长抽成 `pub const fn exit_watchdog_ms() -> u64`，单测钉 0.8–3 s 区间。
+- **P-48 预设说明行**：`PresetBlock` 的 `hintText` 去掉 `activeScene?.why`，`.ph` 只在「改名 / 名字错误 / 一个预设都没有」三种状态出现；`why` 仍留在 chip 的 `title`（悬停可看，自定义预设还拼上「右键或 F2 可重命名」）。
+- **P-49 编码器状态行**：「`${label} · 试编通过，可以使用。`」→「`${label} · 试编通过。`」，只报状态，不再给评价。
+
+### 65.3 判据
+
+- **P-50 新增 `design/audit/probe70-follow.mjs`**：四步判据（跟随+系统浅色→浅色 / 跟随+系统深色→深色 / 手选深色→深色 / 回跟随+系统浅色→浅色），系统态用 `Emulation.setEmulatedMedia` 模拟，收尾清模拟并把档位留在「跟随系统」；任一 FAIL 退出码 1。这是「跟随系统」第一次有每包必跑的判据。
+- 回归面：`cargo test --lib` 217 条（关闭链路 4 条，含新增的窗口区间）；`probe69-narrow.mjs` 26 屏的 `notes` 里 3 段预设 `why` 归零，其余判据与 1.9.7 持平；`check-head-line` 的 `fh-push` 不误判。
+### 65.4 机侧读数（1.9.8 官方包）
+
+出包：`npm run build:gpl` 一次成功（`[tauri build (gpl)] 完成（556s）`），portable **8,062,976 B** / `66462470962986a9667c808e66959b4ef9ce2e748ee42c193654b659d1ea4dc5`、msi 4,861,952 B / `09220264d1fb214877c4ff885c5df83fb6b9433e52dd6e5cc5d155f673ad28af`、setup 3,161,228 B / `843298a146205ddb8e04417eae4bcdf8474c3a788c34ce315b6aa5af1ade6656`。
+
+**P-47 三窗全关（`probe67-close.ps1` 默认全打）**
+
+| 阶段 | 读数 |
+| --- | --- |
+| 起包 | `pid=174944 rect=-8000,-8000,-6600,-7120 offscreen=True visibleMs=0 visibleSamples=0 fgKept=True` |
+| 顶层窗口 | 3 个：`Tauri Window`（主窗）/ `app.transmutio.desktop.gpl-sic`（单实例隐藏窗）/ `Tao Thread Event Target` |
+| 结果 | `posted=3 verdict=exited exitMs=1494 windowGoneMs=278 mainAlive=False windowsAfter=0 threads=0` |
+| trace | `close-pass pending=0 history=true geometry=true` → `run-event ExitRequested` → `exit-watchdog fired`（距 ExitRequested **1202 ms**） |
+
+1.9.6 同一条路径是 `window-closed-process-alive` + 进程挂 30 线程。兜底窗口设 1200 ms，实测 1202 ms 触发、1494 ms 进程消失。
+
+**P-47 回归（主窗路径，`-Assert`）**：`PASS 关闭主窗后进程已退出（exitMs=267，预算 3000 ms）`，trace 是 `close-pass → ExitRequested → Exit` —— 正常路径没被兜底碰到。
+
+**P-50 跟随系统（`probe70-follow.mjs`）**：**5/5 通过** —— 跟随+系统浅色 → `light`；跟随+系统深色 → `dark`；手选深色 → `dark`；回跟随+系统浅色 → `light`（未被钉住）；收尾「设置弹窗已关闭」。起包 `pid=53864 visibleMs=0 fgKept=True`。
+
+**P-48 / P-49（`probe69-narrow.mjs` 26 屏 @1067×645）**：横向溢出 0 / 右越界 0 / 硬切 0 / **常驻说明 33 → 30 段** / 底栏催点按钮 0 屏 / 底栏留空 25 屏（与 1.9.7 持平）。30 段明细：23 段「把文件拖进窗口，或点右下「加入文件」」+ 3 段「LAME · MP3 · 试编通过。」+ 1 段「把视频拖进窗口…」+ 1 段「把图片拖进窗口…」+ 1 段「保留元数据（EXIF/ICC）」+ 1 段「先拖进一个视频，再拖进一条音轨」。**3 段预设 `why` 归零**，编码器句已无「可以使用」。
+
+机侧原图两张（`design/audit/samples/`，不入库）：
+- `p71-preset.png`（174,086 B）「图片压缩」：预设 1「网页配图」，chip 下面不再有一行解释。
+- `p71-audio-enc.png`（175,997 B）「音频转 MP3」展开其余参数：5 个预设 chip 无解释行，编码器 tag「可用」+ 状态行「LAME · MP3 · 试编通过。」
+
+### 65.5 本批两处自错（已入坑台账）
+
+- **磁盘满被读成依赖问题。** 第一次 `build:gpl` 报 `error[E0463]: can't find crate for 'tauri'` / `tauri_plugin_opener`，看着像 feature 或依赖树的事；手动复现才拿到真因 `rustc-LLVM ERROR: IO failure on output stream: no space on device`——D 盘只剩 0.39 GB。处置：删 `src-tauri/target/debug/incremental`（25.75 GB，cargo 增量缓存、可再生），重跑一次成功。**记得看磁盘，不要先怀疑 feature。**
+- **探针收尾没断言，「关掉」其实是没关。** `probe70` 首版收尾用 `.ibtn[title="设置"]` 关设置弹窗——弹窗开着时那颗按钮在遮罩后面，点了不生效；紧接着跑 `probe69` 的 26 张截图全被设置弹窗盖住（读数仍是主区几何，但截图不能当证据）。修法：收尾先 `Escape`、不行再点弹窗里的 `aria-label="关闭设置"`，最后**断言 `.settings-modal` 不存在**，并加进 checks（现在 5 条）。

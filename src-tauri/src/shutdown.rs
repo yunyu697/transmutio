@@ -86,13 +86,39 @@ pub fn trace(app: &AppHandle, line: &str) {
     }
 }
 
-/// `RunEvent` 留痕（P-46 取证用）。
+/// `RunEvent` 留痕（P-46 取证用），顺手挂退出兜底（P-47）。
 pub fn trace_run_event(app: &AppHandle, event: &tauri::RunEvent) {
     match event {
-        tauri::RunEvent::ExitRequested { .. } => trace(app, "run-event ExitRequested"),
+        tauri::RunEvent::ExitRequested { .. } => {
+            trace(app, "run-event ExitRequested");
+            arm_exit_watchdog(app);
+        }
         tauri::RunEvent::Exit => trace(app, "run-event Exit"),
         _ => {}
     }
+}
+
+/// 退出兜底的等待窗口：短了会截断关闭链路的落盘，长了用户等不到。
+pub const fn exit_watchdog_ms() -> u64 {
+    1200
+}
+
+static EXIT_WATCHDOG: AtomicBool = AtomicBool::new(false);
+
+/// P-47：`ExitRequested` 发出来了、进程却停在那里（三窗全关时只有请求没有 `Exit`）。
+///
+/// 落盘已经在 `CloseRequested` 的关闭链路里做完，这里只负责「别再挂着」：
+/// 到点还没走到 `Exit` 就自己走人。正常退出 150 ms 就退了，线程随之消失，不会误伤。
+pub fn arm_exit_watchdog(app: &AppHandle) {
+    if EXIT_WATCHDOG.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(exit_watchdog_ms()));
+        trace(&app, "exit-watchdog fired");
+        std::process::exit(0);
+    });
 }
 
 /// 挂在 `Builder::on_window_event` 上：拦一次关闭，或放行并落盘。
@@ -149,7 +175,7 @@ pub fn confirm_exit(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod shutdown_tests {
-    use super::close_sequence;
+    use super::{close_sequence, exit_watchdog_ms};
 
     #[test]
     fn history_lands_before_geometry() {
@@ -201,5 +227,16 @@ mod shutdown_tests {
         assert!(history_ran, "几何失败也不能让历史没跑");
         assert!(h);
         assert!(!g);
+    }
+
+    #[test]
+    fn exit_watchdog_window_is_safe() {
+        // 兜底是「到点强退」，时长两侧都有代价：
+        // 太短会在关闭链路的落盘还没写完时把进程带走，太长用户看着窗口没了进程还在。
+        let ms = exit_watchdog_ms();
+        assert!(
+            (800..=3000).contains(&ms),
+            "兜底窗口要在 0.8–3 s 之间，实际 {ms} ms"
+        );
     }
 }
