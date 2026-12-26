@@ -355,10 +355,12 @@ export function SequencePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnq
         busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
           !plan
-            ? "按文件名编号成片，加入图片后核对前缀、编号与张数"
+            ? /* 空态底栏留空（U-159）：「按文件名编号成片」标题问号里已经说过，
+                 加文件后核对前缀编号张数是操作步，不该常驻底栏。 */
+              ""
             : blocked
               ? "序列读不通：按上面红条改文件名或尺寸策略，否则后端会直接拒单"
-              : `${plan.count} 张 · ${lenText} · ${plan.target ? dims(plan.target.w, plan.target.h) : "画幅待定"} · 看过校验再点开始`
+              : `${plan.count} 张 · ${lenText} · ${plan.target ? dims(plan.target.w, plan.target.h) : "画幅待定"}`
         }
         staged={{
           count: files.length,
@@ -442,7 +444,7 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
       <div className="wb-main">
         <div className="wb-head">
           <h1>视频转图片序列</h1>
-          <Help>按秒抽帧 · 逐帧导出为图片 · 整批一个任务；填了命名模板就整批连续编号</Help>
+          <Help>按秒抽帧 · 逐帧导出为图片 · 整批一个任务 · 命名模板决定连续编号 · 加进视频后这里先给分辨率、时长与将出的张数</Help>
         </div>
         {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
         {video && plan ? (
@@ -537,10 +539,11 @@ export function FramesPanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnque
         busyLabel={starting ? "入队中…" : "读取中…"}
         hint={
           !plan
-            ? "加入视频后显示分辨率、时长与将出的张数"
+            ? /* 空态底栏留空（U-159）：这里会说「预览将给什么」，属说明，已并进标题问号。 */
+              ""
             : fpsBroken
               ? `每秒帧数 ${params.fps} 不在 1–60：改成整数再开始，否则后端会拒单`
-              : `${scopeText} · ${params.format.toUpperCase()} · 看过样张再点开始`
+              : `${scopeText} · ${params.format.toUpperCase()}`
         }
         staged={{
           count: files.length,
@@ -725,7 +728,7 @@ export function CollagePanel({ outputDir, ffmpegReady, onChangeOutputDir, onEnqu
         busyLabel={starting ? "正在入队…" : "读取中…"}
         hint={
           files.length
-            ? `${files.length} 张 · 画布 ${dims(canvas.w, canvas.h)} · ${params.cols}×${rows} 格 · 确认版式后点「开始拼图」`
+            ? `${files.length} 张 · 画布 ${dims(canvas.w, canvas.h)} · ${params.cols}×${rows} 格`
             /* 空态不写「拖图片进来」：主区空态已经说过一次，底栏再说一遍是同一句话占两处。 */
             : ""
         }
@@ -993,7 +996,7 @@ export function ExifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
                   ? "拍摄时间没填全：补齐年月日与时分才会写"
                   : fieldCount === 0
                     ? "还没填字段：上栏填一项，卡上会列出将要写的标签"
-                    : `${files.length} 张 · 只写副本 · 看过「EXIF 写入单」再点开始`
+                    : `${files.length} 张 · 只写副本`
         }
         staged={{
           count: files.length,
@@ -1167,7 +1170,7 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
             : blocked
               ? "按钮先按住不动：把上面标红的移出清单，剩下的才能转"
               : files.length
-                ? `${files.length} 张 · 只写副本 · 看过「AVIF 去向」再点开始`
+                ? `${files.length} 张 · 只写副本`
                 : ""
         }
         staged={{

@@ -510,7 +510,7 @@ export function ImagePanel({
           <EmptyHint
             icon="image"
             text={EMPTY_TEXT}
-            help="加进图片后这里按当前参数排预览：转换看目标格式与体积去向，压缩看省下多少，缩放与裁剪看画幅，加水印看落点，GIF 看帧序与体积。"
+            help="加进图片后这里按当前参数排预览：转换看目标格式与体积去向，压缩看省下多少，缩放与裁剪看画幅，加水印看落点，GIF 看帧序与体积。预览是空跑，看过确认无误再点底栏的开始按钮才真出活。"
           />
         )}
       </div>
@@ -1078,14 +1078,11 @@ export function ImagePanel({
             <span className="fh-stop">{attention}</span>
           ) : totals.count ? (
             <>
+              {/* 底栏只报读数，不推着人去点按钮：底栏右侧那颗按钮本来就写着「开始…」，
+                  以前这里还跟一句「确认预算后点「开始压缩」」，同一件事说两遍（U-158）。
+                  「预览看过了再点开始」这层意思归方法问号（见下方的 help）。 */}
               共 <b>{totals.count}</b> 张 · 源文件 {bytes(totals.bytes)}
               {totals.duration ? ` · 时长 ${dur(totals.duration)}` : ""}
-              {compressPreview ? " · 确认预算后点「开始压缩」" : ""}
-              {resizePreview ? " · 确认画幅后点「开始缩放」" : ""}
-              {watermarkPreview ? " · 确认落点后点「开始加水印」" : ""}
-              {cropPreview ? " · 确认裁剪窗后点「开始裁剪」" : ""}
-              {convertPreview ? " · 确认格式去向再点「开始转换」" : ""}
-              {gifPreview ? " · 确认帧序与时长后点「开始生成 GIF」" : ""}
             </>
           ) : (
             /* 空态不重复主区那句「拖图片进来」：底栏在无文件时留空，`.fh:empty` 不占位。 */

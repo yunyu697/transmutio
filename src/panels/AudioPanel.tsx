@@ -1159,7 +1159,9 @@ function AudioMergePanel({
               {usable.length ? ` · 已选 ${usable.length} 个文件` : ""}
             </>
           ) : (
-            `至少添加 2 个文件后开始${action}`
+            /* 空态不推人去点按钮（U-159）：还没够文件时按钮自己写着「加入文件」，
+               点它是选文件；禁用原因在按钮 title 里。这里留一句操作叮嘱只多一处噪音。 */
+            ""
           )}
         </div>
       </div>
@@ -1492,7 +1494,8 @@ function AudioTrimPanel({
               <b style={{ color: "var(--ds-color-text-2)" }}>{bytes(estimate.bytes)}</b>
             </>
           ) : (
-            "添加文件并填写有效区间后开始"
+            /* 同 U-159：缺文件时按钮是「加入文件」，区间提示归参数栏的越界态，底栏不写操作叮嘱。 */
+            ""
           )}
         </div>
       </div>

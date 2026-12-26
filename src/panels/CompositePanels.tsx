@@ -338,7 +338,9 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
               已选 {usable.length} 个文件 · 合计时长 {dur(duration)} · 顺序即拼接顺序
             </>
           ) : (
-            "至少选择 2 个文件；文件顺序决定拼接顺序"
+            /* 空态不写「至少选择 2 个文件；文件顺序决定拼接顺序」（U-159）：按钮自己写着
+               「加入文件」，title 里已说「按顺序选择要拼接的视频」；顺序语义有文件时那句「顺序即拼接顺序」再说。 */
+            ""
           )}
         </div>
       </div>
