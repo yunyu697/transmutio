@@ -75,4 +75,5 @@ P-01 ~ P-46 见 `design/PLAN-1.9.md` 第一节待办总表（批次 A~Q 全部 �
 
 本批不做：不动界面（`ship` 对象数应与 1.9.9 一致）；不新增探针（现有三支够用）；不动发版流程。
 
+**发版落地（2026-12-26 20:31）**：提交 `4d11522` → CI `51945253269` 三绿 + 预览冒烟 `51945253272` → tag `v1.9.10` → Release `51946274420` 全绿，**23 资产 / 204,738,373 B**。坑台账 DT-2427 / DT-2428 已入库（未推送 0）。
 **读数**：`npm run build` 绿（新增 `probe-rules --self-test` 一道）；`npm run ship` **default=0 / skins=0**（172.4s），`[structure-check]` default **135 对象 / 171 行**、skins **147 对象 / 183 行**（与 1.9.9 完全一致，本批零像素改动）；官方 CLI `build:gpl` 303s 一次成功：portable **8,062,976 B** / `fdc4ed47630b562b17ccf0016eb969ddf9676467e02125e32b2e79a9f462d428`、msi 4,857,856 B / `799858b59cae7fda04a552c86c15e891d3b3a421d4b69224a9d4162c7ec34b94`、setup 3,160,048 B / `78b5e0b5bc26571022b99c12b58ed90abd6b543045ef69492272694addb14d46`；机侧一条命令 `onbox-check.ps1 -Round r110` **PASS**：三窗全关 `exitMs=1480 windowsAfter=0`、起包 `visibleMs=0 fgKept=True`、跟随 **10/10**、26 屏 @1054×610 五类红全 0（常驻说明 30 段 / 底栏留空 25 屏，与 1.9.9 一致）。
