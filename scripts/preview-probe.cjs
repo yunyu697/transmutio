@@ -670,92 +670,68 @@ const __SEC_LAP = () => {
 
   // --gate：提交前门禁。不启浏览器，只看「上一份报告」还作不作数：报告要比源码新、dist 要比源码新、
   // 基线一致、无页面报错。它不负责「改完到哪一步」，所以四条路各自给一句下一步。
+  // --gate：提交前门禁。不启浏览器，只看「上一份报告」还作不作数。
+  // 判定本身在 scripts/lib/gate-rules.cjs（纯函数，带 --self-test）：11 个出口与它们的先后
+  // 顺序是承诺的一部分，放在纯函数里才能对「两条同时成立时报前者」做顺序反证。
   if (ARGS.has("--gate")) {
-    if (!fs.existsSync(REPORT)) {
-      console.error(`[gate] 没有报告：${REPORT}`);
-      console.error(`[gate] 先跑 npm run build && ${MODE === "skins" ? "npm run verify:preview:skins" : "npm run verify:preview"}。`);
-      process.exit(GATE_EXIT.missing);
-    }
-    const saved = JSON.parse(fs.readFileSync(REPORT, "utf8"));
-    if (saved.mode && saved.mode !== MODE) {
-      console.error(`[gate] 报告是 mode=${saved.mode}，本次是 mode=${MODE}；两份报告不能混判（default 用 npm run verify:preview，skins 用 :skins）。`);
-      process.exit(GATE_EXIT.mode);
-    }
+    const { judgeGate } = require("./lib/gate-rules.cjs");
+    const hasReport = fs.existsSync(REPORT);
+    const saved = hasReport ? JSON.parse(fs.readFileSync(REPORT, "utf8")) : {};
     const baseline = fs.existsSync(EXPECT) ? JSON.parse(fs.readFileSync(EXPECT, "utf8")) : { modes: {} };
-    if (!baseline.modes?.[MODE]) {
-      console.error(`[gate] 基线缺失：mode=${MODE} 还没有基线。`);
-      console.error("[gate] 先跑 npm run verify:preview -- --update 生成基线。");
-      process.exit(GATE_EXIT.missing);
+    const envAllowed = !!process.env.PROBE_ALLOW_ENV_MISMATCH;
+    const hasBaseline = !!baseline.modes?.[MODE];
+    const state = {
+      mode: MODE,
+      reportPath: REPORT,
+      hasReport,
+      savedMode: saved.mode,
+      hasBaseline,
+      envAllowed,
+      envDiff: hasReport && hasBaseline && !envAllowed ? envMismatch(saved, baseline) : null,
+      envForced: !!saved.envForced,
+      envAllowedDiff: saved.envAllowedDiff || [],
+      savedGeneratedAt: saved.generatedAt,
+      reportGeneratedAt: Date.parse(saved.generatedAt || 0),
+      savedJudgeStamp: saved.judgeStamp,
+      judgeStampAt: Date.parse(saved.judgeStamp || 0),
+      stampUi: null,
+      stampAll: null,
+      distStamp: null,
+      errs: null,
+      diffs: null,
+      registryIssues: null,
+    };
+    // 纯函数不自己 stat：走到需要时间戳 / 漂移读数的关卡时回一个 deferred，这里补齐再来。
+    for (;;) {
+      const v = judgeGate(state);
+      if (v.deferred === "stamps") {
+        const st = sourceStamps();
+        state.stampUi = st.ui;
+        state.stampAll = st.all;
+        continue;
+      }
+      if (v.deferred === "dist") {
+        state.distStamp = Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs);
+        continue;
+      }
+      if (v.deferred === "diff") {
+        const captures = capturesOf(saved.lines ?? []);
+        const errs = saved.errors ?? [];
+        const diffs = [];
+        walkDiff(baseline.modes[MODE], captures, "", diffs);
+        state.errs = errs;
+        state.diffs = diffs;
+        state.registryIssues = registryIssues(captures);
+        say(`[gate] 报告 ${saved.generatedAt}  mode=${MODE}  采集 ${Object.keys(captures).length} 对象  页面报错 ${errs.length}`);
+        for (const e of errs) say(`  报错 ${e}`);
+        continue;
+      }
+      for (const l of v.lines) {
+        if (l.stream === "out") say(l.text);
+        else console.error(l.text);
+      }
+      process.exit(v.code);
     }
-
-    const envDiff = process.env.PROBE_ALLOW_ENV_MISMATCH ? null : envMismatch(saved, baseline);
-    if (envDiff) {
-      console.error(`[gate] 这份报告与基线不是同一个环境产的：${envDiff.join("；")}`);
-      console.error("[gate] 几何/颜色只在同环境内可比。要么在基线那台机上重跑，要么在本机重建基线：");
-      console.error("[gate]   npm run verify:preview:update" + (MODE === "skins" ? "  （或 :accept:skins）" : ""));
-      console.error("[gate] 确实要比（例如临时换浏览器排查）：PROBE_ALLOW_ENV_MISMATCH=1 npm run verify:preview:gate");
-      process.exit(GATE_EXIT.env);
-    }
-    // 采集时强行忽略了环境戳：这份报告里的数不是「同环境可比」的数，不能悄悄当合格。
-    // 要么回同环境重测，要么这次也明确再按一次开关——同一个键按两次，中间这一步才看得出是「我知道」。
-    if (saved.envForced && !process.env.PROBE_ALLOW_ENV_MISMATCH) {
-      console.error(`[gate] 这份报告是「强制忽略环境戳」产出的：${(saved.envAllowedDiff || []).join("；") || "（未记录差异）"}`);
-      console.error("[gate] 它只能当排障线索，不能当合格证。按以下之一处理：");
-      console.error("[gate]   ① 回到基线那台环境重跑并重建基线：npm run verify:preview:update");
-      console.error("[gate]   ② 确实要在本机放行这一次：PROBE_ALLOW_ENV_MISMATCH=1 npm run verify:preview:gate" + (MODE === "skins" ? "（skins 用 --skins）" : ""));
-      process.exit(GATE_EXIT.env);
-    }
-    if (saved.envForced) {
-      say(`[gate] 注意：这份报告的环境戳是强制忽略的（${(saved.envAllowedDiff || []).join("；") || "未记录差异"}），本次 gate 也带了同一个开关，按「明确放行」处理。`);
-    }
-    const stamp = sourceStamps();
-    const generated = Date.parse(saved.generatedAt || 0);
-    if (!(generated >= stamp.ui)) {
-      console.error(`[gate] 报告早于源码：报告 ${saved.generatedAt}，最新源码改动 ${new Date(stamp.ui).toISOString()}`);
-      console.error("[gate] 旧报告不能判合格：先 npm run build && npm run verify:preview 重跑。");
-      process.exit(GATE_EXIT.staleReport);
-    }
-    // 判据（探针 / 校验模块 / 清单）比报告新时，不必重测：同一份报告按新尺子重判一次即可
-    const judged = Date.parse(saved.judgeStamp || 0);
-    if (!(judged >= stamp.all)) {
-      console.error(`[gate] 报告是按旧判据判的：判据 ${new Date(stamp.all).toISOString()}，报告判于 ${saved.judgeStamp || "（无记录）"}`);
-      console.error(`[gate] 界面没变、只是尺子变了：npm run verify:preview:judge${MODE === "skins" ? ":skins" : ""}（秒级，不启浏览器）`);
-      process.exit(GATE_EXIT.staleReport);
-    }
-    const distStamp = Math.floor(fs.statSync(path.join(DIST, "index.html")).mtimeMs);
-    if (distStamp < stamp.ui) {
-      console.error(`[gate] dist 早于源码：dist ${new Date(distStamp).toISOString()}，源码 ${new Date(stamp.ui).toISOString()}`);
-      console.error("[gate] 量的是旧界面：先 npm run build 再跑 verify:preview。");
-      process.exit(GATE_EXIT.staleDist);
-    }
-
-    const captures = capturesOf(saved.lines ?? []);
-    const errs = saved.errors ?? [];
-    const diffs = [];
-    walkDiff(baseline.modes[MODE], captures, "", diffs);
-    say(`[gate] 报告 ${saved.generatedAt}  mode=${MODE}  采集 ${Object.keys(captures).length} 对象  页面报错 ${errs.length}`);
-    for (const e of errs) say(`  报错 ${e}`);
-    const regIssues = registryIssues(captures);
-    if (regIssues.length) {
-      say(`[gate] 预览卡注册表不通过 ${regIssues.length} 处：`);
-      for (const s of regIssues.slice(0, 20)) say(`  ${s}`);
-      say("[gate] 新卡要同时写上三样：根节点 data-pv、scripts/preview-cards.json 登记、至少一条采集行。");
-      process.exit(GATE_EXIT.registry);
-    }
-    if (!diffs.length && !errs.length) {
-      say("[gate] 通过：报告比源码新、基线一致、无页面报错。可以提交。");
-      process.exit(GATE_EXIT.pass);
-    }
-    if (diffs.length) {
-      say(`[gate] 基线漂移 ${diffs.length} 处（mode=${MODE}）：`);
-      for (const d of diffs.slice(0, 60)) say(`  ${d}`);
-      if (diffs.length > 60) say(`  …还有 ${diffs.length - 60} 处`);
-      say("[gate] 逐条确认都是自己改的，再选一条：");
-      say("  ① 只动了已确认的文案 / 几何 / 颜色   → npm run verify:preview:accept（拿这份报告刷基线，不重跑）");
-      say("  ② 改了采集或增删字段，或想重跑确认   → npm run verify:preview:update（重跑后刷）");
-      say("  ③ 不想接受这些变化                   → 改代码，回到 npm run verify:preview");
-    }
-    process.exit(GATE_EXIT.drift);
   }
 
   // --compare-only：不启浏览器，直接拿上一份 samples/preview-probe.json 跟基线比

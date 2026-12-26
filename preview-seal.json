@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-26T12:52:07.130Z",
-  "head": "7613bfb",
-  "yardstick": "f19ffd2c095b58cb",
+  "sealedAt": "2026-12-26T13:57:42.615Z",
+  "head": "05484bc",
+  "yardstick": "45ce73a52e522a5b",
   "baseline": "6150b8f69e782afd81016c8f0da8000bfc6b142771fb4b776a5e2608e8540cc0",
   "inputs": {
     "count": 78,
-    "digest": "2ec186ca88e37a2cb1eeb9cec6c12bf72a958091bc7727f4bbb0a00d28f28752",
+    "digest": "3987dc1aadc5feeb5dff8f855591adc0a8613828895af4cb7c688b63c6cbc328",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "0b913a78b12de6733b57d09183580b57ea4e4439d14fa5a2edeba1066f3fcc8b"
+        "digest": "7beae2f3778a73f541bb2811c85993aec6cb8abb1be76d26966897b7049a64d9"
       },
       {
         "path": "package.json",
-        "digest": "cd8cab39e27e7852a2b18ca4362b5f9fe09350fa101844c2b5297728008e398b"
+        "digest": "fe3b2a25d9f1bb4c68754d81593da54ae8d7cbc5a37beeb4a4df37a7a72e6c23"
       },
       {
         "path": "src/App.tsx",
@@ -324,9 +324,9 @@
   },
   "reports": {
     "default": {
-      "digest": "88b16a01808a68348574e5ad891afff9d4a85e2ca9c9f73893107a36b699b8ef",
-      "generatedAt": "2026-12-26T12:41:27.690Z",
-      "judgeStamp": "2026-12-26T12:41:27.684Z",
+      "digest": "05921ecab2dbb653edc3748becf3779e39d0ed4fbe1369624cf3087caf39c9e7",
+      "generatedAt": "2026-12-26T13:42:18.915Z",
+      "judgeStamp": "2026-12-26T13:42:18.910Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -338,9 +338,9 @@
       }
     },
     "skins": {
-      "digest": "1e9573aacaf5f838a5830e18c31458ac9a2c470ffe6102f795223e4b3283a7ed",
-      "generatedAt": "2026-12-26T12:41:57.470Z",
-      "judgeStamp": "2026-12-26T12:41:57.459Z",
+      "digest": "bdd9c7ded87ee16dd63e53bc9d431640023dbd345d18677aca0c11c8e204e6ba",
+      "generatedAt": "2026-12-26T13:42:48.413Z",
+      "judgeStamp": "2026-12-26T13:42:48.409Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,

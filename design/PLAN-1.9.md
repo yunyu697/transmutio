@@ -320,3 +320,66 @@
 - 不动界面、不新增探针：本批只碰 `scripts/` 与门禁链。
 - 不改探针层：批 T 刚收口，本批不重复。
 - P-13 / P-14 继续挂账。
+
+## 十三、批 V（1.10.1）：把「14 道门禁有没有自证」变成账实核对
+
+### 13.1 基线现象
+
+批 T 补探针层、批 U 补源码层，`npm run build` 链里八道判据都有自证了。但「提交前真正拦人」的是 pre-push 那 14 道，它们的自证状况从来没有一次盘点，而且**没有任何东西管着「新加一道门禁、必须同时加自证」**。
+
+逐道核过（口径见 DT-2446：`--self-test` 直挂 / `selftest-*.mjs` 驱动 / pre-push 第几道，三处都空才算没有）：
+
+| # | 门禁 | 自证现状 |
+| --- | --- | --- |
+| 1–11 | `check-preview-gates` / `-hooks` / `-registry` / `-inputs` / `-baseline` / `-docs` / `check-decisions` / `check-rust-style` / `preview-seal` / `check-preview-structure` / `check-release-provenance` | 由 `selftest-preview-gates.mjs` 在 pre-push 第 3 道驱动，各有 3–7 条反证 |
+| 12–13 | `preview-probe.cjs --gate` / `--skins --gate` | **无**：八个出口全内联在 `--gate` 段，`GATE_EXIT` 的哪一条对应哪个状态只靠读代码 |
+| 14 | `setup-ui-check.mjs` | **无**：2206 行真人浏览器断言，判据与 DOM 取值内联 |
+| — | `check:colors` | 有自证，但只在 pre-push 跑到；`build` 里改坏要等十几道才红（批 U 记的位置问题） |
+
+两个具体后果：
+1. `--gate` 的**判定顺序**没有任何东西守着。把 `env` 判定挪到 `envForced` 之后、把 `pass` 挪到 `drift` 之后，行为就从「先报环境不符」变成「先报基线漂移」——报告照样能过，只是下次排错方向全错。
+2. 新加第 15 道门禁时，谁也不会想起给它写反证；`selftest-preview-gates.mjs` 里那条 `expect(...)` 数组不会因为缺一道而变短。
+
+### 13.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-65 | `selftest-preview-gates.mjs` 支持 `--only <前缀>`（按用例名前缀筛，`--only colors` 只跑 colors 三条）；`npm run build` 在 `check:colors` 之后接 `node scripts/selftest-preview-gates.mjs --only colors`，让「颜色门禁的尺子坏了」在 build 就红 |
+| P-66 | 新建 `scripts/lib/gate-rules.mjs`：`judgeGate(state)` 纯函数，输入一份状态（有无报告 / 模式 / 基线 / 环境差 / envForced / 三个时间戳 / 报错数 / 漂移数 / 注册表问题），输出 `{code, severity, lines[]}`，**出口顺序固化为常量**；`preview-probe.cjs` 的 `--gate` 段改为「读文件 → 组 state → 调 judgeGate → 打印 lines → exit code」，行为与改前逐字等价；带 `--self-test`，覆盖 11 个出口 + 顺序优先级 |
+| P-67 | 新建 `scripts/check-selftest-coverage.mjs`：从 `scripts/hooks/pre-push` 提「node scripts/…」清单，逐道判自证归属（① 脚本自带 `--self-test` ② 出现在 `selftest-preview-gates.mjs` 的 `run("…")` 里），打印覆盖表，缺则红 21；`EXEMPT` 仅 `setup-ui-check.mjs` 一条且必须带理由，自检断言「豁免 ≤1 且理由非空」；带 `--self-test`（假钩子 / 假 selftest 文本）；进 `build` 链 |
+
+### 13.3 判据与反证
+
+`judgeGate` 的坏输入（全部断言**具体 code**，不只断言非 0）：
+
+| 状态 | 期望 |
+| --- | --- |
+| 无报告 | `missing`（1） |
+| 报告 mode=skins 而本次 default | `mode`（2） |
+| 无基线 | `missing`（1） |
+| 报告与基线环境不同 | `env`（3） |
+| `envForced` 且本次没带开关 | `env`（3） |
+| 报告早于源码 | `staleReport`（2） |
+| `judgeStamp` 早于判据 | `staleReport`（2） |
+| dist 早于源码 | `staleDist`（3） |
+| 注册表问题 | `registry`（1） |
+| 有漂移 | `drift`（1） |
+| 有页面报错 | `drift`（1） |
+| 全干净 | `pass`（0） |
+
+顺序反证（两条同时成立时必须报前者）：`staleReport` + `staleDist` → `staleReport`；`env` + `staleReport` → `env`；`registry` + `drift` → `registry`；`pass` 与 `drift` 互斥（有漂移不许 pass）。
+
+`check-selftest-coverage` 的坏输入：钩子少一道已知有自证的门 → 覆盖表少一行（不红，因为缺的是门禁不是自证）；钩子里多一道没自证的门 → 红 21；豁免条数 2 或理由为空 → 红 21；`run("…")` 里把脚本名写歪（`check-preview-registy.mjs`）→ 不认，该道变缺自证 → 红 21。
+
+### 13.4 顺序
+
+规则层 → probe 改调用（`--gate` 行为逐字等价：`default` / `skins` 两段都跑）→ selftest `--only` → coverage 脚本 → `npm run build` → `npm run ship`（对象数应仍停在 135/171 与 147/183）→ 官方 CLI 出包 → `onbox-check.ps1` 一次跑完 → 文档 → 发版链。
+
+### 13.5 版本号
+
+批 U 已到 1.10.0，patch 段还能走：本批 **1.10.1**（ersion-sync 通过）。顺手记下规则细节——minor 段同样有上限 10，1.11.0 会被判「minor 段 11 超过上限 10」直接拒，所以 1.10.10 之后只能进 major。
+
+### 13.6 本批不做
+
+- 不给 `setup-ui-check.mjs` 补纯函数自证：它的 60 余条判据全部依赖真浏览器 DOM，抽纯函数等于把判据改成「对模拟输入值断言」，那验证的是模拟器不是界面。本批把它登记成唯一豁免，并在 coverage 自检里锁住「豁免只能有一条」。
+- 不动界面、不新增探针、不改产物形态。

@@ -26,6 +26,35 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { yardstickHash } = require("./preview-registry.cjs");
 
+// ---- 元自证：自证自己也得有账（--self-test，秒级，不创建临时目录、不跑任何用例）----
+// 为什么要有它：本文件是其他十几道门的反证，但它自己没有任何东西守着。有人把 70 条
+// expect 删掉一半、把某条的期望从「具体码」改成「非 0 就行」、或者漏掉一道门的 run()，
+// 表现与现在完全一样——全绿。这里只做静态核对（本文件自己的文本），不 spawn 任何东西。
+if (process.argv.includes("--self-test")) {
+  const self = fs.readFileSync(fileURLToPath(import.meta.url), "utf8");
+  const problems = [];
+  const expects = [...self.matchAll(/^expect\(/gm)].length;
+  const checks = [...self.matchAll(/^check\(/gm)].length;
+  const driven = new Set([...self.matchAll(/run\("([\w.-]+)"/g)].map((m) => m[1]));
+  if (expects < 60) problems.push(`expect() 只剩 ${expects} 条（下限 60）：有人删了用例`);
+  if (checks > 6) problems.push(`check() 有 ${checks} 条（上限 6）：它在断言「看着对」，没有具体期望码`);
+  if (driven.size < 11) problems.push(`run("…") 只驱动了 ${driven.size} 个脚本（下限 11）：有门禁被漏掉`);
+  for (const [i, line] of self.split(/\r?\n/).entries()) {
+    if (!/^expect\(/.test(line)) continue;
+    if (!line.slice("expect(".length).trim()) continue; // 跨行写法：参数在下一行，跳过（只会少报，不会假红）
+    if (!/, \d+, /.test(line)) problems.push(`第 ${i + 1} 行 expect 的期望值不是具体退出码：${line.slice(0, 70)}`);
+  }
+  if (problems.length) {
+    for (const p of problems) console.error(`  ✗ ${p}`);
+    console.error(`[selftest-meta] 不通过 ${problems.length} 处：自证自己退化了`);
+    process.exit(1);
+  }
+  console.log(
+    `[selftest-meta] 自证通过：expect ${expects} 条（≥60）、check ${checks} 条（≤6）、驱动 ${driven.size} 个脚本（≥11），单行 expect 都写了具体退出码`,
+  );
+  process.exit(0);
+}
+
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "preview-selftest-"));
 const results = [];
 
@@ -96,18 +125,11 @@ write(
 );
 expect("registry: prefixes 指向不存在的命名空间 → 6", run("check-preview-registry.mjs", regEnv), 6, "前缀写错要红");
 
-// ---------- 假根：颜色门禁的扫描面是否真由清单派生 ----------
-const colRoot = path.join(TMP, "colors");
-const colCards = (prefixes) =>
-  JSON.stringify({ version: "selftest", cards: { x: { name: "自检卡", prefixes, lines: ["x 行"], keyLines: ["x 行"], must: { "x 行": ["a"] } } } });
-write(path.join(colRoot, "scripts", "preview-cards.json"), colCards(["zz"]));
-write(path.join(colRoot, "src", "styles.css"), ".zz-warn {\n  color: #ff6a3d;\n}\n");
-const colEnv = { PREVIEW_SELFTEST_ROOT: colRoot };
-expect("colors: 新卡的命名空间里有硬编码橙 → 1", run("check-preview-colors.mjs", colEnv), 1, "扫描面真的由清单派生");
-write(path.join(colRoot, "src", "styles.css"), ".zz-warn {\n  color: #2b343e;\n}\n");
-expect("colors: 中性灰 → 0", run("check-preview-colors.mjs", colEnv), 0, "放行规则没被收紧成永远红");
-write(path.join(colRoot, "scripts", "preview-cards.json"), colCards([]));
-expect("colors: 卡没声明 prefixes → 1", run("check-preview-colors.mjs", colEnv), 1, "拒绝在盲区上跑");
+// ---------- 颜色门禁：三条反证已独立成 scripts/selftest-preview-colors.mjs ----------
+// 搬家的理由：颜色门禁坏掉的表现是「命名空间里全是硬编码橙却全绿」，这种病必须在
+// `npm run build` 就红；而本文件跑一次 50 秒（70 条用例，几十次 spawn），进不了构建。
+// 这里只验「那份自证真的会跑通」——它的三条断言（橙 →1 / 灰 →0 / 无前缀 →1）在它自己那儿。
+expect("colors: 独立自证脚本（selftest-preview-colors）通过 → 0", run("selftest-preview-colors.mjs"), 0, "颜色门禁的自证已经在构建链里跑");
 
 // ---------- 假根：结构戳 ----------
 const stRoot = path.join(TMP, "structure");

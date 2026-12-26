@@ -3407,3 +3407,56 @@ PUSH = /(?:后点「开始|后开始|再点「?开始)/
 - tag `v1.10.0` → Release `51951480143` 全绿：guard / ui-gate / build(windows) / build(linux) / release 全 success，build-macos 与 attach-macos 按默认 skipped；**23 资产 / 204,736,006 B**，非 draft、非 prerelease。
 - 落地提交（本节与 TODO / 台账 / 发行说明同批）见本轮 HEAD。
 - 交付：分发 zip `Transmutio-GPL-1.10.0-portable-win-x64.zip` **3,955,947 B** / `54c3f62e…e7aa03`（内含 `Transmutio-1.10.0-gpl-portable.exe` 8,062,976 B，sha 与仓库产物一致，内外双 sha 已核）；机侧原图 `u110-transcode.png`（194,212 B / `6a1ba988b1b74806…`）。两者上传后均 GET 核验 200 / 类型正确 / 字节与 sha 一致。
+
+## 六十九、批 V（1.10.1）：14 道门禁的自证变成账实核对
+
+### 69.1 基线现象
+
+批 T 补探针层、批 U 补源码层——`npm run build` 里八道判据都有自证了。但**真正拦人的是 pre-push 那 14 道**，它们的自证状况从没盘点过，也没有任何东西管着「新加一道门、必须同时加自证」。
+
+逐道核过（口径见 DT-2446：`--self-test` 直挂 / `selftest-*.mjs` 驱动 / 在 pre-push 第几道，三处都空才算没有）：
+
+| 门禁 | 改前 |
+| --- | --- |
+| `check-preview-gates` / `-hooks` / `-registry` / `-inputs` / `-baseline` / `-docs`、`check-decisions`、`check-rust-style`、`preview-seal`、`check-preview-structure`、`check-release-provenance` | `selftest-preview-gates.mjs` 驱动，3–7 条反证 |
+| `preview-probe.cjs --gate` / `--skins --gate` | **无**：11 个出口全内联在 `--gate` 段，哪个状态对应哪个退出码只能读代码 |
+| `setup-ui-check.mjs` | **无**：2206 行真浏览器 DOM 断言 |
+| `check:colors` | 有自证，但只在 pre-push 跑；`build` 里改坏要等十几道才红 |
+
+最要紧的不是「缺几条断言」，是 **`--gate` 的判定顺序没人守**：把 `env` 挪到 `envForced` 之后、`pass` 挪到 `drift` 之后，报告照样能过，只是下次排错方向全错。
+
+### 69.2 三块改
+
+| ID | 改法 |
+| --- | --- |
+| P-65 | 颜色门禁的三条反证搬进新文件 `scripts/selftest-preview-colors.mjs`（橙 →1 / 灰 →0 / 无前缀 →1），接进 `npm run build`；`selftest-preview-gates.mjs` 里那三条改成一条「调用它并要 0」。（原计划是给 selftest 加 `--only`，开工实测全跑 50.6 s——进不了构建链；独立成文件后 1.4 s。） |
+| P-66 | 新建 `scripts/lib/gate-rules.cjs`：`judgeGate(state)` 纯函数 + `GATE_EXIT` + 顺序表，三阶段推迟（`stamps` / `dist` / `diff`）；`preview-probe.cjs` 的 `--gate` 段退化成「读文件 → 组 state → 调规则层 → 打印 → exit」。两段（default / skins）输出与改前逐字一致 |
+| P-67 | 新建 `scripts/check-selftest-coverage.mjs`：从 pre-push 提被执行的门脚本清单（只认 trim 后以 `node scripts/` 开头的行——提示文案里的 `node scripts/run-parallel.mjs` 不算），逐道判自证归属（自带分支 / selftest 驱动 / 代理规则层 / 豁免），缺则红 21；进 `build` |
+
+顺带给自己补了两道「自证的自证」：`selftest-preview-gates.mjs --self-test`（静态核对自身 expect ≥60 条、check ≤6 条、驱动 ≥11 个脚本、单行 expect 都写了具体退出码）；`check-selftest-coverage.mjs --self-test`（8 种情形）。
+
+### 69.3 判据与反证
+
+`judgeGate` 的 16 条（全部断言**具体 rule + code**）：11 个出口各一条、4 条顺序反证（报告旧 + dist 旧 → 先报 `stale-report`；环境不符 + 报告旧 → 先报 `env-mismatch`；注册表问题 + 漂移 → 先报 `registry`；强制忽略 + 带开关 → 不报 `env`）、外加 3 条推迟断言与「打印通道只有 out / err」的格式断言。
+
+`check-selftest-coverage` 的 6 条：好输入归属正确、无自证的门被点名、`run("…")` 名字写歪要变缺自证、豁免两条要红、豁免没理由要红、豁免已删的门要红。
+
+**开工中自己踩的两个坑（都在自证里被抓到）**：
+1. coverage 第一版把 `body.includes("--self-test")` 当「自带分支」，于是 `preview-probe.cjs` 里**我写的一句注释**就让这道门「有了自证」。收紧成「真出现 `includes|has|indexOf("--self-test")` 调用」，并给 probe 加「代理自证」：必须真 `require("./lib/gate-rules.cjs")` 且规则层真有分支，才认。
+2. 收紧后正则只认双引号，自检里用单引号造的假文件立刻被判无自证——自检抓到自己写窄了。
+
+### 69.4 门禁与机侧
+
+- `npm run build` 绿，新增四道自证在链里跑：`gate-rules`（16 状态）、`selftest-preview-colors`（3 项）、`selftest-preview-gates --self-test`（expect 64 / check 3 / 驱动 12）、`check-selftest-coverage`（13 脚本全有归属、豁免 1）。
+- `npm run ship` **default=0 / skins=0**（166.8 s），gate 两段通过，`[structure-check]` default **135 对象 / 171 行**、skins **147 对象 / 183 行**（与 1.10.0 一致，零像素改动）。
+- `build:gpl` 一次成功：portable **8,062,976 B** / `847d5b00c8f3723f66384ef8c42befb6e07cea08bae802a72f6f6c421233763a`、msi 4,861,952 B / `926dd11b294e21f06277c6a332623dc0473d11baea12871d48f29a87e5541c9f`、setup 3,160,557 B / `66acc7fe6de79ee4162726853b84cca1fa8efa0457ce4cab7219b05f4defc685`。
+- 机侧 `onbox-check.ps1 -Round r112` **PASS**：`exitMs=1343 windowsAfter=0`；起包 `pid=191532 visibleMs=0 fgKept=True`；跟随系统四步退出 0；26 屏 @1054×610 横向溢出 0 / 右越界 0 / 硬切 0 / 常驻说明 30 段 / 底栏催点 0 屏 / 底栏空高不互斥 0 屏 / 底栏留空 25 屏。
+
+### 69.5 版本号
+
+批 U 已到 `1.10.0`，patch 段还能走：**1.10.1**。顺手记下规则细节——minor 段与 patch 段同上限 10，`1.11.0` 会被 `version-sync` 判「minor 段 11 超过上限 10」直接拒；`1.10.10` 之后只能进 major。
+
+### 69.6 本批不做
+
+- 不给 `setup-ui-check.mjs` 抽纯函数自证：它 60 余条判据全部依赖真浏览器 DOM，抽出来验的是模拟器。它在 coverage 里是**唯一豁免**，且 coverage 自检锁死「豁免只能一条、必须带理由、被豁免的门必须真在钩子里」。
+- 不动界面、不新增探针、不改产物形态。

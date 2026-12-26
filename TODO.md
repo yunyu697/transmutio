@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 64 · 进行中 0 · 待验收 0 · 已完成 62 · 挂账 2**
+统计：**待办 67 · 进行中 0 · 待验收 0 · 已完成 65 · 挂账 2**
 
 ---
 
@@ -86,9 +86,18 @@ P-01 ~ P-46 见 `design/PLAN-1.9.md` 第一节待办总表（批次 A~Q 全部 �
 | --- | --- | --- | --- |
 | P-62 | 五道源码判据（`placeholder-units` / `px-readout` / `pct-readout` / `head-line` / `measure-imports`）的判定内联在行循环里，阈值与豁免正则写死在真实源码上，改坏了照样全绿 | 新建 `scripts/lib/readout-rules.mjs` 五个纯函数，各配自证：每种坏输入**只命中自己那条**（`rule` 集合长度 1）、好输入与注释反例 0 命中；`--self-test` 可单跑 | 已完成（自证 12 种坏输入各自只红自己那条、14 组好输入 0 命中；改前改后现状源码都是 69 个文件 / 0 处、check-measure-imports：PASS，逐字等价） |
 | P-63 | 五个源码判据脚本都没有自证入口；`check:colors` 的自证只在 pre-push（`selftest-preview-gates.mjs`）跑、不在 `build`（开工复核结论，原判断已改） | 五个脚本改为调用规则层并各支持 `--self-test`；`npm run build` 新增 `readout-rules --self-test` 一道 | 已完成（五个脚本各自 --self-test 绿：2/3/2/3/2 种坏、2/3/4/3/2 组好；
-pm run build 新增 eadout-rules --self-test 一道并绿） |
+pm run build 新增 
+eadout-rules --self-test 一道并绿） |
 | P-64 | 「机侧读数暴露同类残留即整批重出包」只写在 PLAN §8.3 正文里，没有进效率规则，容易被当成建议 | PLAN §三 新增第 6 条常设规则（主题内残留当场重出、主题外才登记），本批起生效 | 已完成（PLAN §三 第 6 条，批 U 起生效；本批机侧数为主题外残留 0，未触发重出） |
 
 本批不做：不动界面（`ship` 对象数与 1.9.10 一致即为证）；不新增探针；不改发版流程。
 
 **发版落地（1.10.0）**：提交 `3c78275` → CI `51950576883` 三绿（frontend / backend / ui-headless）+ 预览冒烟 `51950576934` 绿 → tag `v1.10.0` → Release `51951480143` 全绿（guard / ui-gate / build(windows) / build(linux) / release 全 success，macos 按默认 skipped）、**23 资产 / 204,736,006 B**。交付：分发 zip 3,955,947 B / `54c3f62e…e7aa03`（内含 portable 8,062,976 B / `cca20c4b…f84d86`，内外双 sha 一致）+ 机侧原图 194,212 B / `6a1ba988…`，上传后 GET 均 200、类型对、字节与 sha 一致。
+
+## 九、本批（批 V → 1.10.1，已收口）
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-65 | `selftest-preview-gates.mjs` 支持 `--only <前缀>`；`build` 接 `--only colors` | `--only colors` 只跑 colors 三条并绿；`build` 里跑通；不带参数时用例数不变 | 已完成（新文件 selftest-preview-colors.mjs 3 条绿、1.4s；进 uild 链；selftest 全跑仍 50.6s 仅留 pre-push，selftest 里改为一条调用） |
+| P-66 | `scripts/lib/gate-rules.mjs` + `preview-probe.cjs --gate` 改调用 | 11 出口 + 4 条顺序反证全绿；`--gate` 两段（default / skins）行为与改前逐字等价 | 已完成（gate-rules 16 条自证绿；--gate 两段在 1.10.1 报告上输出与改前逐字一致：[gate] 报告 … 采集 135/147 对象 页面报错 0 + [gate] 通过…） |
+| P-67 | `scripts/check-selftest-coverage.mjs`：14 道门禁的自证账实核对 | 覆盖表 14 行；缺自证红 21；豁免恰 1 条且带理由；进 `build` 链 | 已完成（覆盖表 13 脚本 = 14 道门，豁免恰 1 条；自证 8 条；进 uild 链，读数 PASS 每一道门都能指出自证在哪） |
