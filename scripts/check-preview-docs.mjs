@@ -149,6 +149,48 @@ if (declared) {
   }
 }
 
+// —— 当前规模：正文里那些「有多少卡 / 多少输入 / 多少对象」的数字，同样留机器块、同样对账 ——
+// 这些数全体曾整段停在 v7 时代：13 张卡 / 106 条 must / 71 个输入 / 131 与 143 对象，
+// 而真值是 23 / 140 / 78 / 171 与 183。数字不驱动代码，但排错的人按它估量级。
+function overviewActual() {
+  const reg = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "preview-cards.json"), "utf8"));
+  const cards = Object.values(reg.cards ?? {});
+  const sealPath = path.join(ROOT, "preview-seal.json");
+  const seal = fs.existsSync(sealPath) ? JSON.parse(fs.readFileSync(sealPath, "utf8")) : null;
+  const hookPath = path.join(ROOT, "scripts", "hooks", "pre-push");
+  const hookText = fs.existsSync(hookPath) ? fs.readFileSync(hookPath, "utf8") : "";
+  return {
+    cards: cards.length,
+    "key-lines": cards.reduce((a, c) => a + (c.keyLines?.length ?? 0), 0),
+    "must-lines": cards.reduce((a, c) => a + Object.values(c.must ?? {}).reduce((b, m) => b + m.length, 0), 0),
+    "list-version": reg.version,
+    inputs: seal?.inputs?.count ?? -1,
+    "structure-default": seal?.reports?.default?.lineCount ?? -1,
+    "structure-skins": seal?.reports?.skins?.lineCount ?? -1,
+    hooks: (hookText.match(/^node scripts\//gm) ?? []).length,
+  };
+}
+const overview = overviewActual();
+const ovText = fs.existsSync(README) ? fs.readFileSync(README, "utf8") : "";
+const ovBlock = ovText.match(/<!--\s*overview\s*([\s\S]*?)-->/);
+if (!ovBlock) {
+  problems.push("README 里没有 <!-- overview … --> 块（当前规模的数字要机器可读，别只写成人话）");
+} else {
+  const docOv = {};
+  for (const line of ovBlock[1].split("\n")) {
+    const m = line.match(/^\s*([a-z-]+)\s*:\s*(-?\d+)\s*$/);
+    if (m) docOv[m[1]] = Number(m[2]);
+  }
+  for (const [k, want] of Object.entries(overview)) {
+    const got = docOv[k];
+    if (got === undefined) problems.push(`README 的 overview 块里缺 ${k}（实际是 ${want}）`);
+    else if (got !== want) problems.push(`overview.${k}：文档写 ${got}，实际是 ${want}`);
+  }
+  for (const k of Object.keys(docOv)) {
+    if (!(k in overview)) problems.push(`README 的 overview 块里有 ${k}，check-preview-docs 不认这一项`);
+  }
+  if (!problems.length) notes.push(`规模 ${Object.entries(overview).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+}
 if (problems.length) {
   console.log(`[docs] 不通过 ${problems.length} 处：`);
   for (const p of problems) console.log(`  ${p}`);

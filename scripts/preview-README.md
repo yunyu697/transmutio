@@ -286,7 +286,7 @@ node scripts/check-preview-hooks.mjs   # 18 → 0，装完这一条必须过
 
 | 命令 | 首跑 | 说明 |
 | --- | --- | --- |
-| `selftest-preview-gates.mjs` | `0`，15.2 s | 55 项全过（当时；现在是 58，多出的三条是三补七的），跨机器不需要额外准备 |
+| `selftest-preview-gates.mjs` | `0`，约 50 s | 全过；项数看末行输出（会随判据增删而漂，正文不抄数），跨机器不需要额外准备 |
 | `check-preview-{registry,inputs,baseline,docs,gates}.mjs` | 全 `0`，合计 2.3 s | 一次都没红 |
 | `preview-seal.mjs --portable` | `0`，0.4 s | 跨机可比那部分哈希一致 |
 | `check-preview-structure.mjs` | **`8`** | 干净克隆没跑过结构比对，这是**预期**，不是故障 |
@@ -312,14 +312,14 @@ git push origin v0.9.3-alpha.7    # 触发 release.yml，直接出三平台安�
 
 | 新增步骤 | 判什么 | 本机同命令实测 |
 | --- | --- | --- |
-| `selftest-preview-gates.mjs` | 门禁自己没坏（65 项） | `0`，15 s |
+| `selftest-preview-gates.mjs` | 门禁自己没坏 | `0`，约 50 s |
 | `check-preview-registry.mjs` | 源码 `data-pv` ↔ `preview-cards.json` 双向对齐 | `0`，0.2 s |
 | `check-preview-docs.mjs` | 本页退出码表 ↔ 代码常量 | `0`，1.8 s |
 | `check-preview-gates.mjs` | 五份事实（钩子 / CI / 发版 / 登记簿 / 快照）互对 | `0`，0.2 s |
 | `preview-seal.mjs --portable` | 源码 / 判据 / 基线哈希与入库封印一致 | `0`，0.4 s |
 | `check-release-provenance.mjs` | 这个 tag 指的提交，backend / frontend / ui-headless 三条都 green 过 | `0`，1 s（要 network；`checks: read`） |
 
-合计约 20 s（五个静态脚本本身只占 2.6 s，自检那 16 s 是把 65 项各起一次 node 进程的钱；标签一天推一次，不值得为它优化）。这六步里前五步**不需要 `npm ci`**——在一份没有 `node_modules` 的裸克隆里逐个实测过：`selftest 0 / 16.1 s`、`registry 0 / 0.2 s`、`docs 0 / 1.8 s`、`gates 0 / 0.1 s`、`seal --portable 0 / 0.5 s`。放在 `guard` 而不是 `build` 是有意的：`build` 是矩阵、要跑 15 分钟，`guard` 失败时三个平台一个都还没开始编译——**贵的门放在便宜的门后面**。
+自检占大头（约 50 s：每一项各起一次 node 进程的钱，标签一天推一次，不值得为它优化），其余五个静态脚本合计不到 3 s。这六步里前五步**不需要 `npm ci`**——在一份没有 `node_modules` 的裸克隆里逐个实测过（`selftest` 0 / 约 50 s、`registry` 0 / 0.2 s、`docs` 0 / 1.8 s、`gates` 0 / 0.1 s、`seal --portable` 0 / 0.5 s；秒数看当次输出）。放在 `guard` 而不是 `build` 是有意的：`build` 是矩阵、要跑 15 分钟，`guard` 失败时三个平台一个都还没开始编译——**贵的门放在便宜的门后面**。
 
 ### 第六步为什么必须联网
 
@@ -329,7 +329,7 @@ git push origin v0.9.3-alpha.7    # 触发 release.yml，直接出三平台安�
 
 这是个诚实的取舍：它保证「发出去的包对应的提交绿过」，挡不住「把红线先推到 main、再在那个提交上打 tag」——后者得靠分支保护（`require PR` + 四个 required checks）才挡得住，那是仓库设置，不是脚本。
 
-自检缝是 `PROVENANCE_API`：填 `http(s)` 才真发请求，填路径就当本地 JSON 读，所以「三条都绿 / 重跑取最大 / 少一条 / 还在跑 / 形态不对 / 取不到 / 没有 repo 与 sha」七条判定逻辑能被自检在离线状态下全测一遍（65 项里的 7 项）。
+自检缝是 `PROVENANCE_API`：填 `http(s)` 才真发请求，填路径就当本地 JSON 读，所以「三条都绿 / 重跑取最大 / 少一条 / 还在跑 / 形态不对 / 取不到 / 没有 repo 与 sha」七条判定逻辑能被自检在离线状态下全测一遍（自检里的 7 项）。
 
 `build` / `build-macos` / `release` / `attach-macos` 四个作业也登记进 `release-gates`，但没有加新判据：`build*` 里那两条 `check-version.mjs --binary` 要等安装包出来才能跑，`release` / `attach-macos` 里全是产物搬运与清单重算。登记它们的用意只是「这条流水线有几处 `node scripts/` 是承诺的一部分，改了要留一句理由」——数进去 19 步，删一步就 `16`。
 
@@ -357,7 +357,7 @@ node scripts/check-preview-gates.mjs --write --note "理由"    # 改完清单/C
 | --- | --- | --- |
 | `yardstick` | 尺子指纹（探针 / 注册表 / 清单 / 基线内容哈希，同结构戳） | 判据换了，旧结论不能再说话 |
 | `baseline` | 基线内容 sha256 | accept / update 之后必须重封 |
-| `inputs` | 会进 dist 的 71 个文件的**内容** sha256 + 逐个清单 | 界面输入改了却没重测重封 |
+| `inputs` | 会进 dist 的文件（个数见本页 overview 块的 `inputs`）的**内容** sha256 + 逐个清单 | 界面输入改了却没重测重封 |
 | `reports` | 两段报告的 generatedAt / judgeStamp / 行数 / 内容 sha256 | 报告重采或重判过，封印没跟上 |
 | 换行符 | 所有内容哈希先把 CRLF 归一成 LF 再算（换行是检出的产物，不是代码的内容） |
 
@@ -448,4 +448,21 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 
 ## 七、当前规模
 
-13 张预览卡、31 条关键档位、106 条 `must`、清单 v7；门禁 13 道（钩子）/ CI 17 步 / 发版 13 步 / 自检 70 项；构建输入 71 个文件（约定 71 + 引用图 0）；默认段 131 对象 / 皮肤段 143 对象；两段并行全量约 2 分 45（实测 164.9 s）。
+下面这段的数字由紧随的机器块给出，`check-preview-docs` 每次推都对账一遍；人读的部分只讲怎么读，不再抄数。
+
+<!-- overview
+cards: 23
+key-lines: 44
+must-lines: 140
+list-version: 9
+inputs: 78
+structure-default: 171
+structure-skins: 183
+hooks: 14
+-->
+
+- `cards` / `key-lines` / `must-lines` / `list-version` 来自 `scripts/preview-cards.json`——注册表门禁同时保证卡与源码双向对齐，所以这几个数就是「现在真有多少」。
+- `inputs` 是会进 dist 的文件数，`structure-default` / `structure-skins` 是两段报告的行数；两者随 `preview-seal.json` 走，界面输入或判据变了却没重测重封，封印门会先红。
+- `hooks` 是 pre-push 实际跑的道数（`^node scripts/` 的行数）：少一道，`check-preview-gates` 就会点名。
+
+自检项数、CI 步数、发版步数、两段耗时这类「跑一次才知道」的量不写在这里——写一次就多一个漂移点，读数看当次输出（自检末行、`guard` 日志、`ship` 结尾）。

@@ -246,36 +246,50 @@ blWrite(goodBaseline);
 function readmeBlock(body) {
   return `# 假 README\n\n${body}\n\n正文略。\n`;
 }
-const goodBlock = "<!-- exit-codes\ngate: 0 1 2 3 4 5 6 7\nstructure: 0 1 8\nregistry: 0 6\nstructure-check: 0 8\ninputs: 0 9\nbaseline: 0 11\nsmoke: 0 1\nseal: 0 12 13 14 15\ngates-check: 0 16\nrust-style: 0 17\nhooks-installed: 0 18\nrelease-provenance: 0 19\ndecisions: 0 20\nselftest-coverage: 0 21\nselftest-colors: 0 1\n-->";
-// 入口表：假 README 也得有一份与代码一致的 <!-- modes --> 块，否则「好输入」自己就红
-const goodModes = [
-  "<!-- modes",
-  "默认采集: report structure",
-  "--update: report baseline",
-  "--accept: baseline",
-  "--compare-only: -",
-  "--gate: -",
-  "--judge: report",
-  "--structure: structure",
-  "--skins: -",
-  "--exit-codes: -",
-  "-->",
-].join("\n");
+// 块内容**不手抄**：批 W 吃过一次——check-preview-docs 的退出码表扩到 15 条，真 README 补了，
+// 这里手抄的 13 条没补，自检假红、push 被自己挡下。改成从真 README 抽块：
+// 扩 key 只改真 README，自检自动跟随；真 README 缺块则当场报错（那是真坏了，不该被当成夹具问题）。
+const REAL_README = read_utf8(path.join(ROOT, "scripts", "preview-README.md"));
+function blockOf(name) {
+  const m = REAL_README.match(new RegExp(`<!--\\s*${name}\\s*([\\s\\S]*?)-->`));
+  return m ? `<!-- ${name}${m[1]}-->` : "";
+}
+const goodBlock = blockOf("exit-codes");
+const goodModes = blockOf("modes");
+const goodOverview = blockOf("overview");
+if (!goodBlock || !goodModes || !goodOverview) {
+  console.log("[selftest] 真 README 缺 exit-codes / modes / overview 机器块之一，假 README 无从派生");
+  process.exit(1);
+}
+// 坏样本改成「取真块、把一个数字加一」：比手写一份错块更抗漂移，也证明比对真在比
+function bumpLastNumber(block) {
+  return block.replace(/^(\s*[a-z-]+\s*:\s*)([\d ]+)$/m, (m, head, nums) => {
+    const parts = nums.trim().split(/\s+/);
+    parts[parts.length - 1] = String(Number(parts[parts.length - 1]) + 1);
+    return head + parts.join(" ");
+  });
+}
 const docGood = path.join(TMP, "readme-good.md");
 const docBad = path.join(TMP, "readme-bad.md");
 const docNone = path.join(TMP, "readme-none.md");
 const docGone = path.join(TMP, "readme-gone.md");
 const docBadModes = path.join(TMP, "readme-bad-modes.md");
-write(docGood, readmeBlock(`${goodBlock}\n\n${goodModes}`));
-write(docBad, readmeBlock(goodBlock.replace("structure: 0 1 8", "structure: 0 1 9") + `\n\n${goodModes}`));
+write(docGood, readmeBlock(`${goodBlock}\n\n${goodModes}\n\n${goodOverview}`));
+write(docBad, readmeBlock(`${bumpLastNumber(goodBlock)}\n\n${goodModes}\n\n${goodOverview}`));
 write(docNone, readmeBlock("没有机器可读块"));
+const docNoOverview = path.join(TMP, "readme-no-overview.md");
+write(docNoOverview, readmeBlock(`${goodBlock}\n\n${goodModes}`));
+const docBadOverview = path.join(TMP, "readme-bad-overview.md");
+write(docBadOverview, readmeBlock(`${goodBlock}\n\n${goodModes}\n\n${goodOverview.replace(/cards: (\d+)/, (m, n) => `cards: ${Number(n) + 1}`)}`));
 // 少写一栏：--judge 实际会重写报告，文档说它不改文件
-write(docBadModes, readmeBlock(`${goodBlock}\n\n${goodModes.replace("--judge: report", "--judge: -")}`));
+write(docBadModes, readmeBlock(`${goodBlock}\n\n${goodModes.replace("--judge: report", "--judge: -")}\n\n${goodOverview}`));
 expect("docs: 块与代码一致 → 0", run("check-preview-docs.mjs", { PREVIEW_README: docGood }), 0, "好输入必须通过");
 expect("docs: 码写错 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docBad }), 1, "比对逻辑真的在比");
 expect("docs: 没有块 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docNone }), 1, "缺块不能被当成「没声明要查」");
 expect("docs: README 不存在 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docGone }), 1, "文件没了也得红");
 expect("docs: 入口表少写「--judge 会改报告」→ 1", run("check-preview-docs.mjs", { PREVIEW_README: docBadModes }), 1, "会改文件的入口不能在文档里写成不改");
+expect("docs: 缺 overview 块 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docNoOverview }), 1, "当前规模的数字也得机器可读");
+expect("docs: overview 数字写错 → 1", run("check-preview-docs.mjs", { PREVIEW_README: docBadOverview }), 1, "数字漂了要红，不能只提醒一句");
 
 // 假探针：源码里多一个没登记的开关（真加 --force 却没进 MODES 时的样子）
 const fakeProbe = path.join(TMP, "probe-extra-flag.cjs");
