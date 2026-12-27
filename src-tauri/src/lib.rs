@@ -11,6 +11,7 @@ pub mod file_ops;
 pub mod flavor;
 pub mod flavor_check;
 pub mod headless;
+pub mod instance;
 mod jobs;
 pub mod paths;
 pub mod peaks;
@@ -610,17 +611,35 @@ pub fn run(open_paths: Vec<String>) {
     // 探针两段（default / skins）本来就是各起一个实例并行跑，单实例会把后起的那段
     // 直接踢掉（采集缺场景、页面里读出 null）——给一条显式逃生阀，只有探针会用它；
     // 正常运行不设这个变量，就永远是单实例。
+    //
+    // 便携档不走插件：插件拿 app identifier 当通道名，而便携 exe 与安装版是同一个
+    // identifier（同一个二进制，靠 exe 旁的标记切数据根），两包同机时先起的那个把通道
+    // 占住，后起的那个不建窗口、直接消失（批 Z 实机读数：hwnd=0、进程表里只剩对方）。
+    // 便携档按「数据根」抢互斥体并走回环转交（见 instance.rs），安装档继续用插件。
+    let mut portable_instance: Option<PathBuf> = None;
     if std::env::var("TRANSMUTIO_ALLOW_MULTI").as_deref() != Ok("1") {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // argv[0] 是 exe 自身路径，剩下的才是文件。
-            let forwarded = if argv.len() > 1 {
-                parse_open_paths(&argv[1..])
-            } else {
-                Vec::new()
-            };
-            deliver_open_paths(app, forwarded);
-            focus_main_window(app);
-        }));
+        if paths::is_portable() {
+            if let Some(root) = paths::early_data_root() {
+                if instance::claim(&root) {
+                    portable_instance = Some(root);
+                } else {
+                    // 同一份数据已经有实例：把这次带进来的文件递过去，自己不开窗口。
+                    instance::forward(&root, &open_paths);
+                    return;
+                }
+            }
+        } else {
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+                // argv[0] 是 exe 自身路径，剩下的才是文件。
+                let forwarded = if argv.len() > 1 {
+                    parse_open_paths(&argv[1..])
+                } else {
+                    Vec::new()
+                };
+                deliver_open_paths(app, forwarded);
+                focus_main_window(app);
+            }));
+        }
     }
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -631,8 +650,17 @@ pub fn run(open_paths: Vec<String>) {
         .manage(OpenPaths(std::sync::Mutex::new(open_paths)))
         // 关闭的统一入口：拦一次（有任务在跑）或放行并落盘（先历史后几何）。
         .on_window_event(|window, event| shutdown::handle(window, event))
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
+            // 便携档：收「后起实例」递过来的文件，并把窗口叫到前面（聚焦仍受 NO_FOREGROUND 约束）。
+            // 安装档没有这条路——它的转交由 single-instance 插件负责。
+            if let Some(root) = portable_instance.take() {
+                let relay = handle.clone();
+                instance::serve(root, move |args| {
+                    deliver_open_paths(&relay, parse_open_paths(&args));
+                    focus_main_window(&relay);
+                });
+            }
             // 窗口创建后补齐标题栏颜色；底色与明暗已在创建前按上次设置写进窗口配置。
             window_chrome::apply_saved_chrome(&handle);
             // 尺寸与位置同理在创建前已写进配置，这里只做可见性兜底 + 接管拖动事件。

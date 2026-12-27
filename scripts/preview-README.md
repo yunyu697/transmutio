@@ -190,6 +190,20 @@ node scripts/check-preview-gates.mjs --exit-codes            # 0 / 16
 - check-preview-docs.mjs
 - check-decisions.mjs
 - check-rust-style.mjs
+- check-preview-colors.mjs
+- check-placeholder-units.mjs
+- check-px-readout.mjs
+- check-pct-readout.mjs
+- check-head-line.mjs
+- check-shutdown-watchdog.mjs --self-test
+- lib/readout-rules.mjs --self-test
+- lib/gate-rules.cjs --self-test
+- selftest-preview-colors.mjs
+- selftest-preview-gates.mjs --self-test
+- check-selftest-coverage.mjs
+- check-docs-control-chars.mjs --self-test
+- check-docs-control-chars.mjs
+- check-measure-imports.mjs
 - preview-seal.mjs
 - check-preview-structure.mjs
 - preview-probe.cjs --gate
@@ -458,7 +472,7 @@ list-version: 9
 inputs: 78
 structure-default: 171
 structure-skins: 183
-hooks: 14
+hooks: 28
 -->
 
 - `cards` / `key-lines` / `must-lines` / `list-version` 来自 `scripts/preview-cards.json`——注册表门禁同时保证卡与源码双向对齐，所以这几个数就是「现在真有多少」。

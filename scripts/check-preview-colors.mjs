@@ -19,7 +19,18 @@
  */
 
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// 自证在 selftest-preview-colors.mjs（三条反证，秒级）。这里只做转发：门禁本体没有独立
+// 判定逻辑可抽（判据就是「扫 styles.css 找非中性色」），反证只能靠「换一份假 CSS 再跑一遍本体」。
+if (process.argv.includes("--self-test")) {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const r = spawnSync(process.execPath, [join(here, "selftest-preview-colors.mjs")], { stdio: "inherit" });
+  process.exit(r.status ?? 1);
+}
 
 const root = process.env.PREVIEW_SELFTEST_ROOT ? process.env.PREVIEW_SELFTEST_ROOT : process.cwd();
 const CSS = join(root, "src", "styles.css");

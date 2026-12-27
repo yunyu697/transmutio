@@ -57,6 +57,7 @@ const CI = path.resolve(argOf("--ci") || path.join(ROOT, ".github", "workflows",
 const RELEASE = path.resolve(argOf("--release") || path.join(ROOT, ".github", "workflows", "release.yml"));
 // 快照放仓库根，不放 scripts/：那一层所有 preview-* 都算判据，写快照会把自己的判据改旧（同封印那次）
 const SNAPSHOT = path.resolve(argOf("--snapshot") || path.join(ROOT, "preview-gates.json"));
+const PKG = path.resolve(argOf("--pkg") || path.join(ROOT, "package.json"));
 const WRITE = argv.includes("--write");
 const NOTE = argOf("--note");
 
@@ -193,6 +194,62 @@ function countsNow() {
   return out;
 }
 
+/** 钩子里所有 `node <路径>` 命令（含 `design/` 下的设计脚本），归一化成「文件 + 开关」。 */
+function commandsOfHook(text) {
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const m = line.match(/^node\s+((?:scripts|design)\/[^\s]+)(.*)$/);
+    if (!m) continue;
+    const flags = (m[2].match(/--[a-z][a-z-]*/g) || []).join(" ");
+    out.push({ file: m[1], cmd: flags ? `${m[1]} ${flags}` : m[1] });
+  }
+  return out;
+}
+
+/**
+ * `npm run build` 链里的门：按 `&&` 切开取 `node <路径>`，`npm run <脚本>` 展开成它实际跑的
+ * 那几条（`check:colors` 就是这么进来的）。`tsc` / `vite` 不是门，直接跳过。
+ */
+function commandsOfBuild(pkgText) {
+  const pkg = JSON.parse(pkgText);
+  const scripts = pkg.scripts ?? {};
+  const out = [];
+  const push = (piece) => {
+    const m = piece.trim().match(/^node\s+((?:scripts|design)\/[^\s]+)(.*)$/);
+    if (!m) return;
+    const flags = (m[2].match(/--[a-z][a-z-]*/g) || []).join(" ");
+    out.push({ file: m[1], cmd: flags ? `${m[1]} ${flags}` : m[1] });
+  };
+  for (const part of String(scripts.build ?? "").split("&&")) {
+    const run = part.trim().match(/^npm run ([\w:-]+)$/);
+    if (run) {
+      for (const piece of String(scripts[run[1]] ?? "").split("&&")) push(piece);
+      continue;
+    }
+    push(part);
+  }
+  return out;
+}
+
+/**
+ * 两套清单同源：CI 跑的 `build` 链里每一道，都必须在 `pre-push` 里也跑一次。
+ * 粒度是「文件 + 开关」——`xxx.mjs --self-test` 与 `xxx.mjs` 是两道不同的门（自证绿 ≠ 现状绿），
+ * 同文件两种形态缺一即红。方向是单向包含：build 少了不算问题（钩子门集的快照棘轮盯着），
+ * build 多了而钩子没跟上才是「本地推上去绿、CI 才红」的那道缝。
+ */
+function buildProblemsOf(buildCmds, hookCmds) {
+  const have = new Set(hookCmds.map((c) => c.cmd));
+  const out = [];
+  const seen = new Set();
+  for (const c of buildCmds) {
+    if (seen.has(c.cmd)) continue;
+    seen.add(c.cmd);
+    if (!have.has(c.cmd)) out.push(`build 链里的「${c.cmd}」不在 pre-push 钩子里：CI 会红的事，本地推之前拦不住`);
+  }
+  return out;
+}
+
 function diffList(registered, actual, who = "hook", regLabel = "登记簿") {
   const problems = [];
   const max = Math.max(registered.length, actual.length);
@@ -256,6 +313,10 @@ function main() {
     for (const p of diffList(reg, act, "release.yml")) relProblems.push(`release.yml/${job} ${p}`);
   }
   const counts = countsNow();
+  // 两套清单的同源对账：build 链（CI 那条）里每一道都要在钩子里跑（见 buildProblemsOf 注释）。
+  const hookCmds = commandsOfHook(fs.readFileSync(HOOK, "utf8"));
+  const buildCmds = fs.existsSync(PKG) ? commandsOfBuild(fs.readFileSync(PKG, "utf8")) : [];
+  const buildProblems = buildProblemsOf(buildCmds, hookCmds);
   for (const job of Object.keys(ciActual)) counts[`ciSteps.${job}`] = ciActual[job].length;
   for (const job of Object.keys(relActual)) counts[`releaseSteps.${job}`] = relActual[job].length;
 
@@ -264,7 +325,7 @@ function main() {
       console.error('[gates] --write 必须带 --note "为什么改"：这条理由会跟着快照入库，是删除判据的唯一说明');
       return EXIT.mismatch;
     }
-    const drift = [...diffList(registered, actual), ...ciProblems, ...relProblems];
+    const drift = [...diffList(registered, actual), ...ciProblems, ...relProblems, ...buildProblems];
     if (drift.length) {
       console.error("[gates] hook / CI / release 与登记簿还不一致，先改齐再盖快照：");
       for (const p of drift) console.error(`  · ${p}`);
@@ -281,7 +342,7 @@ function main() {
     return EXIT.pass;
   }
 
-  const problems = [...diffList(registered, actual), ...ciProblems, ...relProblems];
+  const problems = [...diffList(registered, actual), ...ciProblems, ...relProblems, ...buildProblems];
   if (registered.length !== actual.length) {
     problems.unshift(`道数对不上：登记簿 ${registered.length} 道 / hook ${actual.length} 道`);
   }
@@ -343,4 +404,52 @@ function main() {
   return EXIT.mismatch;
 }
 
+/**
+ * 自证：这五条任意一条写错，对账都会变成「永远绿」——那是比没有对账更糟的状态。
+ * 全部用内存字符串，不碰磁盘。
+ */
+function selfTest() {
+  const hook = (cmds) => cmds.map((c) => `node ${c}`).join("\n");
+  const pkg = (build) => JSON.stringify({ scripts: { build, "check:colors": "node scripts/check-preview-colors.mjs" } });
+  const bad = [];
+  const baseHook = hook(["scripts/a.mjs", "scripts/b.mjs --self-test"]);
+
+  // ① 好输入：build 与钩子同一套 → 0 缺
+  const ok = buildProblemsOf(commandsOfBuild(pkg("node scripts/a.mjs && node scripts/b.mjs --self-test")), commandsOfHook(baseHook));
+  if (ok.length !== 0) bad.push(`好输入：0 缺，实际 ${JSON.stringify(ok)}`);
+
+  // ② build 多一道、钩子没跟上 → 红且点名
+  const r1 = buildProblemsOf(
+    commandsOfBuild(pkg("node scripts/a.mjs && node scripts/b.mjs --self-test && node scripts/c.mjs")),
+    commandsOfHook(baseHook)
+  );
+  if (r1.length !== 1 || !r1[0].includes("scripts/c.mjs")) bad.push(`漏拦没点名：${JSON.stringify(r1)}`);
+
+  // ③ 同文件不同开关算两道：钩子只有自证、build 还要现状 → 红
+  const r2 = buildProblemsOf(commandsOfBuild(pkg("node scripts/a.mjs")), commandsOfHook(hook(["scripts/a.mjs --self-test"])));
+  if (r2.length !== 1) bad.push(`开关不同没分开算：${JSON.stringify(r2)}`);
+
+  // ④ `npm run xxx` 要展开成它实际跑的脚本
+  const r3 = buildProblemsOf(commandsOfBuild(pkg("npm run check:colors")), commandsOfHook(hook(["scripts/check-preview-colors.mjs"])));
+  if (r3.length !== 0) bad.push(`npm run 没展开：${JSON.stringify(r3)}`);
+  const r4 = buildProblemsOf(commandsOfBuild(pkg("npm run check:colors")), commandsOfHook(hook(["scripts/a.mjs"])));
+  if (r4.length !== 1) bad.push(`展开后缺了却没红：${JSON.stringify(r4)}`);
+
+  // ⑤ `design/` 下的设计脚本也要抓得到
+  const r5 = buildProblemsOf(
+    commandsOfBuild(pkg("node design/audit/lib/x.mjs --self-test")),
+    commandsOfHook(hook(["scripts/a.mjs"]))
+  );
+  if (r5.length !== 1 || !r5[0].includes("design/audit/lib/x.mjs")) bad.push(`design/ 没抓到：${JSON.stringify(r5)}`);
+
+  if (bad.length) {
+    console.error(`[gates] 自证不通过 ${bad.length} / 5：`);
+    for (const b of bad) console.error(`  · ${b}`);
+    return 1;
+  }
+  console.log("[gates] 自证通过：5 种情形（好输入 0 缺 / build 多一道点名 / 同文件不同开关分开算 / npm run 展开 / design 路径可抓）");
+  return 0;
+}
+
+if (argv.includes("--self-test")) process.exit(selfTest());
 process.exit(main());

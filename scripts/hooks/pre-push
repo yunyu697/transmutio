@@ -46,6 +46,56 @@ q=$?
 node scripts/check-rust-style.mjs
 x=$?
 [ "$x" -ne 0 ] && fail=1
+# 下面十五道以前只在 CI 的 `npm run build` 里跑，钩子里一道都没有：源码静态判据、判据自证、
+# 文档控制字符，本地推上去全绿、CI 才红。批 Z 的 P-84 就是踩在这道缝上——`check-docs-control-chars`
+# 在 TODO.md 里抓到 0x07 时，钩子什么都没说。这十五行与 build 链一一对应（含两种开关形态）：
+# `xxx.mjs` 是现状检查，`xxx.mjs --self-test` 是自证，少一种就是少一道门。
+# 对账在 `check-preview-gates.mjs`：build 链里有一道而钩子里没有，推送直接被拒并点名。
+node scripts/check-preview-colors.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-placeholder-units.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-px-readout.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-pct-readout.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-head-line.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-shutdown-watchdog.mjs --self-test
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node design/audit/lib/probe-rules.mjs --self-test
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/lib/readout-rules.mjs --self-test
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/lib/gate-rules.cjs --self-test
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/selftest-preview-colors.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/selftest-preview-gates.mjs --self-test
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-selftest-coverage.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-docs-control-chars.mjs --self-test
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-docs-control-chars.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
+node scripts/check-measure-imports.mjs
+y=$?
+[ "$y" -ne 0 ] && fail=1
 # 封印：0 ms，入库凭据与当前源码/判据/基线/两段报告是否还是同一份。
 # 它挡的不是本地（本地有 --gate），是「--no-verify 推上去之后 PR 上看不出漂移」：
 # 源码改了、封印没重写，CI 的 --portable 那一份就会红。
@@ -70,7 +120,7 @@ u=$?
 [ "$u" -ne 0 ] && fail=1
 if [ "$fail" -ne 0 ]; then
   echo ""
-  echo "[pre-push] 预览门禁未通过（清单=$g / 钩子=$h / selftest=$s / registry=$r / inputs=$i / baseline=$l / docs=$d / decisions=$q / rust=$x / seal=$k / structure=$c / default=$a / skins=$b / setup=$u），已拒绝推送。"
+  echo "[pre-push] 预览门禁未通过：上面带 ✗ / FAIL / 不通过 的那一行就是红点（这行只报总账、不点名），已拒绝推送。"
   echo "[pre-push] 报告或构建过期：npm run ship（build + 两段全量 + 两段 gate，约 4 分钟）"
   echo "[pre-push] 只是接受了已确认的改动：npm run verify:preview:accept（或 verify:preview:accept:skins）"
   echo "[pre-push] 只缺结构戳：node scripts/run-parallel.mjs --structure"

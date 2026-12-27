@@ -1,7 +1,7 @@
 {
   "version": 1,
   "note": "门禁清单与判据规模的快照（棘轮）。少了必须 --write 并写理由。",
-  "updatedAt": "2026-12-23T22:51:49.531Z",
+  "updatedAt": "2026-12-27T00:38:32.721Z",
   "gates": [
     "check-preview-gates.mjs",
     "check-preview-hooks.mjs",
@@ -12,6 +12,20 @@
     "check-preview-docs.mjs",
     "check-decisions.mjs",
     "check-rust-style.mjs",
+    "check-preview-colors.mjs",
+    "check-placeholder-units.mjs",
+    "check-px-readout.mjs",
+    "check-pct-readout.mjs",
+    "check-head-line.mjs",
+    "check-shutdown-watchdog.mjs --self-test",
+    "lib/readout-rules.mjs --self-test",
+    "lib/gate-rules.cjs --self-test",
+    "selftest-preview-colors.mjs",
+    "selftest-preview-gates.mjs --self-test",
+    "check-selftest-coverage.mjs",
+    "check-docs-control-chars.mjs --self-test",
+    "check-docs-control-chars.mjs",
+    "check-measure-imports.mjs",
     "preview-seal.mjs",
     "check-preview-structure.mjs",
     "preview-probe.cjs --gate",
@@ -179,6 +193,12 @@
       "head": "fb771e8",
       "note": "发版链摘掉 macOS：build-macos 独立作业 3 步、attach-macos 2 步、guard 的 provenance 加 --sha、release 清单加 --partial",
       "gates": 14
+    },
+    {
+      "at": "2026-12-27T00:38:32.532Z",
+      "head": "b805a3d",
+      "note": "P-84：build 链里 15 道门补进 pre-push（hooks 14→28），并对两类清单加机器对账",
+      "gates": 28
     }
   ]
 }

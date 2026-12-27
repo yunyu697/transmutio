@@ -57,11 +57,13 @@ const hasSelfTestBranch = (body) => /(includes|has|indexOf)\(\s*['"]--self-test[
  * 从钩子文本里提门禁脚本清单（保序去重）。
  * 只认真正被执行的行（trim 后以 `node scripts/` 开头）——钩子的失败提示里有
  * `echo "...：node scripts/run-parallel.mjs --structure"` 这类文案，那不是门禁。
+ * 名字允许带子目录：`scripts/lib/gate-rules.cjs` → `lib/gate-rules.cjs`；不带扩展名收的话，
+ * `scripts/lib/readout-rules.mjs` 会被截成 `lib`（一个目录），读它直接 EISDIR。
  */
 function gateList(hookText) {
   const names = [];
   for (const line of hookText.split(/\r?\n/)) {
-    const m = line.trim().match(/^node\s+scripts\/([\w.-]+)/);
+    const m = line.trim().match(/^node\s+scripts\/([\w./-]+\.(?:mjs|cjs|js))\b/);
     if (!m) continue;
     if (!names.includes(m[1])) names.push(m[1]);
   }
