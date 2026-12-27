@@ -9,12 +9,24 @@ export interface ToolLocation {
   exists: boolean;
 }
 
-/** 托盘接线状态（`tray_state` 的返回）：available 只在托盘真建起来时为真。 */
+/** 托盘接线状态（`tray_state` 的返回）：available 只在托盘真建起来时为真。
+ *  字段与 `tray.rs::tray_state` 一一对应——补齐菜单项、提示、暂停与回执，
+ *  这样前端读到的每一项都有类型，不必靠 `any` 猜后端给了什么。 */
 export interface TrayState {
   available: boolean;
   closeAction: "exit" | "tray";
   portable: boolean;
   dataRoot: string | null;
+  /** 菜单项顺序（与 `tray.rs::MENU_ITEMS` 同一份）。 */
+  menuItems: string[];
+  /** 最近一次批次落盘的输出目录（`last-output.txt`）。 */
+  lastOutput: string | null;
+  /** 当前托盘提示文本（与系统托盘同名同源）。 */
+  tooltip: string;
+  paused: boolean;
+  resumeEnabled: boolean;
+  headless: boolean;
+  lastAck: { event: string; picker: string; at: number } | null;
 }
 
 export interface BuildFlags {

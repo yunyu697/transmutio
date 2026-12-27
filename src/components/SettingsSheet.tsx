@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { higColors, paletteIds, palettes, resolveMode } from "@transmutio/design-tokens";
 import { api, type Capabilities, type FlavorInfo, type NotifyTrace, type ToolsInfo } from "../lib/api";
 import { systemPrefersDark, type Settings } from "../lib/settings";
+import { trayOption } from "../lib/trayOption";
 import { Icon } from "./Icon";
 import { Help } from "./Help";
 import { Field, Segmented, SwitchRow } from "../panels/shared";
@@ -151,12 +152,22 @@ export function SettingsSheet({
   /** 打开前焦点在谁身上：关闭后要还回去，不能把键盘用户丢到主区某个方法按钮上。 */
   const openerRef = useRef<HTMLElement | null>(null);
 
+  /* 关窗行为与托盘可用性都只读一次不够：弹窗是常驻挂载的（`open` 只控制显隐），
+     挂载时读到的是启动那一刻的值，外面改过就过期（P-96 与 P-94 同一条口径）。
+     托盘可用性决定「驻留托盘」能不能选——托盘没建起来时选它，关窗后窗口消失、
+     托盘没有图标，只能再双击 exe 找回。available 读失败按「可用」处理，不锁功能。 */
+  const [trayAvailable, setTrayAvailable] = useState<boolean | null>(null);
   useEffect(() => {
+    if (!open) return;
     void api
       .getCloseAction()
       .then((value) => setCloseAction(value === "tray" ? "tray" : "exit"))
       .catch(() => setCloseAction("exit"));
-  }, []);
+    void api
+      .trayState()
+      .then((state) => setTrayAvailable(state.available === true))
+      .catch(() => setTrayAvailable(null));
+  }, [open]);
 
   /* 完成通知与关窗行为同一条口径：存后端数据根（便携模式下跟着 exe 走）。
      读失败按关显示——默认关，不替用户打开系统通知。
@@ -410,6 +421,8 @@ export function SettingsSheet({
       : settings.afterAction === "shutdown"
         ? "关机（需环境变量授权）"
         : "什么都不做";
+  /* 托盘能不能选「驻留托盘」只由后端 tray_state().available 决定，判定收在纯函数里（有单测）。 */
+  const tray = trayOption(trayAvailable);
 
   const panes: Record<SectionId, ReactNode> = {
     appearance: (
@@ -625,8 +638,15 @@ export function SettingsSheet({
               }}
             >
               <option value="exit">退出应用</option>
-              <option value="tray">驻留托盘</option>
+              <option value="tray" disabled={tray.trayDisabled}>驻留托盘</option>
             </select>
+            {/* 托盘没建起来才出现：可用时不写一个字（说明非必须就删）。 */}
+            {tray.note ? (
+              <div className="kv" data-tray-note="1">
+                <span>托盘图标</span>
+                <b>{tray.note}</b>
+              </div>
+            ) : null}
           </Field>
           <Field
             label="跑完发系统通知"

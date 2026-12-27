@@ -469,7 +469,7 @@ cards: 23
 key-lines: 44
 must-lines: 140
 list-version: 9
-inputs: 78
+inputs: 79
 structure-default: 171
 structure-skins: 183
 hooks: 28

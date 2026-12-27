@@ -97,19 +97,21 @@ function Read-QueueProbe([string]$jsonPath, [int]$exitCode, [string]$line) {
   return $state
 }
 
-function Test-QueueProbe($q) {
-  if ($null -eq $q) { return @("C 段没跑（没有读数）") }
+# 段 C / 段 D 共用：两支探针的 JSON 结构相同（total / expect / failed），判定也同一套。
+# `$tag` 只影响报错前缀，让「哪一段红了」在输出里一眼可辨。
+function Test-QueueProbe($q, [string]$tag = "C") {
+  if ($null -eq $q) { return @("$tag 段没跑（没有读数）") }
   $f = @()
   if (-not $q.json -or -not (Test-Path -LiteralPath $q.json)) {
-    $f += "C 段没有 probe-ab.json（探针中途崩了）"
+    $f += "$tag 段没有探针 JSON（探针中途崩了）"
   }
-  if ([int]$q.exit -ne 0) { $f += "C 段 probe-ab 有红（exit=$($q.exit)）" }
+  if ([int]$q.exit -ne 0) { $f += "$tag 段探针有红（exit=$($q.exit)）" }
   if ([int]$q.expect -le 0) {
-    $f += "C 段 JSON 没带 expect（条数真源缺失，探针版本不对）"
+    $f += "$tag 段 JSON 没带 expect（条数真源缺失，探针版本不对）"
   } elseif ([int]$q.total -ne [int]$q.expect) {
-    $f += "C 段条数与探针声明不符：$($q.total) 条，探针声明 $($q.expect) 条"
+    $f += "$tag 段条数与探针声明不符：$($q.total) 条，探针声明 $($q.expect) 条"
   }
-  if ([int]$q.failed -gt 0) { $f += "C 段失败 $($q.failed) 条" }
+  if ([int]$q.failed -gt 0) { $f += "$tag 段失败 $($q.failed) 条" }
   return $f
 }
 
@@ -338,6 +340,61 @@ if (-not (Test-Path -LiteralPath $samplePath)) {
   }
 }
 
+# ---------------------------------------------------------------- 段 D：通知空档（probe-notify-empty，独立实例）
+# 为什么另起一个实例：通知事实行的「还没有跑完过整批任务」档只能在**跑任务之前**读到，
+# 而段 C 的 probe-ab 一进去就入队。段 C 收尾时已经把这个数据根删掉，这里起包必然是干净的；
+# 若起包前它又存在（上一轮的 `-KeepData` 或用户自己的数据），这一段的空档判据就不可用，
+# 按「条件不足」坦白记一条，不把脏现场测成空档。
+Write-Host "`n[onbox] D/4 通知空档（probe-notify-empty，干净数据根，跑任务之前读那一行）"
+$jsonEmpty = Join-Path $OutDir "probe-notify-empty.json"
+if (-not $dataPreexisting -and (Test-Path -LiteralPath $dataDir)) {
+  # 段 C 应该已经把它删干净；还在说明那一段的清理没成事，别在这里复用脏根
+  [IO.Directory]::Delete($dataDir, $true)
+  Write-Host "[onbox]    段 D 起包前清掉残留数据根：$dataDir"
+}
+if ($dataPreexisting -and (Test-Path -LiteralPath $dataDir)) {
+  $checks["notifyEmpty"] = @{ exit = -1; total = -1; failed = -1; expect = -1; json = $jsonEmpty; line = "" }
+  $fails += "D 段起包前数据根已存在（通知空档判据本轮不可用）：$dataDir"
+} else {
+  $dpid = 0
+  try {
+    $launchD = & pwsh -NoProfile -File (Join-Path $audit "launch-behind.ps1") -Exe $Exe -Wait 14 -Keep -Width 1080 -Height 680 2>&1
+    $launchD | ForEach-Object { Write-Host "    $_" }
+    $ldline = ($launchD | Where-Object { "$_" -match '^pid=(\d+)' } | Select-Object -First 1)
+    $fails += @(Test-LaunchLine "$ldline")
+    if ($ldline) { $dpid = [int]([regex]::Match("$ldline", 'pid=(\d+)').Groups[1].Value) }
+    if ($dpid -le 0) { throw "起包没拿到 pid" }
+
+    $pem = & $node (Join-Path $audit "probe-notify-empty.mjs") --json $jsonEmpty --round "$Round-empty" 2>&1
+    $codeEm = $LASTEXITCODE
+    $pem | ForEach-Object { Write-Host "    $_" }
+    $emLine = ($pem | Where-Object { "$_" -match '^\[probe-notify-empty\]' } | Select-Object -Last 1)
+    $checks["notifyEmpty"] = Read-QueueProbe $jsonEmpty $codeEm "$emLine"
+    $fails += @(Test-QueueProbe $checks["notifyEmpty"] "D")
+  }
+  catch {
+    $checks["notifyEmpty"] = @{ exit = -1; total = -1; failed = -1; expect = -1; json = $jsonEmpty; line = "" }
+    $fails += "D 段异常中止：$($_.Exception.Message)"
+  }
+  finally {
+    if ($dpid -gt 0) {
+      Write-Host "`n[onbox] 收尾：关窗（close-window.ps1，pid=$dpid）"
+      $cwD = & pwsh -NoProfile -File (Join-Path $audit "close-window.ps1") -ProcessId $dpid 2>&1
+      $cwD | ForEach-Object { Write-Host "    $_" }
+      Start-Sleep -Milliseconds 600
+      if (Get-Process -Id $dpid -ErrorAction SilentlyContinue) { $fails += "D 收尾关窗后实例 $dpid 还在" }
+    }
+    if (-not $KeepData -and -not $dataPreexisting -and (Test-Path -LiteralPath $dataDir)) {
+      $filesD = @(Get-ChildItem -LiteralPath $dataDir -Recurse -File -ErrorAction SilentlyContinue).Count
+      $bytesD = (Get-ChildItem -LiteralPath $dataDir -Recurse -File -ErrorAction SilentlyContinue |
+        Measure-Object -Property Length -Sum).Sum
+      [IO.Directory]::Delete($dataDir, $true)
+      if (Test-Path -LiteralPath $dataDir) { $fails += "D 段数据根没删掉：$dataDir" }
+      else { Write-Host "[onbox]    已删段 D 数据根：$filesD 个文件 / $bytesD B" }
+    }
+  }
+}
+
 # ---------------------------------------------------------------- 汇总
 $report2 = [ordered]@{
   round = $Round
@@ -354,7 +411,7 @@ $report2 | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $jsonPath -Encodin
 
 Write-Host ""
 if ($fails.Count -eq 0) {
-  Write-Host "[onbox] PASS 三窗全关 exitMs=$($a.exitMs) ms｜跟随系统 4 步 + 26 屏全绿｜队列状态 $($checks['queueProbe'].total) 条全绿｜全程屏幕外（visibleMs=$($checks['launch'].visibleMs), fgKept=$($checks['launch'].fgKept)）"
+  Write-Host "[onbox] PASS 三窗全关 exitMs=$($a.exitMs) ms｜跟随系统 4 步 + 26 屏全绿｜队列状态 $($checks['queueProbe'].total) 条全绿｜通知空档 $($checks['notifyEmpty'].total) 条全绿｜全程屏幕外（visibleMs=$($checks['launch'].visibleMs), fgKept=$($checks['launch'].fgKept)）"
   Write-Host "[onbox] 读数：$jsonPath"
   exit 0
 }

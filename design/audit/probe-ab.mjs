@@ -37,7 +37,7 @@ const JSON_OUT = argOf("--json");
  * 加/删判据只改这一行：末尾自检拿实际条数比它，不符就自带一条 fail 并把 expect 写进 JSON；
  * `onbox-check.ps1` 段 C 读 JSON 的 expect 与 total 比对，不再手写「37」这类第二个数字。
  */
-const EXPECTED_CHECKS = 41;
+const EXPECTED_CHECKS = 42;
 if (!SAMPLE || !OUTDIR) {
   console.error("需要 --sample <图片> 与 --outdir <输出目录>");
   process.exit(2);
@@ -603,6 +603,31 @@ check(
   "关掉开关后该行改口（说通知已关闭，不再挂上次那条）",
   toggledOff.ok && toggledOff.checked === false && rowOff.text.includes("通知已关闭") && !rowOff.text.includes(traceTitle),
   `checked=${toggledOff.checked} text=${rowOff.text}`,
+);
+
+// P-96：「驻留托盘」这一项必须跟着后端托盘真值走。托盘没建起来时选了它，关窗后窗口消失、
+// 托盘又没有图标，只能再双击 exe 找回。这里读的是后端 tray_state().available 与界面现状两处，
+// 两个方向都算对：可用 → 可选且不写说明；不可用 → 禁用且恰好一行事实。
+const trayState = await call("tray_state");
+const trayAvailable = trayState.ok && trayState.value ? trayState.value.available === true : null;
+const trayRow = await page.evaluate(() => {
+  const opts = Array.from(document.querySelectorAll('option[value="tray"]'));
+  const notes = Array.from(document.querySelectorAll('[data-tray-note="1"]'));
+  return {
+    opts: opts.length,
+    disabled: opts.length ? opts[0].disabled : null,
+    notes: notes.length,
+    noteText: notes.length ? (notes[0].textContent || "").trim() : "",
+  };
+});
+const trayWantDisabled = trayAvailable === false;
+check(
+  "「驻留托盘」跟后端托盘真值一致（可用即可选，不可用则禁用并给一行事实）",
+  trayAvailable !== null &&
+    trayRow.opts === 1 &&
+    trayRow.disabled === trayWantDisabled &&
+    trayRow.notes === (trayWantDisabled ? 1 : 0),
+  `available=${trayAvailable} opts=${trayRow.opts} disabled=${trayRow.disabled} notes=${trayRow.notes} note=${trayRow.noteText}`,
 );
 
 // 复原：开关点回开、关设置弹窗，别把探针的状态留给收尾判据和用户
