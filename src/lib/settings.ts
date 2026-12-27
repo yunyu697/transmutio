@@ -31,8 +31,9 @@ export interface Settings {
   outputDirMode: "source" | "custom";
   /** 批次全部完成后的动作；shutdown 还需环境变量才真正执行。 */
   afterAction: "none" | "open-folder" | "shutdown";
-  /** 队列级暂停（重启后仍保持暂停，避免用户以为暂停只是当前会话）。 */
-  queuePaused: boolean;
+  // 队列级暂停不在这里：它是运行态，真身在数据根 `queue-paused.txt`，
+  // 由 api.getPaused / api.setPaused 直读直写（放进来会落进便携档与安装档共用的
+  // localStorage，DT-2521）。
 }
 
 /** 中文词典：本工程的界面语言。en-US 仅保留骨架（未逐条翻译）。 */
@@ -116,7 +117,6 @@ export const settingsStore = createSettingsStore<Settings>({
     lastPresetId: {},
     outputDirMode: "source",
     afterAction: "none",
-    queuePaused: false,
   },
   storage: createNamespacedStorage(),
   version: 1,

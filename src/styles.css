@@ -3888,6 +3888,14 @@ input[aria-invalid="true"],
   background: color-mix(in srgb, var(--ds-color-danger) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-danger) 38%, transparent);
 }
+/* 队列暂停：不是错误，是要用户动手的状态。用主色描边而不是危险色，也不退成灰。 */
+.ibn.pause {
+  background: color-mix(in srgb, var(--ds-color-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent) 34%, transparent);
+}
+.ibn.pause .tx b {
+  color: var(--ds-color-accent);
+}
 .ibn .tx {
   flex: 1;
   min-width: 0;
@@ -6018,6 +6026,16 @@ input[aria-invalid="true"],
   flex: 0 0 auto;
 }
 .qdot[data-busy="1"] {
+  background: var(--ds-color-accent-fill);
+  box-shadow: 0 0 0 3px var(--ds-color-accent-weak);
+}
+/* 暂停：空心 + accent 描边，和「正在跑」的实心点分开（暂停不是故障，不用危险色）。 */
+.qdot[data-qpause="1"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ds-color-accent-fill);
+}
+/* 暂停时仍有任务在跑：实心 + 光晕照旧，暂停这层信息由胶囊文字承担。 */
+.qdot[data-qpause="1"][data-busy="1"] {
   background: var(--ds-color-accent-fill);
   box-shadow: 0 0 0 3px var(--ds-color-accent-weak);
 }

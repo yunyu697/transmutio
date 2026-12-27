@@ -11,6 +11,7 @@
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
+use crate::jobs::BatchStats;
 use crate::paths;
 
 const PREF_FILE: &str = "notify-on-done.txt";
@@ -62,20 +63,52 @@ fn write_trace(dir: &std::path::Path, value: &serde_json::Value) {
     );
 }
 
+/// 通知文案：标题分两档，正文给去向。
+///
+/// 分档的理由是托盘场景只看得到标题那一行：有失败就要让用户知道「得回来处理」，
+/// 全成功只要知道「可以走了」。逐任务文案留在窗口里，不塞进气泡。
+/// 返回 `(标题, 正文)`，单测直接断言这两个字符串，不依赖系统气泡。
+fn compose(stats: BatchStats, dir: Option<&str>) -> (String, String) {
+    let title = if stats.failed > 0 {
+        format!("{TITLE} · {} 个任务失败", stats.failed)
+    } else {
+        format!("{TITLE} · {} 个任务完成", stats.done)
+    };
+    let mut body = if stats.failed > 0 {
+        format!("{} 完成 / {} 失败", stats.done, stats.failed)
+    } else {
+        "任务已全部结束".to_string()
+    };
+    if stats.skipped > 0 {
+        body.push_str(&format!("，{} 已跳过", stats.skipped));
+    }
+    if let Some(d) = dir.filter(|d| !d.is_empty()) {
+        body.push_str(&format!("。输出在 {d}"));
+    }
+    (title, body)
+}
+
 /// 批次跑完那一刻调用（与「完成后打开目录 / 关机」同一个点）。
 ///
 /// `dir` 是本批最后一条任务的输出目录；拿不到就写 `null`——不因为「不知道输出在哪」
-/// 就把这条通知吞掉。
-pub fn batch_finished(app: &AppHandle, dir: Option<&str>) -> serde_json::Value {
+/// 就把这条通知吞掉。`stats` 是本批统计，决定标题档位。
+pub fn batch_finished(app: &AppHandle, dir: Option<&str>, stats: BatchStats) -> serde_json::Value {
     let Some(root) = paths::data_root(app) else {
         return serde_json::json!({ "skipped": "no-data-root" });
     };
     let on = read_pref(&root);
+    let (title, body) = compose(stats, dir);
     let mut record = serde_json::json!({
         "at": stamp_ms(),
         "enabled": on,
         "ok": false,
         "dir": dir,
+        "title": title,
+        "body": body,
+        "total": stats.total,
+        "done": stats.done,
+        "failed": stats.failed,
+        "skippedCount": stats.skipped,
         "error": serde_json::Value::Null,
     });
     if !on {
@@ -85,11 +118,13 @@ pub fn batch_finished(app: &AppHandle, dir: Option<&str>) -> serde_json::Value {
         write_trace(&root, &record);
         return record;
     }
-    let body = match dir {
-        Some(d) if !d.is_empty() => format!("任务已全部结束，输出在 {d}"),
-        _ => "任务已全部结束".to_string(),
-    };
-    match app.notification().builder().title(TITLE).body(body).show() {
+    match app
+        .notification()
+        .builder()
+        .title(title.as_str())
+        .body(body.as_str())
+        .show()
+    {
         Ok(()) => record["ok"] = serde_json::json!(true),
         Err(e) => record["error"] = serde_json::json!(e.to_string()),
     }
@@ -148,5 +183,35 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
         assert_eq!(parsed["at"], 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn title_splits_by_failure() {
+        let all_ok = BatchStats {
+            total: 3,
+            done: 3,
+            failed: 0,
+            skipped: 0,
+        };
+        let (title, body) = compose(all_ok, Some("D:\\out"));
+        assert_eq!(title, "Transmutio · 3 个任务完成");
+        assert!(
+            body.starts_with("任务已全部结束"),
+            "全成功不报失败数：{body}"
+        );
+        assert!(body.contains("D:\\out"));
+
+        let with_fail = BatchStats {
+            total: 3,
+            done: 2,
+            failed: 1,
+            skipped: 1,
+        };
+        let (title, body) = compose(with_fail, None);
+        assert_eq!(title, "Transmutio · 1 个任务失败");
+        assert!(body.contains("2 完成 / 1 失败"), "失败数要写在正文：{body}");
+        assert!(body.contains("1 已跳过"), "跳过数不能吞掉：{body}");
+        // 没有输出目录时不能说「输出在」——半句话比不说更糟
+        assert!(!body.contains("输出在"));
     }
 }

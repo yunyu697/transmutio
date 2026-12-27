@@ -252,6 +252,22 @@ export function TaskList({
           </span>
         </div>
 
+        {/* 暂停状态条：暂停时队列真的不动，界面必须在列表里说清楚「为什么不动」。
+            以前只有底栏按钮换个字，用户看到一排「排队中」只会以为卡住了。 */}
+        {paused ? (
+          <div className="ibn pause" role="status" data-paused="1">
+            <span className="tx">
+              <b>队列已暂停</b>
+              {stats.queued ? ` · ${stats.queued} 排队` : " · 不会开始新任务"}
+            </span>
+            <span className="ac">
+              <button type="button" className="sm" onClick={() => onPause(false)}>
+                继续
+              </button>
+            </span>
+          </div>
+        ) : null}
+
         <div
           className="tasks-rows"
           onClick={(event) => {

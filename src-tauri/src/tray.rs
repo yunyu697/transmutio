@@ -23,6 +23,10 @@ const PREF_FILE: &str = "close-action.txt";
 /// 最近一次批次跑完时那条任务的输出目录：托盘「打开输出目录」直接用它。
 const LAST_OUTPUT_FILE: &str = "last-output.txt";
 
+/// 托盘提示的最近一次取值：与系统托盘同名同源——探针读 `tray_state().tooltip` 读到的
+/// 就是真正设进去的那串字，不是另算一遍的近似值。
+static TOOLTIP: Mutex<String> = Mutex::new(String::new());
+
 /// 菜单项与顺序：探针按这份清单核对「托盘到底有几项、是哪几项」。
 pub const MENU_ITEMS: [&str; 4] = ["show", "new-task", "open-output", "quit"];
 
@@ -106,6 +110,51 @@ fn window_visible(app: &AppHandle) -> bool {
     app.get_webview_window("main")
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(false)
+}
+
+/// 托盘提示文案：驻留托盘时这是唯一能一眼看到队列的地方。
+///
+/// 三档按「用户下一步要不要动手」排：正在跑就报运行/排队；跑完但有失败就报失败
+/// （这是唯一需要回来处理的终态）；都没有才说空闲。
+pub fn progress_tooltip(running: usize, queued: usize, failed: usize) -> String {
+    if running > 0 || queued > 0 {
+        let mut text = String::from("Transmutio ·");
+        if running > 0 {
+            text.push_str(&format!(" {running} 运行"));
+        }
+        if queued > 0 {
+            if running > 0 {
+                text.push_str(" ·");
+            }
+            text.push_str(&format!(" {queued} 排队"));
+        }
+        return text;
+    }
+    if failed > 0 {
+        return format!("Transmutio · {failed} 失败");
+    }
+    "Transmutio · 空闲".to_string()
+}
+
+/// 把提示写进系统托盘，同时记进 `TOOLTIP`：读回与设置是同一个值。
+pub fn set_tooltip(app: &AppHandle, text: &str) {
+    if let Ok(mut guard) = TOOLTIP.lock() {
+        if guard.as_str() == text {
+            return;
+        }
+        *guard = text.to_string();
+    }
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+/// 最近一次设进托盘的提示；还没设过返回空串。
+pub fn current_tooltip() -> String {
+    TOOLTIP
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or_default()
 }
 
 /// 屏幕外验收模式：探针起包时带 `TRANSMUTIO_NO_FOREGROUND=1`。
@@ -213,6 +262,7 @@ pub fn tray_state(app: AppHandle) -> serde_json::Value {
         "dataRoot": paths::data_root(&app).map(|p| p.to_string_lossy().to_string()),
         "menuItems": MENU_ITEMS,
         "lastOutput": last_output(&app),
+        "tooltip": current_tooltip(),
         "headless": headless(),
         "lastAck": ack,
     })
@@ -225,8 +275,13 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let open_output = MenuItem::with_id(app, "open-output", "打开输出目录", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &new_task, &open_output, &quit])?;
+    // 初值就是空闲档：与后续轮询写进去的是同一套文案，不会先显示产品名再跳成状态。
+    let idle = progress_tooltip(0, 0, 0);
+    if let Ok(mut guard) = TOOLTIP.lock() {
+        *guard = idle.clone();
+    }
     let mut builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("Transmutio")
+        .tooltip(idle)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -272,5 +327,16 @@ mod tests {
         assert_eq!(parse("tray\n"), CloseAction::Tray);
         // 只认 tray：拼错的文本不能被读成驻留
         assert_eq!(parse("Tray"), CloseAction::Exit);
+    }
+
+    #[test]
+    fn tooltip_tells_queue_state_in_three_tiers() {
+        // 正在跑最优先：运行 + 排队两个数都要给
+        assert_eq!(progress_tooltip(2, 3, 0), "Transmutio · 2 运行 · 3 排队");
+        assert_eq!(progress_tooltip(1, 0, 0), "Transmutio · 1 运行");
+        assert_eq!(progress_tooltip(0, 4, 0), "Transmutio · 4 排队");
+        // 跑完有失败：这是唯一需要回来处理的终态，压过「空闲」
+        assert_eq!(progress_tooltip(0, 0, 2), "Transmutio · 2 失败");
+        assert_eq!(progress_tooltip(0, 0, 0), "Transmutio · 空闲");
     }
 }

@@ -109,6 +109,9 @@ pub struct Inner {
     pub paused: bool,
     /// 本轮批次是否已经触发过「完成动作」，避免重复触发。
     pub drained: bool,
+    /// 本批第一行任务的起点（`jobs` 下标）：入队那一刻记下，drained 时据此只统计本批
+    /// ——历史列表里的旧失败不能被算进这一批（否则通知永远说「有失败」）。
+    pub batch_mark: usize,
     pub children: HashMap<String, RunningChild>,
     pub cancel_requested: std::collections::HashSet<String>,
     pub caps: Option<probe::Capabilities>,
@@ -124,12 +127,25 @@ impl Default for Inner {
             concurrency: DEFAULT_CONCURRENCY,
             paused: false,
             drained: true,
+            batch_mark: 0,
             children: HashMap::new(),
             cancel_requested: Default::default(),
             caps: None,
             allow_gpl: false,
         }
     }
+}
+
+/// 一批跑完的统计：只在批次 drained 时算一次，交给 `after` 回调。
+///
+/// 存在的理由：完成通知要能说「有失败」还是「全成功」——两者对托盘里的用户是完全不同的
+/// 两件事（一个要回来处理，一个不用）。统计按 `Inner.batch_mark` 界定本批，不含历史行。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct BatchStats {
+    pub total: usize,
+    pub done: usize,
+    pub failed: usize,
+    pub skipped: usize,
 }
 
 pub struct AppState {
@@ -168,9 +184,9 @@ pub struct Ctx {
     pub state: Arc<AppState>,
     emit: Arc<dyn Fn(Job) + Send + Sync>,
     emit_removed: Arc<dyn Fn(String) + Send + Sync>,
-    /// 批次全部结束后的动作回调：`(action, output_dir)`。
-    /// 应用侧注入「打开目录 / 构造关机命令」；无窗口检查注入记录器，绝不真正执行。
-    after: Arc<dyn Fn(&str, &str) + Send + Sync>,
+    /// 批次全部结束后的动作回调：`(action, output_dir, stats)`。
+    /// 应用侧注入「打开目录 / 关机 / 发通知」；无窗口检查注入记录器，绝不真正执行。
+    after: Arc<dyn Fn(&str, &str, BatchStats) + Send + Sync>,
 }
 
 impl Ctx {
@@ -183,12 +199,15 @@ impl Ctx {
             state,
             emit: Arc::new(emit),
             emit_removed: Arc::new(emit_removed),
-            after: Arc::new(|_, _| {}),
+            after: Arc::new(|_, _, _| {}),
         }
     }
 
-    /// 注入「完成后动作」执行器（打开目录 / 关机）。便于无窗口测试断言，不触碰真实系统。
-    pub fn with_after_action(mut self, after: impl Fn(&str, &str) + Send + Sync + 'static) -> Self {
+    /// 注入「完成后动作」执行器（打开目录 / 关机 / 完成通知）。便于无窗口测试断言，不触碰真实系统。
+    pub fn with_after_action(
+        mut self,
+        after: impl Fn(&str, &str, BatchStats) + Send + Sync + 'static,
+    ) -> Self {
         self.after = Arc::new(after);
         self
     }
@@ -934,6 +953,10 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
                 };
                 job.output = output.to_string_lossy().to_string();
                 inner.queue.push_back(id.clone());
+                // 批次开始：只在「上一批已 drain 完」那一刻记起点，本批后续追加不覆盖它。
+                if inner.drained {
+                    inner.batch_mark = inner.jobs.len();
+                }
                 inner.drained = false;
                 queued_any = true;
             }
@@ -1291,7 +1314,7 @@ pub(crate) fn pick_sequence_encoder(caps: Option<&probe::Capabilities>) -> Strin
 
 async fn finish_slot(ctx: &Ctx, id: &str) {
     let state = &ctx.state;
-    let drained_dir = {
+    let (drained_dir, stats) = {
         let mut inner = state.inner.lock().await;
         inner.running = inner.running.saturating_sub(1);
         inner.cancel_requested.remove(id);
@@ -1302,13 +1325,25 @@ async fn finish_slot(ctx: &Ctx, id: &str) {
                 .parent()
                 .map(|p| p.to_string_lossy().to_string())
         });
+        let mut stats = BatchStats::default();
         if drained {
+            // 只统计本批：起点之后的行才算，历史里的旧失败不参与「这一批成没成」。
+            let from = inner.batch_mark.min(inner.jobs.len());
+            for job in &inner.jobs[from..] {
+                stats.total += 1;
+                match job.status.as_str() {
+                    "done" => stats.done += 1,
+                    "failed" => stats.failed += 1,
+                    "skipped" => stats.skipped += 1,
+                    _ => {}
+                }
+            }
             inner.drained = true;
         }
         if drained {
-            dir
+            (dir, stats)
         } else {
-            None
+            (None, stats)
         }
     };
     // 批次结束回调只在这里触发一次；回调可由测试注入，不直接操作宿主。
@@ -1316,7 +1351,7 @@ async fn finish_slot(ctx: &Ctx, id: &str) {
     // 既要做完成通知，也要记住输出目录（托盘「打开输出目录」用它），都不该挂在某个动作上。
     if let Some(dir) = drained_dir {
         let action = state.after_action.lock().await.clone();
-        (ctx.after)(&action, &dir);
+        (ctx.after)(&action, &dir, stats);
     }
     state.notify.notify_one();
 }
@@ -1354,6 +1389,10 @@ async fn maybe_auto_retry(ctx: &Ctx, id: &str, kind: &str) -> bool {
         "检测到可重试的失败（{kind}），已自动重试（第 2 次尝试）"
     ));
     inner.queue.push_back(id.to_string());
+    if inner.drained {
+        // 自动重试把批次重新点起来：起点沿用本批的原点，不能把重试当成新一批。
+        inner.batch_mark = inner.batch_mark.min(inner.jobs.len());
+    }
     inner.drained = false;
     true
 }

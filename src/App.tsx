@@ -76,6 +76,11 @@ export default function App() {
   const [flavor, setFlavor] = useState<FlavorInfo | null>(null);
   const [appVersion, setAppVersion] = useState("");
   const [probing, setProbing] = useState(false);
+  /**
+   * 队列级暂停的镜像：真身在后端数据根 `queue-paused.txt`（`api.getPaused` / `api.setPaused`）。
+   * 刻意不放进 settings（那份落 localStorage，便携档与安装档共用，暂停值会跨档漂——DT-2521）。
+   */
+  const [queuePaused, setQueuePaused] = useState(false);
   /** 首次能力探测是否已有结果。未完成前不渲染引导页，避免每次启动先闪一下引导页再跳主界面。 */
   const [bootDone, setBootDone] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -199,12 +204,55 @@ export default function App() {
     });
   }, [settings.concurrency]);
 
-  // 队列级暂停写回后端：暂停后不再调度新任务，运行中的任务会继续跑完。
+  // 队列级暂停：真身在后端数据根，启动时读一次镜像过来（不读 localStorage）。
   useEffect(() => {
-    void api.setPaused(settings.queuePaused).catch((error) => {
-      logger.warn("setPaused failed", { error: String(error) });
+    // 一次性清掉旧键：这个字段以前落在 localStorage（便携档与安装档共用同一份），
+    // 现在真身在 `queue-paused.txt`。留着旧值只会让下一个人以为它还有效——DT-2521 的
+    // 现场证据就是这么留在机器上的。
+    try {
+      const raw = readNamespaced("settings");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if ("queuePaused" in parsed) {
+          delete parsed.queuePaused;
+          writeNamespaced("settings", JSON.stringify(parsed));
+        }
+      }
+    } catch {
+      /* 坏 JSON 交给 settings 包自己的 sanitize 兜 */
+    }
+    void api
+      .getPaused()
+      .then((value) => setQueuePaused(value))
+      .catch((error) => logger.warn("getPaused failed", { error: String(error) }));
+  }, []);
+
+  // 暂停状态由后端广播：真身在数据根，界面只是镜像，任何路径改了都要跟。
+  useEffect(() => {
+    const unlisten = listen<boolean>("queue:paused", (event) => {
+      if (typeof event.payload === "boolean") setQueuePaused(event.payload);
     });
-  }, [settings.queuePaused]);
+    return () => {
+      void unlisten.then((off) => off()).catch(() => {});
+    };
+  }, []);
+
+  // 切换暂停：先给手感，再以后端落盘后的返回值为准；写失败要退回原状态并说话，
+  // 否则界面显示「已暂停」而队列照跑——这正是这一批要消灭的那种假状态。
+  const togglePause = useCallback(
+    (value: boolean) => {
+      setQueuePaused(value);
+      void api.setPaused(value).then(
+        (saved) => setQueuePaused(saved),
+        (error) => {
+          logger.warn("setPaused failed", { error: String(error) });
+          setQueuePaused(!value);
+          toast(`暂停状态没改成功：${error}`, "error");
+        },
+      );
+    },
+    [toast],
+  );
 
   // 批次完成动作写回后端（none / open-folder / shutdown）。
   useEffect(() => {
@@ -843,8 +891,8 @@ export default function App() {
       }}
       concurrency={settings.concurrency}
       onConcurrency={(value) => patchSettings({ concurrency: value })}
-      paused={settings.queuePaused}
-      onPause={(value) => patchSettings({ queuePaused: value })}
+      paused={queuePaused}
+      onPause={togglePause}
       onRecfg={async (target) => {
         try {
           const report = await api.recfgJobs({
@@ -934,21 +982,28 @@ export default function App() {
               // 一个动作：把列表真的摆出来（编辑态切到队列相、窄窗开抽屉、宽窗把列展开），
               // 不再「切一个看不见的状态」。
               onClick={openTasks}
-              title={`正在跑 ${taskState.stats.running} · 排队 ${taskState.stats.queued} · 列表共 ${taskState.stats.total} 条（点开任务列表）`}
-              aria-label={`任务队列：${taskState.stats.running} 在跑，${taskState.stats.queued} 排队`}
+              title={`${queuePaused ? "已暂停 · " : ""}正在跑 ${taskState.stats.running} · 排队 ${taskState.stats.queued} · 列表共 ${taskState.stats.total} 条（点开任务列表）`}
+              aria-label={`任务队列：${queuePaused ? "已暂停，" : ""}${taskState.stats.running} 在跑，${taskState.stats.queued} 排队`}
             >
-              <span className="qdot" aria-hidden="true" data-busy={taskState.stats.running > 0 ? "1" : "0"} />
+              <span
+                className="qdot"
+                aria-hidden="true"
+                data-busy={taskState.stats.running > 0 ? "1" : "0"}
+                data-qpause={queuePaused ? "1" : "0"}
+              />
               {/* 「队列」后面只跟状态，不再复述一遍数字：以前是「队列 N」+「N 在跑」，
-                  同一个数在同一颗胶囊里出现两次（U-17）。 */}
+                  同一个数在同一颗胶囊里出现两次（U-17）。
+                  暂停压在最前：1080 档任务列表是抽屉，列表里的状态条收起时 rect 为 0，
+                  这颗常驻胶囊才是「队列不跑了」唯一一定看得见的地方。 */}
               <span>队列</span>
               <span className="qfaint">
-                {taskState.stats.running
-                  ? `${taskState.stats.running} 在跑${
-                      taskState.stats.queued ? ` · ${taskState.stats.queued} 排队` : ""
-                    }`
-                  : taskState.stats.queued
-                    ? `${taskState.stats.queued} 排队${settings.queuePaused ? " · 已暂停" : ""}`
-                    : "空闲"}
+                {[
+                  queuePaused ? "已暂停" : "",
+                  taskState.stats.running ? `${taskState.stats.running} 在跑` : "",
+                  taskState.stats.queued ? `${taskState.stats.queued} 排队` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "空闲"}
               </span>
               <Icon name="chevron-right" size={11} />
             </button>

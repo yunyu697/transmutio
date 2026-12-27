@@ -19,6 +19,7 @@ pub mod peaks;
 pub mod preset;
 pub mod preview;
 pub mod probe;
+pub mod queue;
 mod setup;
 pub mod setup_check;
 pub mod shutdown;
@@ -199,8 +200,8 @@ fn expand_dirs(paths: Vec<String>) -> ExpandedPaths {
 ///
 /// 这个回调在**批次 drained 那一刻**一定会走一次，`action` 可能是 `none`（用户什么都没选）。
 /// 所以「记输出目录」与「发完成通知」不挂在某个动作上：选不选动作，跑完都该知道。
-fn after_hook(app: AppHandle) -> impl Fn(&str, &str) + Send + Sync + 'static {
-    move |action, dir| {
+fn after_hook(app: AppHandle) -> impl Fn(&str, &str, jobs::BatchStats) + Send + Sync + 'static {
+    move |action, dir, stats| {
         if !dir.is_empty() {
             tray::remember_output(&app, dir);
         }
@@ -217,8 +218,25 @@ fn after_hook(app: AppHandle) -> impl Fn(&str, &str) + Send + Sync + 'static {
             }
             _ => {}
         }
-        let _ = notify::batch_finished(&app, if dir.is_empty() { None } else { Some(dir) });
+        let _ = notify::batch_finished(&app, if dir.is_empty() { None } else { Some(dir) }, stats);
     }
+}
+
+/// 队列快照 → 托盘提示。轮询与「用户动作」共用这一条口径：
+/// 只轮询的话，几百毫秒就跑完的短任务在 1.5 s 一拍的采样里根本采不到，
+/// 驻留托盘的人会以为队列一直空闲（实测 3 条图片任务 0.68 s 跑完，5 拍全落空）。
+fn refresh_tooltip(app: &AppHandle) -> Option<String> {
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let inner = state.inner.try_lock().ok()?;
+    let from = inner.batch_mark.min(inner.jobs.len());
+    let failed = inner.jobs[from..]
+        .iter()
+        .filter(|j| j.status == "failed")
+        .count();
+    let text = tray::progress_tooltip(inner.running, inner.queue.len(), failed);
+    drop(inner);
+    tray::set_tooltip(app, &text);
+    Some(text)
 }
 
 /// 把 Tauri 事件桥接到任务核心：核心代码不直接依赖 Tauri，便于无窗口驱动。
@@ -345,7 +363,11 @@ async fn preview_command(
 
 #[tauri::command]
 async fn enqueue_jobs(app: AppHandle, specs: Vec<JobSpec>) -> Result<Vec<Job>, String> {
-    jobs::enqueue(&job_ctx(&app), specs).await
+    let queued = jobs::enqueue(&job_ctx(&app), specs).await;
+    // 入队是「用户按了开始」的那一刻：先给一拍，托盘上立刻能看到排队数，
+    // 不用等轮询（短任务可能在下一次采样前就跑完了）。
+    refresh_tooltip(&app);
+    queued
 }
 
 #[tauri::command]
@@ -355,17 +377,23 @@ async fn list_jobs(app: AppHandle) -> Vec<Job> {
 
 #[tauri::command]
 async fn cancel_job(app: AppHandle, id: String) -> Result<(), String> {
-    jobs::cancel(&job_ctx(&app), &id).await
+    let r = jobs::cancel(&job_ctx(&app), &id).await;
+    refresh_tooltip(&app);
+    r
 }
 
 #[tauri::command]
 async fn retry_job(app: AppHandle, id: String) -> Result<(), String> {
-    jobs::retry(&job_ctx(&app), &id).await
+    let r = jobs::retry(&job_ctx(&app), &id).await;
+    refresh_tooltip(&app);
+    r
 }
 
 #[tauri::command]
 async fn remove_finished_jobs(app: AppHandle) -> Vec<String> {
-    jobs::remove_finished(&job_ctx(&app)).await
+    let removed = jobs::remove_finished(&job_ctx(&app)).await;
+    refresh_tooltip(&app);
+    removed
 }
 
 /// 批量换配置：只改参数与配置标记，不动源文件、不自动重跑（v12 稿的多选动作）。
@@ -389,12 +417,21 @@ async fn remove_jobs(app: AppHandle, ids: Vec<String>) -> Vec<String> {
 
 #[tauri::command]
 async fn set_job_concurrency(app: AppHandle, value: usize) -> usize {
-    jobs::set_concurrency(&job_ctx(&app), value).await
+    let now = jobs::set_concurrency(&job_ctx(&app), value).await;
+    refresh_tooltip(&app);
+    now
 }
 
 #[tauri::command]
-async fn set_job_paused(app: AppHandle, paused: bool) -> bool {
-    jobs::set_paused(&job_ctx(&app), paused).await
+async fn set_job_paused(app: AppHandle, paused: bool) -> Result<bool, String> {
+    // 先落盘再改内存：两边不一致时以文件为准（重启后按文件恢复），
+    // 反过来会出现「界面说暂停了、重启后却在跑」。
+    queue::write(&app, paused)?;
+    let now = jobs::set_paused(&job_ctx(&app), paused).await;
+    // 广播给界面：暂停的真身在数据根，界面只是镜像。不广播的话，从托盘或任何
+    // 非界面路径改过来的暂停，界面会一直显示旧状态（比没有状态更糟）。
+    let _ = app.emit("queue:paused", now);
+    Ok(now)
 }
 
 #[tauri::command]
@@ -695,12 +732,29 @@ pub fn run(open_paths: Vec<String>) {
                 if let Some(dir) = crate::paths::data_root(&boot_handle) {
                     *boot_state.log_dir.lock().await = Some(dir.join("logs"));
                 }
+                // 队列暂停的真身在数据根（`queue-paused.txt`）：启动时按文件恢复。
+                // 不再读 WebView 的 localStorage——那份是便携档与安装档共用的（DT-2521）。
+                if queue::read(&boot_handle) {
+                    jobs::set_paused(&jobs::Ctx::silent(boot_state.clone()), true).await;
+                }
                 let info = tools::resolve(&boot_handle, None);
                 *boot_state.tools.lock().await = Some(info);
                 let _ = boot_handle.emit("tools:ready", ());
                 // 清理中断的更新下载临时文件与过期 pending。
                 updater::startup_cleanup(&boot_handle);
             });
+            // 托盘提示：队列快照 400 ms 一拍写进系统托盘。驻留托盘时这是唯一能一眼
+            // 看到「在跑 / 排队 / 有失败」的地方。`try_lock` 拿不到就跳过这一拍——
+            // 宁可晚一拍也不跟调度器抢锁；短任务靠入队时那一拍兜住。
+            {
+                let tick_handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        refresh_tooltip(&tick_handle);
+                        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                    }
+                });
+            }
             tauri::async_runtime::spawn(jobs::start_scheduler(
                 jobs::Ctx::new(
                     shared,

@@ -596,12 +596,12 @@ pub async fn run_checks(report_path: &str) -> i32 {
         inner.concurrency = 4;
     }
     // 完成后动作的回调注入：真实检查只记录调用，绝不打开窗口或关机。
-    let after_calls: Arc<std::sync::Mutex<Vec<(String, String)>>> =
+    let after_calls: Arc<std::sync::Mutex<Vec<(String, String, jobs::BatchStats)>>> =
         Arc::new(std::sync::Mutex::new(Vec::new()));
     let recorder = after_calls.clone();
-    let ctx = Ctx::silent(state.clone()).with_after_action(move |action, dir| {
+    let ctx = Ctx::silent(state.clone()).with_after_action(move |action, dir, stats| {
         if let Ok(mut guard) = recorder.lock() {
-            guard.push((action.to_string(), dir.to_string()));
+            guard.push((action.to_string(), dir.to_string(), stats));
         }
     });
     tokio::spawn(jobs::start_scheduler(ctx.clone()));
@@ -2584,7 +2584,7 @@ pub async fn run_checks(report_path: &str) -> i32 {
                 let mut calls = after_calls.lock().map(|g| g.clone()).unwrap_or_default();
                 // 批次结束回调发生在 finish_slot 里，可能晚于 status=done 观测到；最多等 2s。
                 for _ in 0..100 {
-                    if calls.iter().any(|(action, dir)| {
+                    if calls.iter().any(|(action, dir, _)| {
                         action == "open-folder" && dir == &out_after.to_string_lossy().to_string()
                     }) {
                         break;
@@ -2592,7 +2592,7 @@ pub async fn run_checks(report_path: &str) -> i32 {
                     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                     calls = after_calls.lock().map(|g| g.clone()).unwrap_or_default();
                 }
-                let hit = calls.iter().rev().find(|(action, dir)| {
+                let hit = calls.iter().rev().find(|(action, dir, _)| {
                     action == "open-folder" && dir == &out_after.to_string_lossy().to_string()
                 });
                 if job.status == "done" && hit.is_some() {
