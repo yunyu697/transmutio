@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2026-12-26T23:15:03.346Z",
-  "head": "b687593",
+  "sealedAt": "2026-12-27T01:08:39.833Z",
+  "head": "a5af097",
   "yardstick": "63927867e0f0947c",
   "baseline": "1ecb489c03010acc1c7cf6d261b1a509f8b356e6320b90194a85f4042798b1b1",
   "inputs": {
     "count": 78,
-    "digest": "21f140e0acd1d3fd64ae7db2264b42aa5c9ed700dcde2bc107c84342e4909b5a",
+    "digest": "71a903672acbdcf0ad39257056e306600544b97f1ad5594ba63cc24cc4726a9e",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "5fd85272c21c208835f377006ead34b83563619afde9f6469eaf9b11fb2c81c3"
+        "digest": "98771a9158c5163adaee933557c11c9e5e0a1df4d280eb90f0e6d3f9954e300f"
       },
       {
         "path": "package.json",
-        "digest": "692b6690e2f37299fe8678d8523dc6032377458ddf85a3ddb470ed4481a7f867"
+        "digest": "23c02ce3537a6c981762b636165ffed97ca473d958a9a52bcef2ea75ae63c334"
       },
       {
         "path": "src/App.tsx",
