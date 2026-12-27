@@ -218,3 +218,10 @@ eadout-rules --self-test 一道并绿） |
 **落地读数**：门禁 `cargo check` 0、`cargo test --lib` **228 passed / 0 failed**（227 → 228）、`npm run build` 绿（2.35 s）、`check-rust-style` 绿、`npm run ship` **default=0 / skins=0**（167.2 s，135/171 与 147/183，零像素改动）。官方 CLI `build:gpl` 一次成功（tauri build 275 s）：portable **8,397,824 B** / `96433968…89add5`、msi 5,021,696 B / `c604032c…91d05`、setup 3,269,485 B / `84758835…dccd5`。机侧一条命令 `onbox-check.ps1 -Round r75` **三段全绿**：段 A `exitMs=1353 windowsAfter=0`、段 B `pid=38172 visibleMs=0 fgKept=True` + 26 屏 `@1054x610` 横向溢出 0 / 右越界 0 / 硬切 0、段 C `pid=71976` `[probe-ab] PASS 37 条 · 失败 0`（`exit=0 total=37 failed=0`）；第三档实测标题 `Transmutio · 1 个完成 · 1 跳过`、正文 `任务已全部结束，1 已跳过`、`retriedCount=0`（探针 33 → 37 条）。本轮两处自错：`Split-Path -LiteralPath $Exe -Parent` 参数集冲突（改 `[IO.Path]::GetDirectoryName`）；「数据根是否预存在」记在段 C 开头会被段 B 自己写脏，改到体检开头记、段 B finally 清、段 C 起包前仍存在即判 fail。
 
 本批不做（保持原口径）：不动界面像素（只改通知标题与体检脚本）；不给通知加点击行为；不把 `probe69` / `probe70` 从段 B 里拆出来。
+### 发版落地（v2.3.2）
+
+- 提交 `3b22fc7`（16 文件 +392/−37）→ 前台推送二十八道门全过（`[seal]` 全量、两段 `[gate]` 0/0、`[structure-check]` 135/171 与 147/183、`[rust-style]`、`[decisions]`、引导页 201 PASS / 0 FAIL、`[docs-chars]` 92 文件 / 9242 行 / 0 处）。
+- CI `52090628326` 三绿（frontend / ui-headless / backend）+ 预览冒烟 `52090628416` success。
+- 三绿后打 tag `v2.3.2`（→`3b22fc7`）→ Release 工作流 `52091569529` **整条 success**（guard / ui-gate / build linux / build windows / release 全过，macOS 两项按规则 skipped），**23 资产 / 207,682,591 B**，`draft=False prerelease=False`、`publishedAt=2026-12-27T10:16:57Z`。
+- 交付件：分发 zip `Transmutio-GPL-2.3.2-portable-win-x64.zip` 4,119,061 B / `f5bbd717…3871f3`（内含改名 `Transmutio-2.3.2-gpl-portable.exe` 8,397,824 B / `96433968…89add5` + `Transmutio.portable` 9 B），GET 200、`application/zip`、字节与 sha 一致。
+- 坑台账：`DT-2555`（`Split-Path` 的 `-LiteralPath` 与 `-Parent` 不能同用）、`DT-2556`（干净前置的采样点写在被测段开头，同轮前段已把现场写脏），`save.ps1` 提交 `9a1702a`、未推送 0、共 2526 条。
