@@ -9,7 +9,10 @@
  *     同一个变量（`tray::TOOLTIP`），不是另算一遍。
  *
  * 用法（先由 PS 侧 launch-behind.ps1 起包，再跑本探针）：
- *   node design/audit/probe-ab.mjs --sample <图片> --outdir <输出目录>
+ *   node design/audit/probe-ab.mjs --sample <图片> --outdir <输出目录> [--json <结果路径>]
+ *
+ * `--json` 是给一键体检用的：`onbox-check.ps1` 段 C 读这一份判定 33 条是否全绿，
+ * 不再靠抓 stdout 正则。有红时退出码为 1（两种出口口径必须一致）。
  */
 import { chromium } from "playwright-core";
 import fs from "node:fs";
@@ -27,6 +30,7 @@ const argOf = (name) => {
 };
 const SAMPLE = argOf("--sample");
 const OUTDIR = argOf("--outdir");
+const JSON_OUT = argOf("--json");
 if (!SAMPLE || !OUTDIR) {
   console.error("需要 --sample <图片> 与 --outdir <输出目录>");
   process.exit(2);
@@ -275,6 +279,55 @@ check(
   `done=${traceOk && traceOk.done} total=${traceOk && traceOk.total}`,
 );
 
+// 跳过批（P-93 第三档的口径）：目标文件已存在 + `conflict=skip` → 那一条是 skipped。
+// 这一批「都结束了」，但与「一次跑通」不是同一件事：有一个文件没生成，标题得看得出来。
+const skipJobs = await enqueue([
+  {
+    kind: "image",
+    input: SAMPLE,
+    outputDir: OUTDIR,
+    outputStem: "ab-skip-live",
+    params: { format: "jpg", quality: 80 },
+  },
+  {
+    // 与上一批同名：文件已在，skip 策略下不该再生成一份
+    kind: "image",
+    input: SAMPLE,
+    outputDir: OUTDIR,
+    outputStem: "ab-ok",
+    conflict: "skip",
+    params: { format: "jpg", quality: 80 },
+  },
+]);
+const skipDone = await waitAll(skipJobs.map((j) => j.id));
+await page.waitForTimeout(1200);
+check(
+  "conflict=skip 撞名那条真被跳过（同批另一条照跑）",
+  skipDone.filter((j) => j.status === "skipped").length === 1 &&
+    skipDone.filter((j) => j.status === "done").length === 1,
+  `status=${skipDone.map((j) => j.status).join(",")}`,
+);
+const traceSkip = (await call("notify_state")).value.trace;
+check(
+  "有跳过：标题另给一档（不再说「个任务完成」）",
+  Boolean(traceSkip) &&
+    traceSkip.failed === 0 &&
+    traceSkip.skippedCount === 1 &&
+    String(traceSkip.title || "").includes("跳过") &&
+    !String(traceSkip.title || "").includes("个任务完成"),
+  `title=${traceSkip && traceSkip.title} skipped=${traceSkip && traceSkip.skippedCount}`,
+);
+check(
+  "有跳过：正文也交代跳过数",
+  Boolean(traceSkip) && String(traceSkip.body || "").includes("1 已跳过"),
+  `body=${traceSkip && traceSkip.body}`,
+);
+check(
+  "留痕带 retriedCount（新字段；缺了就是旧包）",
+  Boolean(traceSkip) && traceSkip.retriedCount === 0,
+  `retriedCount=${traceSkip && traceSkip.retriedCount}`,
+);
+
 // 造一条必失败的任务：给图片任务喂一个纯文本文件。
 const BAD = path.join(OUTDIR, "_ab-bad-input.png");
 fs.writeFileSync(BAD, "this is not an image\n");
@@ -460,6 +513,20 @@ const unpaused = await call("get_job_paused");
 check("探针收尾队列是继续跑的", unpaused.ok && unpaused.value === false, `get=${unpaused.ok ? unpaused.value : unpaused.error}`);
 
 const failed = results.filter((r) => !r.pass);
-console.log(`\n${failed.length ? "FAIL" : "PASS"} 共 ${results.length} 条 · 失败 ${failed.length}`);
+const summary = {
+  at: new Date().toISOString(),
+  sample: SAMPLE,
+  outdir: OUTDIR,
+  total: results.length,
+  failed: failed.length,
+  pass: failed.length === 0,
+  checks: results,
+};
+if (JSON_OUT) {
+  fs.mkdirSync(path.dirname(JSON_OUT), { recursive: true });
+  fs.writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2), "utf8");
+}
+// 单行汇总：门禁与人都读这一行，格式固定，别在它前面加任何东西。
+console.log(`[probe-ab] ${summary.pass ? "PASS" : "FAIL"} ${results.length} 条 · 失败 ${failed.length}`);
 await b.close();
 process.exit(failed.length ? 1 : 0);

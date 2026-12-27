@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 93 · 待开工 0 · 进行中 0 · 待验收 0 · 已完成 91 · 挂账 2**
+统计：**待办 93 · 待开工 0 · 进行中 0 · 待验收 0 · 已完成 93 · 挂账 0**
 
 ---
 
@@ -203,5 +203,18 @@ eadout-rules --self-test 一道并绿） |
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-92 | `probe-ab.mjs` 只在批 AB 那一次跑过，之后每版没人跑 | 把 `probe-ab` 接进 `design/audit/onbox-check.ps1` 段 C（复用段 B 已起的包），`-Round` 汇总里带上它的 25 条 | 挂账 |
-| P-93 | 通知分档只有「全成功 / 有失败」，自动重试成功的批次与真失败长得一样 | 第三档：本批有 `skipped`/重试记录时标题另给一档；判据落在 `last-notify.txt` 的 `title/skippedCount` | 挂账 |
+| P-92 | `probe-ab.mjs` 只在批 AB 那一次跑过，之后每版没人跑 | 把 `probe-ab` 接进 `design/audit/onbox-check.ps1` 段 C（复用段 B 已起的包），`-Round` 汇总里带上它的 25 条 | 进行中（批 AD §十七） |
+| P-93 | 通知分档只有「全成功 / 有失败」，自动重试成功的批次与真失败长得一样 | 第三档：本批有 `skipped`/重试记录时标题另给一档；判据落在 `last-notify.txt` 的 `title/skippedCount` | 进行中（批 AD §十七） |
+
+## 十七、批 AD（体检收口 + 通知第三档 → 2.3.2 · 已完成）
+
+一句话：批 AC 把 `probe-ab` 修到 33 条全绿，但它只在那一轮手工跑过；`onbox-check` 一条命令跑完的三段里也没有它——判据不进门就等于没写。同一处还有第二道缝：自动重试后成功的批次与从没失败过的批次，通知长得一模一样。
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-92 | `probe-ab.mjs` 只在批 AB / 批 AC 那两次手工跑过，之后每版没人跑；它也不给 JSON、不进退出码，体检脚本想接也接不住 | `probe-ab` 支持 `--json <路径>`（`{ checks: [...], total, failed, pass }`）与退出码（有红即 1），末尾打一行 `[probe-ab] N 条 · 失败 M`；`onbox-check.ps1` 新增**段 C**（另起实例，因第一条判据要求干净数据根）：`checks.queueProbe = { exit, total, failed }`，四样任一红进 `fails`；`-SelfTest` 增 `Test-QueueProbe` 五种坏读数（exit≠0 / total 少 / failed>0 / 缺 json / 没读数）各自判红 | 已完成 |
+| P-93 | 通知只有「全成功 / 有失败」两档：自动重试过的任务最终是 done，与一次跑通的批次长得一样；跳过（`conflict=skip` 撞名）只在正文里带一句，标题看不出来 | `BatchStats` 增 `retried`（本批 `done` 且 `attempts > 1` 的行数）；`compose` 三档：有失败优先报失败；无失败但有 `skipped` / `retried` 时标题另给一档并写清是哪个；留痕带 `retriedCount`；单测三条（三档各一 + 失败优先），机侧探针断言「全成功仍第一档」「跳过批标题含跳过」「`skippedCount>0`」 | 已完成 |
+
+**落地读数**：门禁 `cargo check` 0、`cargo test --lib` **228 passed / 0 failed**（227 → 228）、`npm run build` 绿（2.35 s）、`check-rust-style` 绿、`npm run ship` **default=0 / skins=0**（167.2 s，135/171 与 147/183，零像素改动）。官方 CLI `build:gpl` 一次成功（tauri build 275 s）：portable **8,397,824 B** / `96433968…89add5`、msi 5,021,696 B / `c604032c…91d05`、setup 3,269,485 B / `84758835…dccd5`。机侧一条命令 `onbox-check.ps1 -Round r75` **三段全绿**：段 A `exitMs=1353 windowsAfter=0`、段 B `pid=38172 visibleMs=0 fgKept=True` + 26 屏 `@1054x610` 横向溢出 0 / 右越界 0 / 硬切 0、段 C `pid=71976` `[probe-ab] PASS 37 条 · 失败 0`（`exit=0 total=37 failed=0`）；第三档实测标题 `Transmutio · 1 个完成 · 1 跳过`、正文 `任务已全部结束，1 已跳过`、`retriedCount=0`（探针 33 → 37 条）。本轮两处自错：`Split-Path -LiteralPath $Exe -Parent` 参数集冲突（改 `[IO.Path]::GetDirectoryName`）；「数据根是否预存在」记在段 C 开头会被段 B 自己写脏，改到体检开头记、段 B finally 清、段 C 起包前仍存在即判 fail。
+
+本批不做（保持原口径）：不动界面像素（只改通知标题与体检脚本）；不给通知加点击行为；不把 `probe69` / `probe70` 从段 B 里拆出来。

@@ -146,6 +146,10 @@ pub struct BatchStats {
     pub done: usize,
     pub failed: usize,
     pub skipped: usize,
+    /// 重试后成功的行数：最终是 done，但跑过两次以上。
+    /// 为什么单列：自动重试过的批次与一次跑通的批次在通知里长得一样时，
+    /// 用户会以为「这台机器没问题」，而它其实刚刚抖过一次。
+    pub retried: usize,
 }
 
 pub struct AppState {
@@ -1332,7 +1336,13 @@ async fn finish_slot(ctx: &Ctx, id: &str) {
             for job in &inner.jobs[from..] {
                 stats.total += 1;
                 match job.status.as_str() {
-                    "done" => stats.done += 1,
+                    "done" => {
+                        stats.done += 1;
+                        // 重试后成功：起手一次 +1，自动重试再 +1，所以 >1 就是「跑过不止一次」。
+                        if job.attempts > 1 {
+                            stats.retried += 1;
+                        }
+                    }
                     "failed" => stats.failed += 1,
                     "skipped" => stats.skipped += 1,
                     _ => {}

@@ -63,14 +63,29 @@ fn write_trace(dir: &std::path::Path, value: &serde_json::Value) {
     );
 }
 
-/// 通知文案：标题分两档，正文给去向。
+/// 通知文案：标题分三档，正文给去向。
 ///
-/// 分档的理由是托盘场景只看得到标题那一行：有失败就要让用户知道「得回来处理」，
-/// 全成功只要知道「可以走了」。逐任务文案留在窗口里，不塞进气泡。
-/// 返回 `(标题, 正文)`，单测直接断言这两个字符串，不依赖系统气泡。
+/// 分档的理由是托盘场景只看得到标题那一行：
+///
+/// 1. **有失败**——得回来处理，先报失败条数；
+/// 2. **有跳过或重试后成功**——都干完了，但不是一次干成的：跳过意味着有文件没生成，
+///    重试成功意味着刚才抖过一次。这两种如果和「一次跑通」长得一样，用户会以为一切正常；
+/// 3. **全清**——可以走了。
+///
+/// 逐任务文案留在窗口里，不塞进气泡。返回 `(标题, 正文)`，单测直接断言这两个字符串，
+/// 不依赖系统气泡。
 fn compose(stats: BatchStats, dir: Option<&str>) -> (String, String) {
     let title = if stats.failed > 0 {
         format!("{TITLE} · {} 个任务失败", stats.failed)
+    } else if stats.skipped > 0 || stats.retried > 0 {
+        let mut tail = String::new();
+        if stats.skipped > 0 {
+            tail.push_str(&format!(" · {} 跳过", stats.skipped));
+        }
+        if stats.retried > 0 {
+            tail.push_str(&format!(" · {} 重试后成功", stats.retried));
+        }
+        format!("{TITLE} · {} 个完成{}", stats.done, tail)
     } else {
         format!("{TITLE} · {} 个任务完成", stats.done)
     };
@@ -81,6 +96,9 @@ fn compose(stats: BatchStats, dir: Option<&str>) -> (String, String) {
     };
     if stats.skipped > 0 {
         body.push_str(&format!("，{} 已跳过", stats.skipped));
+    }
+    if stats.retried > 0 {
+        body.push_str(&format!("，{} 个重试后成功", stats.retried));
     }
     if let Some(d) = dir.filter(|d| !d.is_empty()) {
         body.push_str(&format!("。输出在 {d}"));
@@ -109,6 +127,7 @@ pub fn batch_finished(app: &AppHandle, dir: Option<&str>, stats: BatchStats) -> 
         "done": stats.done,
         "failed": stats.failed,
         "skippedCount": stats.skipped,
+        "retriedCount": stats.retried,
         "error": serde_json::Value::Null,
     });
     if !on {
@@ -192,6 +211,7 @@ mod tests {
             done: 3,
             failed: 0,
             skipped: 0,
+            retried: 0,
         };
         let (title, body) = compose(all_ok, Some("D:\\out"));
         assert_eq!(title, "Transmutio · 3 个任务完成");
@@ -206,12 +226,55 @@ mod tests {
             done: 2,
             failed: 1,
             skipped: 1,
+            retried: 1,
         };
         let (title, body) = compose(with_fail, None);
         assert_eq!(title, "Transmutio · 1 个任务失败");
         assert!(body.contains("2 完成 / 1 失败"), "失败数要写在正文：{body}");
         assert!(body.contains("1 已跳过"), "跳过数不能吞掉：{body}");
+        // 失败档里也要交代重试：有失败时用户回来处理，同样需要知道「有一次是重试成的」
+        assert!(body.contains("1 个重试后成功"), "重试数不能吞掉：{body}");
         // 没有输出目录时不能说「输出在」——半句话比不说更糟
         assert!(!body.contains("输出在"));
+    }
+
+    #[test]
+    fn title_splits_skips_and_retries() {
+        // 跳过：都结束了，但有文件没生成——与「一次跑通」不是同一件事
+        let with_skip = BatchStats {
+            total: 3,
+            done: 2,
+            failed: 0,
+            skipped: 1,
+            retried: 0,
+        };
+        let (title, body) = compose(with_skip, None);
+        assert_eq!(title, "Transmutio · 2 个完成 · 1 跳过");
+        assert!(body.contains("1 已跳过"), "正文要复述跳过数：{body}");
+        assert!(!body.contains("重试后成功"), "没重试就别提：{body}");
+
+        // 重试后成功：状态是 done，但它是抖过一次才成的
+        let with_retry = BatchStats {
+            total: 3,
+            done: 2,
+            failed: 0,
+            skipped: 0,
+            retried: 1,
+        };
+        let (title, body) = compose(with_retry, None);
+        assert_eq!(title, "Transmutio · 2 个完成 · 1 重试后成功");
+        assert!(body.contains("1 个重试后成功"), "正文要复述重试数：{body}");
+        assert!(!body.contains("已跳过"), "没跳过就别提：{body}");
+
+        // 两样都有：一条标题里都写出来，别只报一个
+        let both = BatchStats {
+            total: 4,
+            done: 2,
+            failed: 0,
+            skipped: 1,
+            retried: 1,
+        };
+        let (title, _) = compose(both, None);
+        assert_eq!(title, "Transmutio · 2 个完成 · 1 跳过 · 1 重试后成功");
     }
 }
