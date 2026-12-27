@@ -550,6 +550,39 @@ export default function App() {
     };
   }, [pullOpenPaths]);
 
+  // 托盘「新建任务」：窗口已还原，这里直接把文件选择器打开，挑中的走与拖文件同一条入列链路。
+  // 屏幕外验收时后端发 picker=false（系统对话框会抢前台，破坏「取证不占前台」），
+  // 这条路径只回执、不弹框；回执里的 picker 字段让探针能分辨「刻意不弹」和「接线断了」。
+  useEffect(() => {
+    const subscription = listen<{ picker?: boolean }>("tray:new-task", (event) => {
+      const offer = event.payload?.picker === true;
+      void (async () => {
+        if (!offer) {
+          void api.ackTrayEvent("tray:new-task", "suppressed").catch(() => {});
+          return;
+        }
+        let picked: string | string[] | null = null;
+        try {
+          const { open } = await import("@tauri-apps/plugin-dialog");
+          picked = await open({ multiple: true, directory: false });
+        } catch {
+          picked = null;
+        }
+        void api.ackTrayEvent("tray:new-task", "offered").catch(() => {});
+        const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
+        if (!paths.length) return;
+        pendingOpen.current = [
+          ...pendingOpen.current,
+          ...paths.filter((path) => !pendingOpen.current.includes(path)),
+        ];
+        setOpenToken((token) => token + 1);
+      })();
+    });
+    return () => {
+      void subscription.then((off) => off());
+    };
+  }, []);
+
   // 后端拦下了关闭（还有任务在跑）：弹一次确认，让用户自己决定退不退。
   useEffect(() => {
     const subscription = listen<number>("app:close-blocked", (event) => {

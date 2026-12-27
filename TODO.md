@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 84 · 待开工 2 · 进行中 0 · 待验收 0 · 已完成 81 · 挂账 1**
+统计：**待办 84 · 待开工 0 · 进行中 0 · 待验收 0 · 已完成 84 · 挂账 0**
 
 ---
 
@@ -125,7 +125,7 @@ eadout-rules --self-test 一道并绿） |
 | P-75 | 现状快照进 `audit-report` 顶部 `<!-- snapshot -->` 块并与 overview 同源对账 | 四项与派生源一致；改错一数 → 1；缺块 → 1 | 已完成（`check-preview-docs` 对账 `version=2.0.0 hooks=14 cards=23 inputs=78`，报告 3580→3620 行） |
 | P-76 | 便携模式：标记文件存在则数据落 exe 旁 `data\` | 带标记 `data\` 就位且 %APPDATA% 侧 mtime 不变；无标记回落（反证）；分发 zip 含标记 | 已完成（2.0.0 包：`portable=true`、五个数据文件全在 `<exe>\data`、`%APPDATA%` 零写入；无标记反证落 `<identifier>`；首版漏 `geometry_path`/`chrome_path` 两条运行时路径，同批第二次出包修正） |
 | P-77 | 托盘常驻：托盘图标 + 菜单 + 关闭偏好两选 | `available=true`；托盘偏好下关窗隐藏且进程存活；两条退出路径都真退出并落盘 | 已完成（`available=true`；设置页切「驻留托盘」→ 偏好写盘，关窗 `close-pass → close-to-tray` 且进程存活、窗口不可见；再启动一次窗口回来；`退出并中断` 137 ms、默认偏好关窗 135 ms 均真退出并落盘） |
-| P-78 | 安装版跨 major 并存（需模板分族 + 双版本实测） | 本批不做，挂账 | 挂账 |
+| P-78 | 安装版跨 major 并存（需模板分族 + 双版本实测） | — | 已完成（**决策：不允许跨版本共存**。安装版保持单族：同一 identifier / 同一 ProductCode 覆盖升级，模板不分族、不加并存分支；依据是 P-80 实测——1.10.2 → 2.1.0 覆盖装后 3 条历史任务、窗口几何、数据根全部原位，覆盖升级不丢数据。本机 `Transmutio` 1.4.0 与 `Transmutio GPL` 1.5.9 两条旧族条目属历史遗留，下次手动清理即可，不再单独立项） |
 | P-79 | 2.0.0 发版落地 | CI 三绿 + 冒烟 + tag + Release 资产核验 + 交付 GET 核验 | 已完成（CI `52024196668` frontend/ui-headless/backend 三绿 + 冒烟 `52024196666` success；tag `v2.0.0`→`40b7396`；Release `52025476768` success，6 作业过 / 2 macOS skipped，**23 资产**，非 draft；云件 portable 7,855,104 B 与本机 8,145,920 B 之差为 DP-32 既有口径，验收与交付一律用本机件） |
 ### 发版落地（v2.0.0）
 
@@ -142,8 +142,8 @@ eadout-rules --self-test 一道并绿） |
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
 | P-80 | 跨 major 升级迁移实测：1.10.2 的用户数据（历史任务 / 窗口几何 / chrome）在 2.x 下是否原位读取，还是静默重置 | 1.10.2 造 3 条历史任务 + 非默认窗口尺寸 → 覆盖安装 2.1.0 → 启动后任务列表 3 条、窗口尺寸一致、数据目录仍为 `%APPDATA%\app.transmutio.desktop.gpl`；便携档首次启动不串用该目录 | 已完成（3 条 done 全在位、1200×760 原样、数据根不变；便携档新目录首启 `data\` 新建且无历史，APPDATA 那份 2798 B / 3 条未动；测后 165 文件 / 207,853 B 逐路径还原一致。踩到 tauri msi 默认 per-machine，非管理员静默安装要 `ALLUSERS=2 MSIINSTALLPERUSER=1`，否则 Error 1925） |
-| P-81 | 托盘菜单只有「显示主窗口 / 退出」，右键等于没入口 | 菜单补「新建任务」（唤起窗口 + 打开文件选择）与「打开输出目录」；判据：菜单项 4 项、两项命令接线可点、点击后窗口可见且动作生效 | 待开工 |
-| P-82 | 完成通知（自 P-14 拆出）：任务批次完成后无任何系统提示，驻留托盘时用户不知道该回来了 | 批次跑完发一条系统通知、点击唤起窗口；设置页「任务与输出」加开关（默认关）；判据：关时零通知、开时一条且点击后窗口可见 | 待开工 |
+| P-81 | 托盘菜单只有「显示主窗口 / 退出」，右键等于没入口 | 菜单补「新建任务」（唤起窗口 + 打开文件选择）与「打开输出目录」；判据：菜单项 4 项、两项命令接线可点、点击后窗口可见且动作生效 | 已完成（2.2.0，读数见 §十四）|
+| P-82 | 完成通知（自 P-14 拆出）：任务批次完成后无任何系统提示，驻留托盘时用户不知道该回来了 | 批次跑完发一条系统通知、点击唤起窗口；设置页「任务与输出」加开关（默认关）；判据：关时零通知、开时一条且点击后窗口可见 | 已完成（2.2.0，读数见 §十四）|
 | P-83 | 双包单实例边界：便携 exe 与安装版 exe 同时运行时的单实例锁是否互相顶（同 `identifier` 的互斥体可能让便携版启动即退出） | 两个包先后启动：各自独立存活、各自的 `data` 根互不写入；同名互斥体若冲突则按 exe 所在族分开命名并留判据 | 已完成（实测先证明缺陷：安装版在跑时起便携包，便携进程 `hwnd=0`、无窗口直接消失。改法：便携档不再注册 `single-instance` 插件，改按数据根派生命名互斥体 + 回环转交（`src-tauri/src/instance.rs`），安装档保持插件。复测 `design/audit/probe-z1.ps1` 7/7 绿：A1-A4 两包并存各有窗口且 `visibleMs=0`，B1-B2 同目录重复启动只留一个实例、后起进程退出，C1 两包 WM_CLOSE 均正常退出） |
 
 | P-84 | pre-push 门集与 `npm run build` 不同步：`check-docs-control-chars` 只在 build 链里，钩子里没有——本地推送全绿、CI 直接红（本轮 `b0cfbc0` 就是这么推上去的） | 钩子补 `check-docs-control-chars`；`check-preview-gates` 或新脚本对账「build 链里的门 ⊆ pre-push 门集」，缺一道即红，并带自证（从 build 链删/加一道必须被抓到） | 已完成（钩子 14 → 28 道；`check-preview-gates.mjs` 新增 build⊆hook 对账 + 5 情形自证；README `<!-- gate-list -->` 补 14 行、overview 与报告 snapshot `hooks: 28`；快照重封。连带修 `check-selftest-coverage.mjs` 抽门名只认 `[\w.-]` 把 `lib/readout-rules.mjs` 截成目录 `lib` 导致 EISDIR，改认子目录路径） |
@@ -151,3 +151,13 @@ eadout-rules --self-test 一道并绿） |
 本批不做：P-78 安装版跨 major 并存（需定制 WiX/NSIS 模板 + 双版本同机实测，仍挂账）；不动既有 14 道门禁；不新增版本号以外的发布形态。
 
 发版落地（2.1.0）：提交链 a5af097（批 Z 主体，21 文件）→ 46fc262（snapshot 版本对齐 + seal 重封）→ 1c5bd1f（gates 自检改用假 package.json——真 build 链十几道门对假 hook 必然全红，首推被钩子拦下）→ f4ae10d（seal 重封）。CI 52037488002 三绿（frontend / ui-headless / backend）+ 预览冒烟 52037488058 success；tag v2.1.0 → Release 52038276536 全绿（guard / ui-gate / build windows / build linux / release，2 macOS skipped），23 资产 / 205,487,777 B，非 draft。交付件用本机官方 CLI 产物：portable 8,155,648 B / 2d2348ee…31aa78、msi 4,907,008 B / 15bbca3b…d7d246、setup 3,191,282 B / 9f966ada…8b971b；分发 zip 4,000,592 B / b84b780f…2560fa（内含改名 exe 同 sha + 标记 9 B），GET 200 / application/zip / 字节与 sha 一致。坑台账：WT-740（msi per-machine 1925）、DT-2518（单实例按 identifier 互顶）、DT-2519（门禁自检用真 package.json 对假 hook + 抽门名截断子目录），save 后未推送 0，共 2487 条 DT。
+## 十四、批 AA（托盘补入口 + 完成通知 → 2.2.0 · 已完成）
+
+一句话：2.0.0 给了托盘，但托盘只有两项、任务跑完也没人叫你——驻留托盘之后等于既进不去也不知道什么时候回来。
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-81 | 托盘菜单只有「显示主窗口 / 退出」，右键等于没入口 | 菜单补「新建任务」（唤起窗口 + 打开文件选择）与「打开输出目录」；判据：`tray_state().menuItems` 4 项、两项动作各走同一条后端接线（`run_action`）。**已验（2.2.0 便携包，探针 24 项全绿）**：`show,new-task,open-output,quit`；`new-task` 得 `windowVisible=true` / `pickerOffered=false` / 2 s 内前端 ack `picker=suppressed`；`open-output` 得真目录 `exists=true` / `opened=false`（屏幕外不拉资源管理器） | 已完成 |
+| P-82 | 完成通知（自 P-14 拆出）：任务批次完成后无任何系统提示，驻留托盘时用户不知道该回来了 | 批次跑完发一条系统通知；设置页加开关（默认关）；判据落在**下发留痕** ``last-notify.txt``（系统气泡不可断言）。**已验（2.2.0 便携包）**：默认 ``enabled=false``；关时跑完记 ``skipped=disabled`` 且 ok=false；开时跑完记 ``enabled=true`` 且 ok=true、dir 为本批输出目录；收尾回 0。点击唤起未单列判据（Windows toast 点击激活同 AUMID 进程，机侧不可断言） | 已完成 |
+
+本批不做：界面视觉改动（只加一个开关行与两项托盘菜单）；不动 2.1.0 已封的门禁；不做通知的「按任务分条」（一条批次汇总即可）。

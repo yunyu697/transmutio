@@ -1311,12 +1311,12 @@ async fn finish_slot(ctx: &Ctx, id: &str) {
             None
         }
     };
-    // 批次结束动作（打开目录 / 关机）只在这里触发一次；回调可由测试注入，不直接操作宿主。
+    // 批次结束回调只在这里触发一次；回调可由测试注入，不直接操作宿主。
+    // `action` 可能是 `none`（用户什么都没选）：回调仍要走一次——「跑完了」这件事
+    // 既要做完成通知，也要记住输出目录（托盘「打开输出目录」用它），都不该挂在某个动作上。
     if let Some(dir) = drained_dir {
         let action = state.after_action.lock().await.clone();
-        if action != "none" {
-            (ctx.after)(&action, &dir);
-        }
+        (ctx.after)(&action, &dir);
     }
     state.notify.notify_one();
 }

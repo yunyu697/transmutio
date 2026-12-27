@@ -778,6 +778,12 @@ export const api = {
   flavorInfo: () => invoke<FlavorInfo>("flavor_info"),
   /** 取走命令行 / 第二实例转交进来的文件（后端只发「有新路径」信号，内容由前端来取）。 */
   takeOpenPaths: () => invoke<string[]>("take_open_paths"),
+  /** 托盘「新建任务」等事件收到后回执：后端据此证明「这条事件真被界面接住了」。 */
+  ackTrayEvent: (event: string, picker: "offered" | "suppressed") =>
+    invoke<null>("ack_tray_event", { event, picker }),
+  /** 批次跑完要不要发系统通知（存数据根，不进 localStorage：与关窗行为同一口径）。 */
+  getNotifyOnDone: () => invoke<boolean>("get_notify_on_done"),
+  setNotifyOnDone: (enabled: boolean) => invoke<null>("set_notify_on_done", { enabled }),
   /** 中栏「等效命令」：后端用执行期同一组 build_* 生成 argv，返回 null 表示该方法不支持预览。 */
   previewCommand: (spec: CommandPreviewSpec) =>
     invoke<string | null>("preview_command", { spec }),

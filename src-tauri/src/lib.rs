@@ -13,6 +13,7 @@ pub mod flavor_check;
 pub mod headless;
 pub mod instance;
 mod jobs;
+pub mod notify;
 pub mod paths;
 pub mod peaks;
 pub mod preset;
@@ -195,19 +196,28 @@ fn expand_dirs(paths: Vec<String>) -> ExpandedPaths {
 
 /// 批次结束动作的真实执行器：打开目录用 opener 插件；关机默认禁用，
 /// 只有 `TRANSMUTIO_ALLOW_SHUTDOWN=1` 时才下发（构造命令的测试不受影响）。
+///
+/// 这个回调在**批次 drained 那一刻**一定会走一次，`action` 可能是 `none`（用户什么都没选）。
+/// 所以「记输出目录」与「发完成通知」不挂在某个动作上：选不选动作，跑完都该知道。
 fn after_hook(app: AppHandle) -> impl Fn(&str, &str) + Send + Sync + 'static {
-    move |action, dir| match action {
-        "open-folder" => {
-            use tauri_plugin_opener::OpenerExt;
-            let _ = app.opener().open_path(dir.to_string(), None::<&str>);
+    move |action, dir| {
+        if !dir.is_empty() {
+            tray::remember_output(&app, dir);
         }
-        "shutdown" => {
-            if after::shutdown_enabled() {
-                let spec = after::shutdown_command(60);
-                let _ = after::execute(&spec);
+        match action {
+            "open-folder" => {
+                use tauri_plugin_opener::OpenerExt;
+                let _ = app.opener().open_path(dir.to_string(), None::<&str>);
             }
+            "shutdown" => {
+                if after::shutdown_enabled() {
+                    let spec = after::shutdown_command(60);
+                    let _ = after::execute(&spec);
+                }
+            }
+            _ => {}
         }
-        _ => {}
+        let _ = notify::batch_finished(&app, if dir.is_empty() { None } else { Some(dir) });
     }
 }
 
@@ -644,6 +654,8 @@ pub fn run(open_paths: Vec<String>) {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // 批次完成通知：只在 after_hook 里从 Rust 侧下发，前端不需要 notification 权限。
+        .plugin(tauri_plugin_notification::init())
         .manage(Arc::new(AppState::default()))
         // 关闭链路的状态：用户是否已确认「退出并中断」。
         .manage(shutdown::ShutdownState::default())
@@ -763,7 +775,12 @@ pub fn run(open_paths: Vec<String>) {
             shutdown::confirm_exit,
             tray::get_close_action,
             tray::set_close_action,
-            tray::tray_state
+            tray::tray_state,
+            tray::tray_invoke,
+            tray::ack_tray_event,
+            notify::get_notify_on_done,
+            notify::set_notify_on_done,
+            notify::notify_state
         ])
         .build(context)
         .expect("error while running tauri application")

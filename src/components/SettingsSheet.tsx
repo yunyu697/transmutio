@@ -139,6 +139,16 @@ export function SettingsSheet({
       .catch(() => setCloseAction("exit"));
   }, []);
 
+  /* 完成通知与关窗行为同一条口径：存后端数据根（便携模式下跟着 exe 走）。
+     读失败按关显示——默认关，不替用户打开系统通知。 */
+  const [notifyOnDone, setNotifyOnDone] = useState(false);
+  useEffect(() => {
+    void api
+      .getNotifyOnDone()
+      .then((value) => setNotifyOnDone(value === true))
+      .catch(() => setNotifyOnDone(false));
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const query = window.matchMedia("(prefers-color-scheme: dark)");
@@ -581,6 +591,27 @@ export function SettingsSheet({
               <option value="exit">退出应用</option>
               <option value="tray">驻留托盘</option>
             </select>
+          </Field>
+          <Field
+            label="跑完发系统通知"
+            help="整批任务结束时发一条系统通知（不是每个文件一条）。关闭时不发，也不改动系统通知设置。"
+          >
+            <label className="row-inline">
+              <input
+                type="checkbox"
+                checked={notifyOnDone}
+                onChange={async (event) => {
+                  const next = event.target.checked;
+                  setNotifyOnDone(next);
+                  try {
+                    await api.setNotifyOnDone(next);
+                  } catch {
+                    setNotifyOnDone(!next);
+                  }
+                }}
+              />
+              批次结束时提醒我
+            </label>
           </Field>
         </div>
       </>

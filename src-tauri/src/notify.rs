@@ -1,0 +1,146 @@
+//! 批次完成通知：一条系统通知 + 一份可核对的留痕。
+//!
+//! 为什么留痕而不是「看气泡有没有弹」：系统通知在机侧不可截图、也不可断言
+//! （通知区域、免打扰、专注助手都会让它不出现）。所以把判据落在**下发动作**上——
+//! 每次尝试都在数据根写一行 JSON（开关状态、结果、输出目录、错误），探针只读这一行。
+//! 气泡真的没弹时，同一行里会带 `error`，不会被读成「发过了」。
+//!
+//! 开关存在数据根下的 `notify-on-done.txt`（一行：`1` / `0`），默认 `0`：
+//! 升级上来的用户不该忽然被弹窗。
+
+use tauri::AppHandle;
+use tauri_plugin_notification::NotificationExt;
+
+use crate::paths;
+
+const PREF_FILE: &str = "notify-on-done.txt";
+const TRACE_FILE: &str = "last-notify.txt";
+/// 通知标题固定：托盘与通知里都用产品名，不跟语言切换走。
+const TITLE: &str = "Transmutio";
+
+fn read_pref(dir: &std::path::Path) -> bool {
+    std::fs::read_to_string(dir.join(PREF_FILE))
+        .map(|text| text.trim() == "1")
+        .unwrap_or(false)
+}
+
+/// 当前开关：读不到按关。
+pub fn enabled(app: &AppHandle) -> bool {
+    paths::data_root(app)
+        .map(|dir| read_pref(&dir))
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn get_notify_on_done(app: AppHandle) -> bool {
+    enabled(&app)
+}
+
+#[tauri::command]
+pub fn set_notify_on_done(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let dir = paths::data_root(&app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
+    std::fs::write(dir.join(PREF_FILE), format!("{}\n", if enabled { 1 } else { 0 }))
+        .map_err(|e| format!("写入通知开关失败：{e}"))
+}
+
+fn stamp_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+fn write_trace(dir: &std::path::Path, value: &serde_json::Value) {
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(
+        dir.join(TRACE_FILE),
+        format!("{}\n", serde_json::to_string(value).unwrap_or_default()),
+    );
+}
+
+/// 批次跑完那一刻调用（与「完成后打开目录 / 关机」同一个点）。
+///
+/// `dir` 是本批最后一条任务的输出目录；拿不到就写 `null`——不因为「不知道输出在哪」
+/// 就把这条通知吞掉。
+pub fn batch_finished(app: &AppHandle, dir: Option<&str>) -> serde_json::Value {
+    let Some(root) = paths::data_root(app) else {
+        return serde_json::json!({ "skipped": "no-data-root" });
+    };
+    let on = read_pref(&root);
+    let mut record = serde_json::json!({
+        "at": stamp_ms(),
+        "enabled": on,
+        "ok": false,
+        "dir": dir,
+        "error": serde_json::Value::Null,
+    });
+    if !on {
+        // 关着也要留一行：探针靠「这一行是不是 enabled=false」判「关时零通知」，
+        // 而不是靠「文件不存在」——文件不存在也可能是没跑到这一步。
+        record["skipped"] = serde_json::json!("disabled");
+        write_trace(&root, &record);
+        return record;
+    }
+    let body = match dir {
+        Some(d) if !d.is_empty() => format!("任务已全部结束，输出在 {d}"),
+        _ => "任务已全部结束".to_string(),
+    };
+    match app.notification().builder().title(TITLE).body(body).show() {
+        Ok(()) => record["ok"] = serde_json::json!(true),
+        Err(e) => record["error"] = serde_json::json!(e.to_string()),
+    }
+    write_trace(&root, &record);
+    record
+}
+
+/// 探针用：一次问清「开关是什么、最近一次下发是什么」。
+#[tauri::command]
+pub fn notify_state(app: AppHandle) -> serde_json::Value {
+    let root = paths::data_root(&app);
+    let trace = root
+        .as_ref()
+        .and_then(|dir| std::fs::read_to_string(dir.join(TRACE_FILE)).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text.trim()).ok());
+    serde_json::json!({
+        "enabled": enabled(&app),
+        "dataRoot": root.map(|p| p.to_string_lossy().to_string()),
+        "trace": trace,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("transmutio-notify-{tag}-{}", stamp_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn pref_defaults_to_off_and_reads_one() {
+        let dir = temp_root("pref");
+        assert!(!read_pref(&dir), "没有偏好文件时必须按关");
+        std::fs::write(dir.join(PREF_FILE), "1\n").unwrap();
+        assert!(read_pref(&dir));
+        std::fs::write(dir.join(PREF_FILE), "0\n").unwrap();
+        assert!(!read_pref(&dir));
+        // 只认 1：别把任意非空文本读成开
+        std::fs::write(dir.join(PREF_FILE), "true\n").unwrap();
+        assert!(!read_pref(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trace_line_is_single_json() {
+        let dir = temp_root("trace");
+        write_trace(&dir, &serde_json::json!({"at": 1, "enabled": false, "ok": false}));
+        let text = std::fs::read_to_string(dir.join(TRACE_FILE)).unwrap();
+        assert_eq!(text.lines().count(), 1, "留痕只写一行，探针按行解析");
+        let parsed: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+        assert_eq!(parsed["at"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
