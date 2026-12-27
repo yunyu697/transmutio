@@ -40,8 +40,11 @@ pub fn get_notify_on_done(app: AppHandle) -> bool {
 pub fn set_notify_on_done(app: AppHandle, enabled: bool) -> Result<(), String> {
     let dir = paths::data_root(&app).ok_or_else(|| "无法定位应用数据目录".to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
-    std::fs::write(dir.join(PREF_FILE), format!("{}\n", if enabled { 1 } else { 0 }))
-        .map_err(|e| format!("写入通知开关失败：{e}"))
+    std::fs::write(
+        dir.join(PREF_FILE),
+        format!("{}\n", if enabled { 1 } else { 0 }),
+    )
+    .map_err(|e| format!("写入通知开关失败：{e}"))
 }
 
 fn stamp_ms() -> u128 {
@@ -136,7 +139,10 @@ mod tests {
     #[test]
     fn trace_line_is_single_json() {
         let dir = temp_root("trace");
-        write_trace(&dir, &serde_json::json!({"at": 1, "enabled": false, "ok": false}));
+        write_trace(
+            &dir,
+            &serde_json::json!({"at": 1, "enabled": false, "ok": false}),
+        );
         let text = std::fs::read_to_string(dir.join(TRACE_FILE)).unwrap();
         assert_eq!(text.lines().count(), 1, "留痕只写一行，探针按行解析");
         let parsed: serde_json::Value = serde_json::from_str(text.trim()).unwrap();

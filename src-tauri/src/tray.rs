@@ -180,7 +180,13 @@ pub fn tray_invoke(app: AppHandle, action: String) -> Result<serde_json::Value, 
 #[tauri::command]
 pub fn ack_tray_event(event: String, picker: Option<String>) -> Result<(), String> {
     let mut guard = LAST_ACK.lock().map_err(|e| e.to_string())?;
-    *guard = Some((format!("{event}|{}", picker.unwrap_or_else(|| "unknown".to_string())), stamp_ms()));
+    *guard = Some((
+        format!(
+            "{event}|{}",
+            picker.unwrap_or_else(|| "unknown".to_string())
+        ),
+        stamp_ms(),
+    ));
     Ok(())
 }
 
