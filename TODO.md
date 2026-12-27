@@ -245,3 +245,5 @@ eadout-rules --self-test 一道并绿） |
 | P-97 | 通知「还没有跑完过整批任务」档的机侧判据：`onbox-check.ps1` 新增段 D（独立干净数据根实例，`probe-notify-empty.mjs` 4 条）；段 C 探针同时加「驻留托盘跟后端真值一致」一条（41 → 42） | 段 D 绿：`trace=null` → `通知已关闭` → 开开关 → `还没有跑完过整批任务` → 关回 `通知已关闭`；`[probe-notify-empty] PASS 4 条`；整跑 `PASS 队列状态 42 条 / 通知空档 4 条`、`visibleMs=0 fgKept=True` | 已完成 |
 
 本批不做：不伪造「发送失败」档（要往 `last-notify.txt` 写假 trace，属于造假读数，按 22.3 口径留给 Rust 单测）；不改通知三档文案；不动托盘菜单项。
+
+发版落地：版本 2.3.4（代码提交 `4950f1e`，tag `v2.3.4`）｜CI 双绿（CI 6m13s / 预览冒烟 1m23s）｜Release 已发布、23 资产（含 `.sig` 与 `SHA256SUMS`、`latest*.json`；macOS 按 `BUILD_MACOS` 未投递，与 2.3.3 同口径）｜官方 CLI 包：portable 8,401,920 B / `fd901acc…ee8c6b`、msi 5,021,696 B / `fb6e8a6e…e26a78`、setup 3,270,014 B / `911dfac7…28ff485`｜分发 zip `Transmutio-GPL-2.3.4-portable-win-x64.zip` 4,119,382 B / `a06d78e4…a7770a`，GET 200 `application/zip`、字节与 sha 与本地一致｜台账：DT-2570（同族扫描窄口径出假 0）、DT-2571（探针按目标文案倒推现场）。
