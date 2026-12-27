@@ -11,7 +11,8 @@
  * 用法（先由 PS 侧 launch-behind.ps1 起包，再跑本探针）：
  *   node design/audit/probe-ab.mjs --sample <图片> --outdir <输出目录> [--json <结果路径>]
  *
- * `--json` 是给一键体检用的：`onbox-check.ps1` 段 C 读这一份判定 33 条是否全绿，
+ * `--json` 是给一键体检用的：`onbox-check.ps1` 段 C 读这一份判定是否全绿，条数以 JSON 里的
+ * `expect` 为准（P-95：条数只能在 EXPECTED_CHECKS 声明一次，体检不再手写第二个数字）。
  * 不再靠抓 stdout 正则。有红时退出码为 1（两种出口口径必须一致）。
  */
 import { chromium } from "playwright-core";
@@ -31,6 +32,12 @@ const argOf = (name) => {
 const SAMPLE = argOf("--sample");
 const OUTDIR = argOf("--outdir");
 const JSON_OUT = argOf("--json");
+/**
+ * 判据条数的唯一声明（P-95）。
+ * 加/删判据只改这一行：末尾自检拿实际条数比它，不符就自带一条 fail 并把 expect 写进 JSON；
+ * `onbox-check.ps1` 段 C 读 JSON 的 expect 与 total 比对，不再手写「37」这类第二个数字。
+ */
+const EXPECTED_CHECKS = 41;
 if (!SAMPLE || !OUTDIR) {
   console.error("需要 --sample <图片> 与 --outdir <输出目录>");
   process.exit(2);
@@ -500,6 +507,118 @@ check(
   `status=${freed.map((j) => j.status).join(",")} message=${(freed[0] && freed[0].message) || ""}`,
 );
 
+// ── E 组：设置里的「最近一次通知」（P-94）──────────────────────
+// 三档做完了，可界面只剩一个开关：出没出去、被系统拦没拦，只有 last-notify.txt 知道。
+// 这一组证的是「设置里那行话与后端留痕出自同一份」——标题与时刻都得能在 trace 里对上，
+// 前端不许自己算一遍。三处读数只认 notify_state()，不读文件、不重新 compose。
+const pad2 = (n) => String(n).padStart(2, "0");
+const stampOf = (ms) => {
+  const d = new Date(ms);
+  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+let notifyState = null;
+const traceDeadline = Date.now() + 6000;
+while (Date.now() < traceDeadline) {
+  const read = await call("notify_state");
+  notifyState = read.ok ? read.value : null;
+  // held 那一批是刚跑完的：留痕写盘可能要跟在批次收尾之后，等到 ok=true 且有 at 再判。
+  if (notifyState && notifyState.trace && notifyState.trace.at && notifyState.trace.ok === true) break;
+  await page.waitForTimeout(250);
+}
+const traceTitle = (notifyState && notifyState.trace && notifyState.trace.title) || "";
+const traceAt = notifyState && notifyState.trace && notifyState.trace.at ? stampOf(notifyState.trace.at) : "";
+check(
+  "跑完一批后后端留痕里有可读的标题与时刻",
+  Boolean(traceTitle) && Boolean(traceAt) && notifyState.trace.ok === true,
+  `ok=${notifyState && notifyState.trace && notifyState.trace.ok} title=${traceTitle} at=${traceAt}`,
+);
+
+// 打开设置 → 切到「任务与输出」（通知开关就在这一组）
+const opened = await page.evaluate(() => {
+  const btns = Array.from(document.querySelectorAll('button[title="设置"]'));
+  if (btns.length !== 1) return { count: btns.length };
+  btns[0].click();
+  return { count: 1 };
+});
+const navPicked = await page.evaluate(() => {
+  const nav = document.querySelector('[aria-label="设置分组"]');
+  if (!nav) return { ok: false, reason: "no-nav" };
+  const item = Array.from(nav.querySelectorAll("button")).find((el) =>
+    (el.textContent || "").includes("任务与输出"),
+  );
+  if (!item) return { ok: false, reason: "no-item" };
+  item.click();
+  return { ok: true };
+});
+
+const readNotifyRow = () =>
+  page.evaluate(() => {
+    const all = Array.from(document.querySelectorAll('[data-notify-trace="1"]'));
+    const shown = all.filter((el) => {
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+    });
+    return { count: all.length, visible: shown.length, text: (shown[0] ? shown[0].textContent || "" : "").trim() };
+  });
+
+let notifyRow = { count: 0, visible: 0, text: "" };
+const rowDeadline = Date.now() + 5000;
+while (Date.now() < rowDeadline) {
+  notifyRow = await readNotifyRow();
+  // 等的是「留痕真的被读出来」这一刻：这一行首帧是「通知已关闭」（state 还没到），
+  // 拿首帧去比 trace 会把它测成产品缺陷（实测踩过：判据红在产品真没问题的那一帧）。
+  if (notifyRow.visible === 1 && notifyRow.text.includes(traceTitle)) break;
+  await page.waitForTimeout(200);
+}
+check(
+  "设置-任务与输出页有「最近一次通知」行且只命中一条",
+  opened.count === 1 && navPicked.ok && notifyRow.count === 1 && notifyRow.visible === 1,
+  `btn=${opened.count} nav=${navPicked.ok ? "ok" : navPicked.reason} count=${notifyRow.count} visible=${notifyRow.visible} text=${notifyRow.text}`,
+);
+check(
+  "该行的标题与时刻都出自 last-notify.txt（前端没另算一遍）",
+  notifyRow.text.includes(traceTitle) && notifyRow.text.includes(traceAt) && notifyRow.text.includes("已发送"),
+  `text=${notifyRow.text}｜expectTitle=${traceTitle} expectAt=${traceAt}`,
+);
+
+// 关掉开关：这行必须立刻改口。不关掉复读「已发送」，用户会以为刚才那条是这一版发的。
+const toggledOff = await page.evaluate(() => {
+  const row = document.querySelector('[data-notify-trace="1"]');
+  const field = row ? row.closest(".field") : null;
+  const box = field ? field.querySelector('input[type="checkbox"]') : null;
+  if (!box) return { ok: false };
+  if (box.checked) box.click();
+  return { ok: true, checked: box.checked };
+});
+let rowOff = { text: "" };
+const offDeadline = Date.now() + 3000;
+while (Date.now() < offDeadline) {
+  rowOff = await readNotifyRow();
+  if (rowOff.text.includes("通知已关闭")) break;
+  await page.waitForTimeout(150);
+}
+check(
+  "关掉开关后该行改口（说通知已关闭，不再挂上次那条）",
+  toggledOff.ok && toggledOff.checked === false && rowOff.text.includes("通知已关闭") && !rowOff.text.includes(traceTitle),
+  `checked=${toggledOff.checked} text=${rowOff.text}`,
+);
+
+// 复原：开关点回开、关设置弹窗，别把探针的状态留给收尾判据和用户
+await page.evaluate(() => {
+  const row = document.querySelector('[data-notify-trace="1"]');
+  const field = row ? row.closest(".field") : null;
+  const box = field ? field.querySelector('input[type="checkbox"]') : null;
+  if (box && !box.checked) box.click();
+});
+await page.waitForTimeout(400);
+await page.evaluate(() => {
+  const close = document.querySelector('button[aria-label="关闭设置"]');
+  if (close) close.click();
+});
+await page.waitForTimeout(400);
+
 // ── 收尾：不替用户改设置 ─────────────────────────────────────
 await call("set_job_concurrency", { value: 4 });
 const offAgain = await call("set_notify_on_done", { enabled: false });
@@ -512,11 +631,21 @@ check(
 const unpaused = await call("get_job_paused");
 check("探针收尾队列是继续跑的", unpaused.ok && unpaused.value === false, `get=${unpaused.ok ? unpaused.value : unpaused.error}`);
 
+// 条数也是判据（P-95）：声明的数字只在顶部 EXPECTED_CHECKS 一处。加判据不改它，这里就红。
+if (results.length !== EXPECTED_CHECKS) {
+  check(
+    "判据条数与声明一致",
+    false,
+    `实际 ${results.length} 条 / 声明 ${EXPECTED_CHECKS} 条：改了判据请同步文件顶部的 EXPECTED_CHECKS`,
+  );
+}
+
 const failed = results.filter((r) => !r.pass);
 const summary = {
   at: new Date().toISOString(),
   sample: SAMPLE,
   outdir: OUTDIR,
+  expect: EXPECTED_CHECKS,
   total: results.length,
   failed: failed.length,
   pass: failed.length === 0,

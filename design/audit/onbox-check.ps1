@@ -11,7 +11,11 @@
 # 批 AD（P-92）：`probe-ab.mjs`（队列状态 37 条）只在取证那两次手工跑过，之后每版没人跑——
 # 判据不进一条命令就等于没写。段 C 把它接进来，且**另起一个实例**：它的第一条判据是
 # 「干净数据根首跑不暂停」，复用段 B 那个跑过任务的实例会把这个「干净」测成假的。
-# 段 C 只判探针出口（退出码 / 条数 / 失败数 / JSON 在不在），四样都写进 -SelfTest。
+# 段 C 只判探针出口（退出码 / 条数 / 失败数 / JSON 在不在），各写一种坏读数进 -SelfTest。
+#
+# 批 AE（P-95）：段 C 原来在这里手写一份「预期 37 条」，探针里也写一份——两个数字两个真相。
+# 现在条数只在探针的 EXPECTED_CHECKS 声明、随 JSON 的 expect 传出来，这里读它比对；
+# 另加一种坏读数：JSON 没带 expect（老探针 / 半截文件）也判红。
 #
 # 用法：
 #   pwsh -NoProfile -File design\audit\onbox-check.ps1 -Exe "<官方包路径>" [-Round r199] [-OutDir <目录>]
@@ -29,7 +33,6 @@ param(
   [string]$Sample = "",
   [int]$CloseTimeoutsSec = 12,
   [int]$ThreeWinBudgetMs = 8000,
-  [int]$QueueProbeExpect = 37,
   [switch]$KeepData,
   [switch]$SelfTest
 )
@@ -71,32 +74,41 @@ function Test-LaunchLine([string]$line) {
   return $f
 }
 
-# 段 C（P-92）：队列状态 37 条由 `probe-ab.mjs` 判，这里只判它的**出口**。
+# 段 C（P-92 / P-95）：队列状态判据由 `probe-ab.mjs` 判，这里只判它的**出口**。
 # 为什么单判出口：探针自己打印 PASS/FAIL 行，抓 stdout 正则一改文案就静默失灵；
 # 退出码 + JSON 汇总是硬口径。条数也要判——「断言被删掉几条」时 exit 仍然是 0。
+# 条数只在探针里声明一次（EXPECTED_CHECKS → JSON 的 expect），本脚本读它比对，
+# 不再留一份手写默认值：两个数字就是两个真相，加一条判据忘改一处不是红错就是绿假。
 function Read-QueueProbe([string]$jsonPath, [int]$exitCode, [string]$line) {
-  $state = @{ exit = $exitCode; total = -1; failed = -1; json = $jsonPath; line = $line }
+  $state = @{ exit = $exitCode; total = -1; failed = -1; expect = -1; json = $jsonPath; line = $line }
   if ($jsonPath -and (Test-Path -LiteralPath $jsonPath)) {
     try {
       $j = Get-Content -LiteralPath $jsonPath -Raw -Encoding utf8 | ConvertFrom-Json
       $state.total = [int]$j.total
       $state.failed = [int]$j.failed
+      # 老探针没有 expect 字段：留 0，由 Test-QueueProbe 判「条数真源缺失」。
+      $state.expect = if ($null -ne $j.expect) { [int]$j.expect } else { 0 }
     } catch {
       $state.total = -1
       $state.failed = -1
+      $state.expect = -1
     }
   }
   return $state
 }
 
-function Test-QueueProbe($q, [int]$expect = 37) {
+function Test-QueueProbe($q) {
   if ($null -eq $q) { return @("C 段没跑（没有读数）") }
   $f = @()
   if (-not $q.json -or -not (Test-Path -LiteralPath $q.json)) {
     $f += "C 段没有 probe-ab.json（探针中途崩了）"
   }
   if ([int]$q.exit -ne 0) { $f += "C 段 probe-ab 有红（exit=$($q.exit)）" }
-  if ([int]$q.total -ne $expect) { $f += "C 段条数不对：$($q.total) 条，预期 $expect 条" }
+  if ([int]$q.expect -le 0) {
+    $f += "C 段 JSON 没带 expect（条数真源缺失，探针版本不对）"
+  } elseif ([int]$q.total -ne [int]$q.expect) {
+    $f += "C 段条数与探针声明不符：$($q.total) 条，探针声明 $($q.expect) 条"
+  }
   if ([int]$q.failed -gt 0) { $f += "C 段失败 $($q.failed) 条" }
   return $f
 }
@@ -136,23 +148,25 @@ if ($SelfTest) {
     if (@(Test-LaunchLine $l).Count -eq 0) { & $report "段 B 坏读数没判红：`"$l`"" }
   }
 
-  # 段 C：探针出口（退出码 / 条数 / 失败数 / JSON 在不在）四样各喂一种坏读数，
+  # 段 C：探针出口（退出码 / 条数 / 失败数 / JSON 在不在 / 条数声明）五样各喂一种坏读数，
   # 「没跑」也要红——这一段的典型失败就是根本没被调用。
-  $goodQ = @{ exit = 0; total = 37; failed = 0; json = $PSCommandPath; line = "[probe-ab] PASS 37 条 · 失败 0" }
-  if (@(Test-QueueProbe $goodQ 37).Count -ne 0) { & $report "段 C 好读数被误判红" }
+  $goodQ = @{ exit = 0; total = 41; failed = 0; expect = 41; json = $PSCommandPath; line = "[probe-ab] PASS 41 条 · 失败 0" }
+  if (@(Test-QueueProbe $goodQ).Count -ne 0) { & $report "段 C 好读数被误判红" }
   $badQ = @(
-    @{ exit = 1; total = 37; failed = 1; json = $PSCommandPath },
-    @{ exit = 0; total = 33; failed = 0; json = $PSCommandPath },
-    @{ exit = 0; total = 37; failed = 2; json = $PSCommandPath },
-    @{ exit = 0; total = 37; failed = 0; json = (Join-Path $env:TEMP "no-such-probe-ab.json") }
+    @{ exit = 1; total = 41; failed = 1; expect = 41; json = $PSCommandPath },
+    @{ exit = 0; total = 33; failed = 0; expect = 41; json = $PSCommandPath },
+    @{ exit = 0; total = 41; failed = 2; expect = 41; json = $PSCommandPath },
+    @{ exit = 0; total = 41; failed = 0; expect = 41; json = (Join-Path $env:TEMP "no-such-probe-ab.json") },
+    @{ exit = 0; total = 41; failed = 0; expect = 0; json = $PSCommandPath },
+    @{ exit = 0; total = 41; failed = 0; expect = $null; json = $PSCommandPath }
   )
   foreach ($q in $badQ) {
-    if (@(Test-QueueProbe $q 37).Count -eq 0) { & $report ("段 C 坏读数没判红：" + ($q | ConvertTo-Json -Compress)) }
+    if (@(Test-QueueProbe $q).Count -eq 0) { & $report ("段 C 坏读数没判红：" + ($q | ConvertTo-Json -Compress)) }
   }
-  if (@(Test-QueueProbe $null 37).Count -eq 0) { & $report "段 C 没读数没判红" }
+  if (@(Test-QueueProbe $null).Count -eq 0) { & $report "段 C 没读数没判红" }
 
   if ($bad -gt 0) { Write-Host "[onbox-selftest] FAIL $bad 条"; exit 1 }
-  Write-Host "[onbox-selftest] 通过：包路径 2 种坏输入、段 A 4 种、段 B 5 种、段 C 5 种坏读数各自判红；四组好读数 0 条 fails"
+  Write-Host "[onbox-selftest] 通过：包路径 2 种坏输入、段 A 4 种、段 B 5 种、段 C 6 种坏读数各自判红；四组好读数 0 条 fails"
   exit 0
 }
 
@@ -266,7 +280,7 @@ finally {
 # 为什么另起一个实例：`probe-ab` 的第一条判据是「干净数据根首跑不暂停」（DT-2521 的反证），
 # 复用段 B 那个跑过任务、切过尺寸的实例，这条判据直接失效——测出来的「干净」是假的。
 # 跑完把它用过的便携数据根删掉，下一次体检才还是干净数据根（`-KeepData` 保留）。
-Write-Host "`n[onbox] C/3 队列状态 $QueueProbeExpect 条（probe-ab，独立实例）"
+Write-Host "`n[onbox] C/3 队列状态（probe-ab，独立实例，条数按探针 JSON 的 expect）"
 $samplePath = $Sample
 if (-not $samplePath) {
   $samplePath = Join-Path (Split-Path (Split-Path $audit -Parent) -Parent) "samples\app-done.png"
@@ -280,7 +294,7 @@ if ($dataPreexisting -and (Test-Path -LiteralPath $dataDir)) {
 }
 $cpid = 0
 if (-not (Test-Path -LiteralPath $samplePath)) {
-  $checks["queueProbe"] = @{ exit = -1; total = -1; failed = -1; json = $jsonAb; line = "" }
+  $checks["queueProbe"] = @{ exit = -1; total = -1; failed = -1; expect = -1; json = $jsonAb; line = "" }
   $fails += "C 段缺样本图：$samplePath"
 } else {
   try {
@@ -296,10 +310,10 @@ if (-not (Test-Path -LiteralPath $samplePath)) {
     $pab | ForEach-Object { Write-Host "    $_" }
     $abLine = ($pab | Where-Object { "$_" -match '^\[probe-ab\]' } | Select-Object -Last 1)
     $checks["queueProbe"] = Read-QueueProbe $jsonAb $codeAb "$abLine"
-    $fails += @(Test-QueueProbe $checks["queueProbe"] $QueueProbeExpect)
+    $fails += @(Test-QueueProbe $checks["queueProbe"])
   }
   catch {
-    $checks["queueProbe"] = @{ exit = -1; total = -1; failed = -1; json = $jsonAb; line = "" }
+    $checks["queueProbe"] = @{ exit = -1; total = -1; failed = -1; expect = -1; json = $jsonAb; line = "" }
     $fails += "C 段异常中止：$($_.Exception.Message)"
   }
   finally {

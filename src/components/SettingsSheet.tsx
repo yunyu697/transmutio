@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { higColors, paletteIds, palettes, resolveMode } from "@transmutio/design-tokens";
-import { api, type Capabilities, type FlavorInfo, type ToolsInfo } from "../lib/api";
+import { api, type Capabilities, type FlavorInfo, type NotifyTrace, type ToolsInfo } from "../lib/api";
 import { systemPrefersDark, type Settings } from "../lib/settings";
 import { Icon } from "./Icon";
 import { Help } from "./Help";
@@ -36,6 +36,25 @@ function probeStamp(ms: number): string {
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
+ * 把后端那份通知留痕翻成一行话（P-94）。
+ * 这里只翻译已经发生的事实：不判断「该不该发」、不预演下一次——那个判断只在后端 compose 一处。
+ * 关闭态要说明「关着所以没发」，不能留空：空行读起来像「发过了但内容没了」。
+ */
+function notifyLine(trace: NotifyTrace | null, enabled: boolean): string {
+  const when = (ms?: number) => {
+    if (!ms) return "";
+    const d = new Date(ms);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  if (!enabled) return trace?.at ? `通知已关闭（上次 ${when(trace.at)} 未发送）` : "通知已关闭";
+  if (!trace?.at) return "还没有跑完过整批任务";
+  if (trace.ok) return `${when(trace.at)} 已发送：${trace.title || "（无标题）"}`;
+  if (trace.error) return `${when(trace.at)} 发送失败：${trace.error}`;
+  return `${when(trace.at)} 未发送`;
 }
 
 /* U-107：明细按家族分组。35 项平铺能扫，但看不出「这台机器是 NVIDIA 还是 Intel」；
@@ -140,14 +159,31 @@ export function SettingsSheet({
   }, []);
 
   /* 完成通知与关窗行为同一条口径：存后端数据根（便携模式下跟着 exe 走）。
-     读失败按关显示——默认关，不替用户打开系统通知。 */
+     读失败按关显示——默认关，不替用户打开系统通知。
+     弹窗是常驻挂载的（`open` 只控制显隐），所以不能只在挂载时读一次：那样设置页永远显示
+     启动那一刻的值，外面改过（另一个实例、探针、托盘）就过期。每次打开都重读。 */
   const [notifyOnDone, setNotifyOnDone] = useState(false);
   useEffect(() => {
+    if (!open) return;
     void api
       .getNotifyOnDone()
       .then((value) => setNotifyOnDone(value === true))
       .catch(() => setNotifyOnDone(false));
-  }, []);
+  }, [open]);
+
+  /* 最近一次通知留痕（P-94）：与开关同一次读，改完开关要重读——关掉后这行必须立刻改口，
+     否则用户会以为「上次那条是这一版发的」。读失败按「没有记录」显示，不编一句话填上。 */
+  const [notifyTrace, setNotifyTrace] = useState<NotifyTrace | null>(null);
+  const readNotifyTrace = () => {
+    void api
+      .notifyState()
+      .then((state) => setNotifyTrace(state.trace ?? null))
+      .catch(() => setNotifyTrace(null));
+  };
+  useEffect(() => {
+    if (!open) return;
+    readNotifyTrace();
+  }, [open]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -608,10 +644,15 @@ export function SettingsSheet({
                   } catch {
                     setNotifyOnDone(!next);
                   }
+                  readNotifyTrace();
                 }}
               />
               批次结束时提醒我
             </label>
+            {/* 最近一次下发结果：只读一行，取自后端 last-notify.txt（与探针同一份）。 */}
+            <p className="note" data-notify-trace="1">
+              {notifyLine(notifyTrace, notifyOnDone)}
+            </p>
           </Field>
         </div>
       </>

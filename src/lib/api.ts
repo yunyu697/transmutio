@@ -767,6 +767,33 @@ export interface CommandPreviewSpec {
   params: Record<string, unknown>;
 }
 
+/**
+ * 最近一次完成通知的留痕：后端 `last-notify.txt` 那一行 parse 出来的对象。
+ * 界面只翻译、不重算——「该不该发」只有后端那一处真值。
+ */
+export interface NotifyTrace {
+  at?: number;
+  enabled?: boolean;
+  ok?: boolean;
+  dir?: string | null;
+  title?: string;
+  body?: string;
+  total?: number;
+  done?: number;
+  failed?: number;
+  skippedCount?: number;
+  retriedCount?: number;
+  error?: string | null;
+  /** 关着时后端写 `"disabled"`，表示这次整批跑完根本没发。 */
+  skipped?: string;
+}
+
+export interface NotifyState {
+  enabled: boolean;
+  dataRoot: string | null;
+  trace: NotifyTrace | null;
+}
+
 /** 音频波形：后端按桶给幅值（0..1），前端只负责画，不搬 PCM。 */
 export interface AudioPeaks {
   durationSec: number;
@@ -784,6 +811,8 @@ export const api = {
   /** 批次跑完要不要发系统通知（存数据根，不进 localStorage：与关窗行为同一口径）。 */
   getNotifyOnDone: () => invoke<boolean>("get_notify_on_done"),
   setNotifyOnDone: (enabled: boolean) => invoke<null>("set_notify_on_done", { enabled }),
+  /** 通知开关 + 最近一次留痕：界面与探针读同一份，不在前端另算一遍。 */
+  notifyState: () => invoke<NotifyState>("notify_state"),
   /** 中栏「等效命令」：后端用执行期同一组 build_* 生成 argv，返回 null 表示该方法不支持预览。 */
   previewCommand: (spec: CommandPreviewSpec) =>
     invoke<string | null>("preview_command", { spec }),
