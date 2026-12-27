@@ -190,6 +190,15 @@ eadout-rules --self-test 一道并绿） |
 
 **读数**：`cargo check` 0、`cargo test --lib` **227 passed / 0 failed**（与 2.3.0 同数，本批不动用例数）、`npm run build` 绿（vite 1.83s）、`check-rust-style` 绿（fmt + clippy 按 CI 口径 `--all-targets --features dev-tools`）、`npm run ship` **default=0 / skins=0**（178s，default **135 对象 / 171 行**、skins **147 对象 / 183 行**，与 2.3.0 一致，本批零像素改动）；官方 CLI `build:gpl` **一次成功**（约 5 min）：portable **8,396,800 B** / `0c94fb69eb01bc4fe5661c0936d939e511700e1b01b3721dfbf07e5ba828ccd4`、msi 5,021,696 B / `a627371d…ee63bd55`、setup 3,268,938 B / `6d8e9489…10fb25c47e`（portable 比 2.3.0 的 8,390,656 B 多 6,144 B，即托盘第五项）；起包 `pid=10684 hwnd=2893078 offscreen=True visibleMs=0 visibleSamples=0 fgKept=True`；机侧探针 `probe-ab.mjs` **33/33 全绿**（25 → 33，D 组新增 8 条托盘判据）；两帧机侧原图 `ac-1-paused-queued.png`（120,011 B，状态条「队列已暂停 · 1 排队」+ 行「排队」+ 底栏「继续队列」）/ `ac-2-resumed-done.png`（112,695 B，托盘 resume 后状态条消失、行「完成」、底栏回「暂停队列」）。
 
+### 发版落地（v2.3.1）
+
+- 提交 `0e51b71`（16 文件 +392/−55）→ 前台推送二十八道门全过（含引导页 201 PASS / 0 FAIL、`[seal] 通过（全量）`）→ CI `52066818743` 三绿（frontend / ui-headless / backend / 6m24s）+ 预览冒烟 `52066818759` success。
+- 三绿后打 tag `v2.3.1`（→`0e51b71`）→ Release 工作流 `52067879344` **整条 success**（guard / ui-gate / build linux / build windows / release 全过，macOS 两项按规则 skipped），**23 资产 / 207,676,722 B**，`draft=False prerelease=False`、`publishedAt=2026-12-27T06:36:38Z`。
+- 验收与交付用本机官方 CLI 产物（CI 云构建件为 DP-32 既有差异，不作验收件）：portable 8,396,800 B / `0c94fb69eb01bc4fe5661c0936d939e511700e1b01b3721dfbf07e5ba828ccd4`、msi 5,021,696 B / `a627371d…ee63bd55`、setup 3,268,938 B / `6d8e9489…10fb25c47e`。
+- 交付件：分发 zip `Transmutio-GPL-2.3.1-portable-win-x64.zip` 4,118,367 B / `44c6f95a…fa25bd`（内含改名 `Transmutio-2.3.1-gpl-portable.exe` 同 sha + `Transmutio.portable` 9 B）+ 两帧机侧原图 120,011 / 112,695 B，三者 GET 200、`application/zip` / `image/png`、字节与 sha 一致。
+- 坑台账 DT-2538（CDP `page.evaluate` 只带一个参数）/ DT-2539（取证脚本的动作顺序本身是判据）/ DT-2540（`TrayIcon` 没有 `menu()` getter）已入库并推送，未推送 0、共 2509 条 DT（首条原报 2537，跨机合并顺延为 2540）。
+- 清理：`dist-artifacts\gpl\data\` 测试数据根（20 文件 / 22,438 B）、`_tmp-batchAC\`、两份 log 全部不可逆删除。
+
 挂账（本批不开工，等下一批认领）：
 
 | ID | 内容 | 出口判据 | 状态 |
