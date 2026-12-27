@@ -460,7 +460,13 @@ write(gCi, ciOf(gCiLines));
 write(gRel, relOf(gRelLines));
 write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines)}exit $fail\n`);
 write(gReadme, readmeOf(gLines));
-const gArgs = ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--release", gRel, "--snapshot", gSnap];
+// build 链与 hook 的对账要拿**假 package.json**，不能落到仓库那份：真实 build 有十几道门，
+// 假 hook 只有 cLines 两道，拿真 package.json 必然全红——自检就变成了「验真仓库」而不是「验这道门」。
+const gPkg = path.join(gTmp, "package.json");
+const pkgOf = (lines) =>
+  JSON.stringify({ name: "preview-selftest", version: "0.0.0", scripts: { build: lines.map((l) => `node scripts/${l}`).join(" && ") } }, null, 2) + "\n";
+write(gPkg, pkgOf(gLines));
+const gArgs = ["--hook", gHook, "--readme", gReadme, "--ci", gCi, "--release", gRel, "--snapshot", gSnap, "--pkg", gPkg];
 expect("gates: 先盖一份快照 → 0", run("check-preview-gates.mjs", {}, [...gArgs, "--write", "--note", "自检"]), 0, "盖不出快照，后面几条就没意义");
 expect("gates: 清单与快照都一致 → 0", run("check-preview-gates.mjs", {}, gArgs), 0, "好输入必须通过");
 write(gHook, `#!/bin/sh\nfail=0\n${hookOf(gLines.slice(0, 1))}exit $fail\n`);
