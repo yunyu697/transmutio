@@ -649,10 +649,13 @@ export function SettingsSheet({
               />
               批次结束时提醒我
             </label>
-            {/* 最近一次下发结果：只读一行，取自后端 last-notify.txt（与探针同一份）。 */}
-            <p className="note" data-notify-trace="1">
-              {notifyLine(notifyTrace, notifyOnDone)}
-            </p>
+            {/* 最近一次下发结果：只读一行，取自后端 last-notify.txt（与探针同一份）。
+                用事实行形态（键 + 值）而不是 note——note 会被算作「常驻说明段」，
+                而本组的说明一律收在问号里（setup-ui 有判据守着这一条）。 */}
+            <div className="kv" data-notify-trace="1">
+              <span>最近一次通知</span>
+              <b>{notifyLine(notifyTrace, notifyOnDone)}</b>
+            </div>
           </Field>
         </div>
       </>

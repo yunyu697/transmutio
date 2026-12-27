@@ -330,8 +330,9 @@ rustc-LLVM ERROR: IO failure on output stream: no space on device（D 盘只剩 
 
 **门禁**：`check-rust-style` ✓（fmt 1.0 s、clippy 27.8 s）；`npm run ship` default=0 / skins=0（165.4 s）；结构真值不变（default 135 对象 / 171 行、skins 147 对象 / 183 行）——新增的只读文本行不计入对象数。
 
-**官方 CLI 出包**（`npm run build:gpl`，tauri build 228 s）：portable 8,401,920 B / `a7c0709c7bd8243129a2370f28e52cfecee68f6658e67b6b72cb38c3da295cf9`、msi 5,021,696 B / `b93ae0af78ee4db21faa0c01fb896ce89ceeb7a996adfc9531ad3f3c5d32dfb0`、setup 3,270,157 B / `e01c432d910bfbd2a2deda97a97944d19dec82506eca21710e84a252cfa632a4`。
+**官方 CLI 出包**（`npm run build:gpl`，tauri build 228 s）：portable 8,401,920 B / `b852d57508c48f18a1c3531152a55d768875d26718d698a48e8a43ba1977f338`、msi 5,025,792 B / `d7583dbf1920708e30b6e17f722de74905df5ee38a24a2041d609f5ca335ff9a`、setup 3,270,190 B / `854e0e4739023eb8e93282eb1c7f453ae530324f23cf9febf678c334e4414de5`。
 
-**机侧 `onbox-check.ps1 -Round r77` 三段全绿**：段 A `exitMs=1367`；段 B 26 屏 `@1054x610` 横向溢出 0 / 右越界 0 / 硬切 0 / 常驻说明 30 段 / 底栏留空 25 屏；段 C `[probe-ab] PASS 41 条 · 失败 0`。全程 `visibleMs=0`、`fgKept=True`。
+**机侧 `onbox-check.ps1 -Round r78` 三段全绿**：段 A `exitMs=1348`；段 B 26 屏 `@1054x610` 横向溢出 0 / 右越界 0 / 硬切 0 / 常驻说明 30 段 / 底栏留空 25 屏；段 C `[probe-ab] PASS 41 条 · 失败 0`。全程 `visibleMs=0`、`fgKept=True`。
 
-**P-94 实测两行**：开 → `12-27 19:04 已发送：Transmutio · 1 个任务完成`；关 → `通知已关闭（上次 12-27 19:04 未发送）`。探针断言该行标题与时刻与同一时刻 `trace.title` / `stampOf(trace.at)` 逐一相等。
+**P-94 实测两行**：开 → `最近一次通知 ｜ 12-27 19:16 已发送：Transmutio · 1 个任务完成`；关 → `最近一次通知 ｜ 通知已关闭（上次 12-27 19:16 未发送）`。探针断言该行标题与时刻与同一时刻 `trace.title` / `stampOf(trace.at)` 逐一相等。
+**第三处自错（形态选错，被门禁抓住）**：第一版这一行用 class="note"，setup-ui-check 的「任务与输出：选中『关机』不新增常驻说明段」直接红——.note 在那套判据里就是「常驻说明段」，而本组的说明一律收在问号里。改成设置页既有的事实行形态（.kv：键 + 值）后 201/0 全绿。教训：新加一个可见行时先认它属于哪种既有形态（事实行 / 控件 / 说明段），别挑「看起来像」的 class——每个 class 都已经被判据赋予了语义。
