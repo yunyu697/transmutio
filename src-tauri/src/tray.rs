@@ -3,9 +3,10 @@
 //! 偏好存在数据根下的 `close-action.txt`（一行：`exit` / `tray`），默认 `exit`——
 //! 与 1.10.x 一致：升级上来的用户不会突然发现程序没关掉。
 //!
-//! 菜单四项：显示主窗口 / 新建任务 / 打开输出目录 / 退出。前两项之外的三个动作
+//! 菜单五项：显示主窗口 / 新建任务 / 打开输出目录 / 继续队列 / 退出。前三项与最后一项
 //! 与 `tray_invoke` 命令**共用同一函数**（`run_action`）：菜单点击和探针 invoke 走的是
-//! 同一条接线，不存在「菜单能点、探针测的是另一条路」。
+//! 同一条接线，不存在「菜单能点、探针测的是另一条路」。`继续队列` 常显、`enabled`
+//! 跟暂停态（批 AC / P-91）。
 //!
 //! 托盘只在 Windows / macOS / Linux 桌面构建里创建；创建失败不拦启动，
 //! 只是 `tray_state().available` 会是 false，由探针把这条接线判红。
@@ -28,7 +29,11 @@ const LAST_OUTPUT_FILE: &str = "last-output.txt";
 static TOOLTIP: Mutex<String> = Mutex::new(String::new());
 
 /// 菜单项与顺序：探针按这份清单核对「托盘到底有几项、是哪几项」。
-pub const MENU_ITEMS: [&str; 4] = ["show", "new-task", "open-output", "quit"];
+///
+/// `resume` 是批 AC（P-91）补的第五项：暂停之后驻留托盘时，原来的唯一路径是
+/// 还原窗口 → 打开任务抽屉 → 点状态条，等于「必须先想起窗口在哪」。这一项**常显**，
+/// `enabled` 跟暂停态（非暂停时灰掉），否则菜单项会随状态增减，探针与用户都要重新数。
+pub const MENU_ITEMS: [&str; 5] = ["show", "new-task", "open-output", "resume", "quit"];
 
 /// 托盘真建起来了没有：探针据此判「接线通」，不靠看通知区域。
 static TRAY_READY: AtomicBool = AtomicBool::new(false);
@@ -157,6 +162,29 @@ pub fn current_tooltip() -> String {
         .unwrap_or_default()
 }
 
+/// 「继续队列」那一项的句柄。`TrayIcon` 只有 `set_menu`、没有 `menu()` getter，
+/// 所以建菜单时留一份自己的引用：改 enabled 与读 enabled 都走它，不靠遍历菜单。
+static RESUME_ITEM: Mutex<Option<MenuItem<tauri::Wry>>> = Mutex::new(None);
+
+/// 「继续队列」这一项当前是不是可点的：直接读菜单项的真实状态，
+/// 不另算一遍暂停值——探针断言「用户能不能点」，不是断言「我们以为能不能点」。
+pub fn resume_enabled(_app: &AppHandle) -> bool {
+    RESUME_ITEM
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().and_then(|item| item.is_enabled().ok()))
+        .unwrap_or(false)
+}
+
+/// 暂停态变化后同步第五项：菜单点击与 `set_job_paused` 都走这里，只有一处改状态。
+pub fn sync_resume(_app: &AppHandle, paused: bool) {
+    if let Ok(guard) = RESUME_ITEM.lock() {
+        if let Some(item) = guard.as_ref() {
+            let _ = item.set_enabled(paused);
+        }
+    }
+}
+
 /// 屏幕外验收模式：探针起包时带 `TRANSMUTIO_NO_FOREGROUND=1`。
 /// 这个模式下**不许**弹系统文件对话框、也不许真的拉起资源管理器——两者都会抢前台，
 /// 破坏「取证全程不占前台」这条硬约束。事件照发、回执照收，只是把「有没有真的弹出去」
@@ -205,6 +233,26 @@ pub fn run_action(app: &AppHandle, action: &str) -> Result<serde_json::Value, St
                 "path": dir,
                 "exists": exists,
                 "opened": opened,
+            }))
+        }
+        "resume" => {
+            // 与 `set_job_paused` 同一条顺序：先落盘（文件是真身），再让调度器跟上。
+            // 这个函数是同步的，改内存要走异步运行时，所以只在这里发起、不等待结果；
+            // 探针随后读 `get_job_paused` 与文件，两处都必须是「继续跑」。
+            let was_paused = crate::queue::read(app);
+            crate::queue::write(app, false)?;
+            sync_resume(app, false);
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let now = crate::jobs::set_paused(&crate::job_ctx(&handle), false).await;
+                let _ = handle.emit("queue:paused", now);
+                sync_resume(&handle, now);
+                crate::refresh_tooltip(&handle);
+            });
+            Ok(serde_json::json!({
+                "action": "resume",
+                "wasPaused": was_paused,
+                "requested": true,
             }))
         }
         "quit" => {
@@ -263,18 +311,26 @@ pub fn tray_state(app: AppHandle) -> serde_json::Value {
         "menuItems": MENU_ITEMS,
         "lastOutput": last_output(&app),
         "tooltip": current_tooltip(),
+        "paused": crate::queue::read(&app),
+        "resumeEnabled": resume_enabled(&app),
         "headless": headless(),
         "lastAck": ack,
     })
 }
 
-/// 建托盘：菜单四项，左键点图标还原窗口。
+/// 建托盘：菜单五项，左键点图标还原窗口。
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
     let new_task = MenuItem::with_id(app, "new-task", "新建任务", true, None::<&str>)?;
     let open_output = MenuItem::with_id(app, "open-output", "打开输出目录", true, None::<&str>)?;
+    // 初值就跟着数据根里的真身：上次退出时停着的队列，开机后托盘里立刻就能继续。
+    let paused_now = crate::queue::read(app);
+    let resume = MenuItem::with_id(app, "resume", "继续队列", paused_now, None::<&str>)?;
+    if let Ok(mut guard) = RESUME_ITEM.lock() {
+        *guard = Some(resume.clone());
+    }
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &new_task, &open_output, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &new_task, &open_output, &resume, &quit])?;
     // 初值就是空闲档：与后续轮询写进去的是同一套文案，不会先显示产品名再跳成状态。
     let idle = progress_tooltip(0, 0, 0);
     if let Ok(mut guard) = TOOLTIP.lock() {
@@ -317,8 +373,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn menu_items_cover_the_four_entries_in_order() {
-        assert_eq!(MENU_ITEMS, ["show", "new-task", "open-output", "quit"]);
+    fn menu_items_cover_the_five_entries_in_order() {
+        assert_eq!(
+            MENU_ITEMS,
+            ["show", "new-task", "open-output", "resume", "quit"]
+        );
     }
 
     #[test]

@@ -43,6 +43,52 @@ export function judgeNarrow(rows) {
 }
 
 /**
+ * 「看得见」的唯一口径（批 AC / P-90，DT-2532 的正解）。
+ *
+ * 为什么不能各写一遍：批 AB 的探针用 `rect>0` 判可见，可状态条在 1080 档被抽屉祖先
+ * `display:none` 收走，`getBoundingClientRect()` 给的是 `0×0`——那一版恰好绿了；
+ * 另一版只用 `textContent` 有字就断言，屏幕上同样一个像素都没有。
+ * 两种写法都能「通过」，等于没有判据。这里把两条合成一条：
+ *   · 尺寸必须真的占位（宽高都 > 0）
+ *   · 浏览器自己的 `checkVisibility()` 必须为真（祖先 display:none / visibility:hidden、
+ *     自身 visibility:hidden 都会让它为假）
+ * 采集端（浏览器里）只负责给读数，判定只在这一个函数里。
+ *
+ * @param {{w:number,h:number,visible:boolean}|null} x
+ * @returns {string[]} 空数组 = 可见
+ */
+export function judgeVisible(x) {
+  if (!x) return ["(没有读数)"];
+  const problems = [];
+  if (!(x.w > 0) || !(x.h > 0)) problems.push(`零尺寸 ${x.w ?? "?"}x${x.h ?? "?"}`);
+  if (x.visible === false) problems.push("浏览器判不可见");
+  return problems;
+}
+
+/**
+ * 定位型选择器必须**恰好命中一个**元素（批 AC / P-89，DT-2533 的正解）。
+ *
+ * 为什么不用「源码里这个属性名只能出现一处」的静态对账：实测 5 处命中全是误报——
+ * 预览卡族共用 `data-pv`（`[data-pv="pc"]` 本来就是族标记）、`data-mutate`/`data-zz`
+ * 是探针自己注入的坏输入标记、`data-palette` 只出现在注释里。给这些合法用法加豁免，
+ * 等于把判据写成一张例外表（这个不该发生的错误不该靠工事兜）。
+ *
+ * 真正的毛病在 `querySelector` 本身：命中多个时它静默取第一个，于是探针「测的还是
+ * 那个东西」，只是换成另一元素——判据不会红，只会测错。所以采集端一律用
+ * `querySelectorAll(...).length` + 第一元素读数，判定落在这里：0 个是没找到，
+ * 多于 1 个是被同属性元素抢占，两种都不是「看见了一个」。
+ *
+ * @param {string} selector 探针里的选择器原文（只用于报错定位）
+ * @param {number} hits `querySelectorAll(selector).length`
+ * @returns {string[]} 空数组 = 恰好一个
+ */
+export function judgeSingle(selector, hits) {
+  if (hits === 1) return [];
+  if (hits === 0) return [`${selector} 命中 0 个（元素不在或属性变了）`];
+  return [`${selector} 命中 ${hits} 个（被同属性元素抢占，测的可能不是它）`];
+}
+
+/**
  * 跟随系统判据（probe70）。
  * steps: [{ label, dataTheme, sysDark, expectTheme, expectSysDark }]
  *   · expectTheme   渲染层应当变成的主题
@@ -120,10 +166,24 @@ function selfTest() {
     if (!judgeFollow(steps, stillOpen).fail.length) say(`坏输入「${name}」没判红`);
   }
 
+  // 可见性：三组各判对（批 AC / P-90）
+  if (judgeVisible({ w: 661, h: 40, visible: true }).length) say("好读数应当可见，实际被判不可见");
+  if (!judgeVisible({ w: 0, h: 0, visible: true }).length) say("零尺寸没被 judgeVisible 抓到");
+  if (!judgeVisible({ w: 661, h: 40, visible: false }).length) say("浏览器判不可见时没判红");
+  // 半截尺寸（只有一边为 0）也算不可见：被压扁的元素一样看不见
+  if (!judgeVisible({ w: 661, h: 0, visible: true }).length) say("高度 0 没被 judgeVisible 抓到");
+  if (!judgeVisible(null).length) say("没有读数时没判红");
+
+  // 定位型选择器必须恰好一个（批 AC / P-89）
+  if (judgeSingle("[data-paused]", 1).length) say("恰好命中一个时被判红");
+  if (!judgeSingle("[data-paused]", 0).length) say("命中 0 个时没判红");
+  if (!judgeSingle("[data-paused]", 2).length) say("命中 2 个（被抢占）时没判红");
+  if (!judgeSingle("[data-paused]", 3).length) say("命中 3 个时没判红");
+
   if (bad > 0) process.exit(1);
-  console.log("[probe-rules] 通过：窄窗 5 类判据 + 跟随 4 步判据的纯函数层已就位");
+  console.log("[probe-rules] 通过：窄窗 5 类 + 跟随 4 步 + 可见性 + 单命中 四条判据的纯函数层已就位");
   console.log(
-    `[probe-rules] 自证通过：窄窗 ${narrowCases.length} 种坏 row 各自判红（且不连带）、跟随 ${followCases.length} 种坏输入各自判红；两组好输入 0 命中`,
+    `[probe-rules] 自证通过：窄窗 ${narrowCases.length} 种坏 row 各自判红（且不连带）、跟随 ${followCases.length} 种坏输入各自判红、可见性 5 组各判对、单命中 4 组各判对；两组好输入 0 命中`,
   );
 }
 

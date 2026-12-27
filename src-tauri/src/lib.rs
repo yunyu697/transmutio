@@ -225,7 +225,7 @@ fn after_hook(app: AppHandle) -> impl Fn(&str, &str, jobs::BatchStats) + Send + 
 /// 队列快照 → 托盘提示。轮询与「用户动作」共用这一条口径：
 /// 只轮询的话，几百毫秒就跑完的短任务在 1.5 s 一拍的采样里根本采不到，
 /// 驻留托盘的人会以为队列一直空闲（实测 3 条图片任务 0.68 s 跑完，5 拍全落空）。
-fn refresh_tooltip(app: &AppHandle) -> Option<String> {
+pub(crate) fn refresh_tooltip(app: &AppHandle) -> Option<String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
     let inner = state.inner.try_lock().ok()?;
     let from = inner.batch_mark.min(inner.jobs.len());
@@ -240,7 +240,7 @@ fn refresh_tooltip(app: &AppHandle) -> Option<String> {
 }
 
 /// 把 Tauri 事件桥接到任务核心：核心代码不直接依赖 Tauri，便于无窗口驱动。
-fn job_ctx(app: &AppHandle) -> jobs::Ctx {
+pub(crate) fn job_ctx(app: &AppHandle) -> jobs::Ctx {
     let state = app.state::<Arc<AppState>>().inner().clone();
     let handle_update = app.clone();
     let handle_remove = app.clone();
@@ -431,6 +431,9 @@ async fn set_job_paused(app: AppHandle, paused: bool) -> Result<bool, String> {
     // 广播给界面：暂停的真身在数据根，界面只是镜像。不广播的话，从托盘或任何
     // 非界面路径改过来的暂停，界面会一直显示旧状态（比没有状态更糟）。
     let _ = app.emit("queue:paused", now);
+    // 托盘的「继续队列」跟着暂停态走：否则暂停之后托盘菜单里那一项还是灰的，
+    // 驻留用户唯一的路径又回到「先找到窗口」。
+    tray::sync_resume(&app, now);
     Ok(now)
 }
 

@@ -5,7 +5,7 @@
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
 
-统计：**待办 88 · 待开工 0 · 进行中 0 · 待验收 0 · 已完成 88 · 挂账 0**
+统计：**待办 93 · 待开工 0 · 进行中 0 · 待验收 0 · 已完成 91 · 挂账 2**
 
 ---
 
@@ -175,3 +175,24 @@ eadout-rules --self-test 一道并绿） |
 | P-88 | 暂停后「界面看得见」只在 DOM 层成立：1080 档任务列表是抽屉，`aside.tasks` 收起时状态条 `rect=0×0`（有字无像素）；且从任何非界面路径改暂停，前端不跟随（界面显示旧值） | 暂停态在两种布局下都看得见：列表收起时顶栏「队列」胶囊报「已暂停」（空心点 + 文案），点一下把列表摆出来且状态条真占位；后端改暂停要广播到界面（`queue:paused`）。判据：胶囊含「已暂停」且 `data-qpause=1`、点开后状态条 `rect>0`、探针直调 `set_job_paused` 后界面在 3 s 内跟上 | 已完成（`rect=661×40`，胶囊 `队列 已暂停`；`app.emit("queue:paused")` + 前端 `listen` 镜像；两帧机侧原图见 `_tmp-batchAB\out` 本轮取证） |
 
 本批不做：不动列表行样式与状态色（只加一条顶部状态）；不加通知点击唤起的判据（原因同 §十四）；不动门禁与发版流程；不碰 P-78 已结案的分族问题。
+
+## 十六、批 AC（判据自证化 + 托盘暂停出口 → 2.3.1 · 已完成）
+
+一句话：批 AB 的三处自错都不是「忘了做」，而是判据自己不可靠——DOM 读得到字就算可见、裸属性选择器被别的元素抢走、采样比任务还慢；同一个「暂停了却不给出口」的缺口还留在托盘菜单里。
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-89 | 探针用 `querySelector` 定位单个元素，属性撞名时它静默取第一个——判据「还在跑」，测的已经不是那东西（DT-2533） | `probe-rules.mjs` 导出 `judgeSingle(selector, hits)`：定位型选择器必须恰好命中 1 个（0 个=没找到、>1 个=被抢占）；`probe-ab.mjs` 全改 `querySelectorAll` + 计数；自证 4 组坏/好输入。**原方案已撤**：静态对账「属性名在 `src/**` 只能出现一处」跑现状 5 处全红、逐条核对全是误报（`data-pv` 是预览卡族标记、`data-mutate`/`data-zz` 是探针自造标记、`data-palette` 只在注释里），加豁免等于写例外表 | 已完成（`judgeSingle` 自证 4 组（恰好 1 / 0 个 / 2 个 / 同属性抢占）；`probe-ab` 全部改 `querySelectorAll` + 计数，机侧「暂停状态条只命中一条」`count=1`；静态门禁 `check-probe-selectors.mjs` 不可逆删除，未进任何门） |
+| P-90 | 「看得见」的判定散在探针里，`rect>0` 与「DOM 有字」两条口径混用（DT-2532），下一支探针还会照抄错的那份 | `design/audit/lib/probe-rules.mjs` 导出 `judgeVisible({w,h,visible})`（宽高为 0、`checkVisibility()` 为假都算不可见）；`probe-ab.mjs` 改用它；自证：零尺寸 / 浏览器判不可见 / 好输入三组各判对 | 已完成（`judgeVisible` 自证 5 组：好读数 / 零尺寸 / 半截尺寸 / `checkVisibility()` 为假 / null 各判对；机侧胶囊与状态条两处改调它，读数 `rect=661x40 可见性=通过`） |
+| P-91 | 暂停后驻留托盘时菜单里没有「继续队列」，唯一路径是打开主窗口 → 抽屉 → 点状态条（P-88 只解决了「看得见」） | 托盘菜单固定第 5 项 `resume`（「继续队列」），`enabled` 跟暂停态；`tray_state()` 增 `paused` / `resumeEnabled`；判据：暂停时 `resumeEnabled=true`、`tray_invoke resume` 后 `queue-paused.txt` 回 0、界面胶囊去掉「已暂停」、排队任务真的开始跑 | 已完成（菜单五项 `show,new-task,open-output,resume,quit`；非暂停 `resumeEnabled=false` → 暂停 `true`；`tray_invoke resume` 返 `{"requested":true,"wasPaused":true}`，文件 / 后端 / 托盘项 / 胶囊四处同时归零，排队任务随即 `status=done`；`TrayIcon` 没有 `menu()` getter，用 `static RESUME_ITEM: Mutex<Option<MenuItem>>` 持句柄） |
+
+本批不做：不动界面像素（只加一项托盘菜单）。
+
+**读数**：`cargo check` 0、`cargo test --lib` **227 passed / 0 failed**（与 2.3.0 同数，本批不动用例数）、`npm run build` 绿（vite 1.83s）、`check-rust-style` 绿（fmt + clippy 按 CI 口径 `--all-targets --features dev-tools`）、`npm run ship` **default=0 / skins=0**（178s，default **135 对象 / 171 行**、skins **147 对象 / 183 行**，与 2.3.0 一致，本批零像素改动）；官方 CLI `build:gpl` **一次成功**（约 5 min）：portable **8,396,800 B** / `0c94fb69eb01bc4fe5661c0936d939e511700e1b01b3721dfbf07e5ba828ccd4`、msi 5,021,696 B / `a627371d…ee63bd55`、setup 3,268,938 B / `6d8e9489…10fb25c47e`（portable 比 2.3.0 的 8,390,656 B 多 6,144 B，即托盘第五项）；起包 `pid=10684 hwnd=2893078 offscreen=True visibleMs=0 visibleSamples=0 fgKept=True`；机侧探针 `probe-ab.mjs` **33/33 全绿**（25 → 33，D 组新增 8 条托盘判据）；两帧机侧原图 `ac-1-paused-queued.png`（120,011 B，状态条「队列已暂停 · 1 排队」+ 行「排队」+ 底栏「继续队列」）/ `ac-2-resumed-done.png`（112,695 B，托盘 resume 后状态条消失、行「完成」、底栏回「暂停队列」）。
+
+挂账（本批不开工，等下一批认领）：
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-92 | `probe-ab.mjs` 只在批 AB 那一次跑过，之后每版没人跑 | 把 `probe-ab` 接进 `design/audit/onbox-check.ps1` 段 C（复用段 B 已起的包），`-Round` 汇总里带上它的 25 条 | 挂账 |
+| P-93 | 通知分档只有「全成功 / 有失败」，自动重试成功的批次与真失败长得一样 | 第三档：本批有 `skipped`/重试记录时标题另给一档；判据落在 `last-notify.txt` 的 `title/skippedCount` | 挂账 |

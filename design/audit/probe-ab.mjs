@@ -15,6 +15,11 @@ import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
 
+// 两条共同口径（批 AC / P-89、P-90）：
+//   judgeVisible —— 可见 = 尺寸真占位 + 浏览器 checkVisibility 为真（上一版各写一遍，两种错口径都能绿）
+//   judgeSingle  —— 定位型选择器必须恰好命中一个（`querySelector` 命中多个时静默取第一个，测的就不是它了）
+import { judgeSingle, judgeVisible } from "./lib/probe-rules.mjs";
+
 const argv = process.argv.slice(2);
 const argOf = (name) => {
   const i = argv.indexOf(name);
@@ -78,23 +83,33 @@ const readOn = await call("get_job_paused");
 check("后端读回 true（与文件一致）", readOn.ok && readOn.value === true, `get=${readOn.ok ? readOn.value : readOn.error}`);
 
 // 界面侧：暂停时列表里必须有一条状态，而不是只有底栏按钮换个字。
-let bar = null;
+// 用 `querySelectorAll` 取个数：属性撞名时 `querySelector` 会静默选另一个（DT-2533）。
+const BAR_SEL = '.ibn.pause[data-paused="1"]';
+let bar = { count: 0, text: "", hasContinue: false, footLabel: "" };
 const barDeadline = Date.now() + 3000;
 while (Date.now() < barDeadline) {
-  bar = await page.evaluate(() => {
-    const el = document.querySelector('.ibn.pause[data-paused="1"]');
+  bar = await page.evaluate((sel) => {
+    const els = document.querySelectorAll(sel);
+    const el = els[0] || null;
     const btn = Array.from(document.querySelectorAll("button")).find(
       (b) => (b.textContent || "").trim() === "继续队列",
     );
     return {
+      count: els.length,
       text: el ? (el.textContent || "").trim() : "",
       hasContinue: Boolean(el && el.querySelector("button")),
       footLabel: btn ? "继续队列" : "",
     };
-  });
+  }, BAR_SEL);
   if (bar.text.includes("队列已暂停")) break;
   await page.waitForTimeout(200);
 }
+const barSingle = judgeSingle(BAR_SEL, bar.count);
+check(
+  "暂停状态条只命中一条（没被同属性元素抢占）",
+  barSingle.length === 0,
+  `count=${bar.count} ${barSingle.join("；")}`,
+);
 check("暂停时列表顶部出现状态条", bar.text.includes("队列已暂停"), `text=${bar.text}`);
 check("状态条自带「继续」出口（不用回底栏找）", bar.hasContinue === true, `hasContinue=${bar.hasContinue}`);
 check("底栏按钮同步改口", bar.footLabel === "继续队列", `foot=${bar.footLabel || "（未找到）"}`);
@@ -105,55 +120,75 @@ check("底栏按钮同步改口", bar.footLabel === "继续队列", `foot=${bar.
 //   列表本就展开（宽窗队列相）时，状态条自己就得占位。
 const pill = await page.evaluate(() => {
   const el = document.querySelector(".qpill");
-  if (!el) return { present: false, text: "", dot: "" };
+  if (!el) return { text: "", dot: "", w: 0, h: 0, visible: false };
   const r = el.getBoundingClientRect();
   const dot = el.querySelector(".qdot");
+  let visible = false;
+  try {
+    visible = el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  } catch {
+    visible = r.width > 0 && r.height > 0;
+  }
   return {
-    present: r.width > 0 && r.height > 0,
     text: (el.textContent || "").trim(),
     dot: dot ? dot.getAttribute("data-qpause") || "" : "",
+    w: Math.round(r.width),
+    h: Math.round(r.height),
+    visible,
   };
 });
 const measureBar = async () => {
   const deadline = Date.now() + 3000;
-  let box = { w: 0, h: 0 };
+  let box = { count: 0, w: 0, h: 0, visible: false };
   while (Date.now() < deadline) {
-    box = await page.evaluate(() => {
-      const el = document.querySelector('.ibn.pause[data-paused="1"]');
-      if (!el) return { w: 0, h: 0 };
+    box = await page.evaluate((sel) => {
+      const els = document.querySelectorAll(sel);
+      const el = els[0] || null;
+      if (!el) return { count: els.length, w: 0, h: 0, visible: false };
       const r = el.getBoundingClientRect();
-      return { w: Math.round(r.width), h: Math.round(r.height) };
-    });
-    if (box.w > 0 && box.h > 0) break;
+      let visible = false;
+      try {
+        visible = el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      } catch {
+        visible = r.width > 0 && r.height > 0;
+      }
+      return { count: els.length, w: Math.round(r.width), h: Math.round(r.height), visible };
+    }, BAR_SEL);
+    if (!judgeVisible(box).length) break;
     await page.waitForTimeout(150);
   }
   return box;
 };
-if (pill.present) {
+const pillVisible = judgeVisible(pill);
+const pillOk = pillVisible.length === 0;
+if (pillOk) {
   await page.click(".qpill");
   const box = await measureBar();
+  const boxProblems = judgeVisible(box);
   check(
     "列表收起时暂停仍看得见（胶囊报「已暂停」，点开后状态条占位）",
-    pill.text.includes("已暂停") && pill.dot === "1" && box.w > 0 && box.h > 0,
-    `pill=${pill.text} dot=${pill.dot} rect=${box.w}x${box.h}`,
+    pill.text.includes("已暂停") && pill.dot === "1" && boxProblems.length === 0,
+    `pill=${pill.text} dot=${pill.dot} rect=${box.w}x${box.h} 可见性=${boxProblems.join("；") || "通过"}`,
   );
 } else {
   const box = await measureBar();
+  const boxProblems = judgeVisible(box);
   check(
     "列表展开时状态条真的占位（不是零尺寸）",
-    box.w > 0 && box.h > 0,
-    `rect=${box.w}x${box.h}`,
+    boxProblems.length === 0,
+    `rect=${box.w}x${box.h} 可见性=${boxProblems.join("；") || "通过"}`,
   );
 }
 
 // 点状态条里的「继续」：两侧必须同时归零，文件也要改回 0。
-const clicked = await page.evaluate(() => {
-  const el = document.querySelector('.ibn.pause[data-paused="1"]');
-  const btn = el ? el.querySelector("button") : null;
+const clicked = await page.evaluate((sel) => {
+  const els = document.querySelectorAll(sel);
+  if (els.length !== 1) return false; // 不是恰好一个就不点：先让上面那条判据红
+  const btn = els[0].querySelector("button");
   if (!btn) return false;
   btn.click();
   return true;
-});
+}, BAR_SEL);
 check("状态条「继续」可点", clicked === true, `clicked=${clicked}`);
 let cleared = false;
 const clearDeadline = Date.now() + 4000;
@@ -323,6 +358,93 @@ check(
   "跑完回落到空闲（这一批没有失败）",
   tooltipAfter === "Transmutio · 空闲",
   `tooltip=${tooltipAfter}`,
+);
+
+// ── D 组：托盘里的「继续队列」（P-91）──────────────────────────
+// 暂停之后驻留托盘，原来唯一路径是「还原窗口 → 打开任务抽屉 → 点状态条」。
+// 这一组证的是：菜单项第五项真的会亮、点了真的会把队列放行、界面跟着改口。
+const trayIdle = await call("tray_state");
+check(
+  "托盘菜单固定五项且含 resume",
+  trayIdle.ok && Array.isArray(trayIdle.value.menuItems) && trayIdle.value.menuItems.length === 5
+    && trayIdle.value.menuItems.includes("resume"),
+  `items=${trayIdle.ok ? (trayIdle.value.menuItems || []).join(",") : trayIdle.error}`,
+);
+check(
+  "非暂停时「继续队列」是灰的（没有可继续的事）",
+  trayIdle.ok && trayIdle.value.paused === false && trayIdle.value.resumeEnabled === false,
+  `paused=${trayIdle.ok && trayIdle.value.paused} resumeEnabled=${trayIdle.ok && trayIdle.value.resumeEnabled}`,
+);
+
+await call("set_job_paused", { paused: true });
+const trayPaused = await call("tray_state");
+check(
+  "暂停后托盘「继续队列」变可点",
+  trayPaused.ok && trayPaused.value.paused === true && trayPaused.value.resumeEnabled === true,
+  `paused=${trayPaused.ok && trayPaused.value.paused} resumeEnabled=${trayPaused.ok && trayPaused.value.resumeEnabled}`,
+);
+
+// 暂停期间入队一条：它必须停着不动，否则「继续」之后分不清是它自己跑的
+const heldJobs = await enqueue([
+  {
+    kind: "image",
+    input: SAMPLE,
+    outputDir: OUTDIR,
+    outputStem: "ab-held",
+    params: { format: "jpg", quality: 80 },
+  },
+]);
+await page.waitForTimeout(1200);
+const heldNow = (await call("list_jobs")).value || [];
+const held = heldNow.find((j) => j.id === heldJobs[0].id);
+check("暂停时入队的任务停在排队（不是偷偷跑了）", held && held.status === "queued", `status=${held && held.status}`);
+
+const resumed = await call("tray_invoke", { action: "resume" });
+check(
+  "托盘「继续队列」认得当时的暂停态",
+  resumed.ok && resumed.value.wasPaused === true && resumed.value.requested === true,
+  resumed.ok ? JSON.stringify(resumed.value) : resumed.error,
+);
+
+// 三处必须一起归零：文件真身 / 后端读回 / 托盘项 / 界面胶囊
+let resumeSettled = null;
+const resumeDeadline = Date.now() + 4500;
+while (Date.now() < resumeDeadline) {
+  const read = await call("get_job_paused");
+  const state = await call("tray_state");
+  const pillText = await page.evaluate(() => {
+    const el = document.querySelector(".qpill");
+    return el ? (el.textContent || "").trim() : "";
+  });
+  resumeSettled = {
+    file: readPauseFile(),
+    got: read.ok ? read.value : read.error,
+    resumeEnabled: state.ok ? state.value.resumeEnabled : state.error,
+    pill: pillText,
+  };
+  const okAll =
+    resumeSettled.file === "0" &&
+    resumeSettled.got === false &&
+    resumeSettled.resumeEnabled === false &&
+    !resumeSettled.pill.includes("已暂停");
+  if (okAll) break;
+  await page.waitForTimeout(200);
+}
+check(
+  "托盘继续后文件 / 后端 / 托盘项 / 胶囊四处同时归零",
+  resumeSettled.file === "0" &&
+    resumeSettled.got === false &&
+    resumeSettled.resumeEnabled === false &&
+    !resumeSettled.pill.includes("已暂停"),
+  `file=${resumeSettled.file} get=${resumeSettled.got} resumeEnabled=${resumeSettled.resumeEnabled} pill=${resumeSettled.pill}`,
+);
+
+// 真正要证的是「排队那条真的开始跑了」，不只是状态位归零
+const freed = await waitAll([heldJobs[0].id], 30000);
+check(
+  "托盘继续后排队任务真的跑完",
+  freed.length === 1 && freed[0].status === "done",
+  `status=${freed.map((j) => j.status).join(",")} message=${(freed[0] && freed[0].message) || ""}`,
 );
 
 // ── 收尾：不替用户改设置 ─────────────────────────────────────
