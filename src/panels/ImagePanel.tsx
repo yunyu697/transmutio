@@ -480,7 +480,7 @@ export function ImagePanel({
           </div>
         ) : null}
         {convertPreview ? (
-          <div className="wb-stage budget">
+          <div className="wb-stage fp-stage">
             <FormatPlan files={convertUsable} params={params} onRemove={remove} />
           </div>
         ) : null}

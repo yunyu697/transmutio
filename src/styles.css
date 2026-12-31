@@ -5774,6 +5774,224 @@ input[aria-invalid="true"],
   color: rgba(255, 255, 255, 0.85);
 }
 
+
+/* ===== 图片批量转换：格式去向（浅底单行清单，fp-plan 专属，不污染 AvifPlan / ExifPlan 共用的 .fp-*） ===== */
+.wb-stage.fp-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: flex-start;
+}
+.fp-plan {
+  height: auto;
+  flex: 0 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-height: 100%;
+  padding: 0;
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+}
+.fp-plan .fp-plan-top {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-4) var(--ds-space-6);
+  border-bottom: var(--ds-border-hairline) solid var(--ds-color-line);
+}
+.fp-plan .fp-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-5);
+  min-width: 0;
+}
+.fp-plan .fp-plan-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+.fp-plan .fp-plan-title b {
+  font-size: var(--ds-type-role-card);
+  font-weight: var(--ds-font-weight-600);
+  color: var(--ds-color-text);
+  white-space: nowrap;
+}
+.fp-plan .fp-plan-target {
+  font-size: var(--ds-type-role-caption);
+  color: var(--ds-color-text-2);
+  white-space: nowrap;
+}
+.fp-plan .fp-plan-sum {
+  font-size: var(--ds-type-role-body);
+  color: var(--ds-color-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fp-plan .fp-plan-sum b {
+  color: var(--ds-color-text);
+  font-weight: var(--ds-font-weight-600);
+}
+.fp-plan .fp-plan-sum .sep {
+  margin: 0 var(--ds-space-2);
+  color: var(--ds-color-text-muted);
+}
+/* 卡头问号强制向下展开：向上会被 .pv-stage 的 overflow:hidden 裁掉顶边 */
+.fp-plan .fp-plan-title .help-body {
+  top: calc(100% + var(--ds-space-2));
+  bottom: auto;
+}
+.fp-plan .fp-plan-also {
+  font-size: var(--ds-type-role-caption);
+  line-height: var(--ds-leading-snug);
+  color: var(--ds-color-text-2);
+}
+.fp-plan .fp-plan-warn {
+  margin: 0;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: var(--ds-border-hairline) solid color-mix(in srgb, var(--ds-color-warn) 38%, transparent);
+  border-radius: var(--ds-radius-role-control);
+  background: var(--ds-color-warn-weak);
+  font-size: var(--ds-type-role-caption);
+  line-height: var(--ds-leading-snug);
+  color: var(--ds-color-text);
+}
+/* 表头与列表放进同一个滚动容器，列宽基准与滚动条扣减完全一致；表头 sticky 吸顶 */
+.fp-plan .fp-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.fp-plan .fp-plan-cols,
+.fp-plan .fp-rows > .fp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 216px var(--ds-control-h-sm);
+  align-items: center;
+  column-gap: var(--ds-space-5);
+  padding: 0 var(--ds-space-6);
+}
+.fp-plan.has-extra .fp-plan-cols,
+.fp-plan.has-extra .fp-rows > .fp-row {
+  grid-template-columns: minmax(0, 1fr) 88px 96px 216px var(--ds-control-h-sm);
+}
+.fp-plan .fp-plan-cols {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: var(--ds-row-h-header);
+  background: var(--ds-color-surface);
+  border-bottom: var(--ds-border-hairline) solid var(--ds-color-line);
+  font-size: var(--ds-type-role-caption);
+  color: var(--ds-color-text-2);
+  white-space: nowrap;
+}
+.fp-plan .fp-rows {
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: visible;
+}
+.fp-plan .fp-row {
+  min-height: var(--ds-row-h-lg);
+  border-bottom: var(--ds-border-hairline) solid var(--ds-color-line);
+}
+.fp-plan .fp-row:hover {
+  background: var(--ds-color-hover);
+}
+.fp-plan .fp-row:last-child {
+  border-bottom: none;
+}
+.fp-plan .fp-name {
+  min-width: 0;
+}
+.fp-plan .fp-name b {
+  display: block;
+  font-size: var(--ds-type-role-body);
+  font-weight: var(--ds-font-weight-500);
+  color: var(--ds-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-plan .fp-size,
+.fp-plan .fp-out {
+  font-size: var(--ds-type-role-caption);
+  color: var(--ds-color-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  justify-self: stretch;
+  text-align: right;
+}
+.fp-plan .fp-why {
+  display: block;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--ds-type-role-caption);
+  color: var(--ds-color-text-2);
+  white-space: nowrap;
+}
+.fp-plan .fp-trend.up {
+  color: var(--ds-color-warn-ink);
+}
+.fp-plan .fp-risk {
+  color: var(--ds-color-warn-ink);
+}
+.fp-plan .fp-row .rm {
+  justify-self: end;
+  width: var(--ds-control-h-sm);
+  height: var(--ds-control-h-sm);
+  padding: 0;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ds-radius-role-control);
+  background: transparent;
+  color: var(--ds-color-text-2);
+  cursor: pointer;
+}
+.fp-plan .fp-row .rm:hover {
+  background: var(--ds-color-surface-3);
+  color: var(--ds-color-text);
+}
+/* 窄窗（侧栏与参数栏同时展开，主区卡宽只有 ~430px）：
+   固定轨道之和不能再撑大容器把文件名压成 0px；弹性缩小并优先省略趋势描述，「丢透明」风险始终完整保留。 */
+@media (max-width: 1180px) {
+  .fp-plan .fp-plan-cols,
+  .fp-plan .fp-rows > .fp-row {
+    grid-template-columns: minmax(96px, 1fr) 64px minmax(110px, 1fr) var(--ds-control-h-sm);
+    column-gap: var(--ds-space-4);
+    padding: 0 var(--ds-space-4);
+  }
+  .fp-plan.has-extra .fp-plan-cols,
+  .fp-plan.has-extra .fp-rows > .fp-row {
+    grid-template-columns: minmax(80px, 1fr) 58px 68px minmax(118px, 1fr) var(--ds-control-h-sm);
+    column-gap: var(--ds-space-3);
+    padding: 0 var(--ds-space-4);
+  }
+  .fp-plan .fp-scroll {
+    overflow-x: hidden;
+  }
+  .fp-plan .fp-why {
+    display: flex;
+    align-items: center;
+  }
+  .fp-plan .fp-why .fp-flow,
+  .fp-plan .fp-why .fp-risk {
+    flex: 0 0 auto;
+  }
+  .fp-plan .fp-why .fp-trend {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* 图片转 GIF「帧序」 */
 .gf {
   display: flex;

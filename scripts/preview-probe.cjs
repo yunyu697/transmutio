@@ -2390,17 +2390,15 @@ const __SEC_LAP = () => {
           h1: document.querySelector(".wb-head h1")?.textContent,
           staged: document.querySelectorAll(".workbench.staged").length,
           fp: box(document.querySelector(".fp")),
-          sub: (document.querySelector(".fp .cb-title span")?.textContent || "").replace(/\s+/g, " ").trim(),
-          sum: (document.querySelector(".fp .cb-sum")?.textContent || "").replace(/\s+/g, " ").trim(),
-          warn: Array.from(document.querySelectorAll(".fp-warn")).map((el) => el.textContent.replace(/\s+/g, " ").trim()),
-          also: (document.querySelector(".fp-also")?.textContent || "").replace(/\s+/g, " ").trim() || null,
-          note: (document.querySelector(".fp .cb-note")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 90),
-          rows: Array.from(document.querySelectorAll(".fp-row")).map((row) => ({
+          sub: (document.querySelector(".fp-plan .fp-plan-target")?.textContent || "").replace(/\s+/g, " ").trim(),
+          sum: (document.querySelector(".fp-plan .fp-plan-sum")?.textContent || "").replace(/\s+/g, " ").trim(),
+          warn: Array.from(document.querySelectorAll(".fp-plan .fp-plan-warn")).map((el) => el.textContent.replace(/\s+/g, " ").trim()),
+          also: (document.querySelector(".fp-plan .fp-plan-also")?.textContent || "").replace(/\s+/g, " ").trim() || null,
+          rows: Array.from(document.querySelectorAll(".fp-plan .fp-rows > .fp-row")).map((row) => ({
             name: (row.querySelector(".fp-name b")?.textContent || "").trim(),
-            why: (row.querySelector(".fp-why")?.textContent || "").trim(),
-            dim: (row.querySelector(".fp-dim")?.textContent || "").trim(),
-            tag: (row.querySelector(".fp-tag")?.textContent || "").trim(),
-            dir: row.querySelector(".fp-tag")?.className.replace("fp-tag", "").trim(),
+            size: (row.querySelector(".fp-size")?.textContent || "").trim(),
+            out: (row.querySelector(".fp-out")?.textContent || "").trim(),
+            why: (row.querySelector(".fp-why")?.textContent || "").replace(/\s+/g, " ").trim(),
           })),
           btn: (document.querySelector(".bottombar button.main")?.textContent || "").trim(),
           btnTitle: document.querySelector(".bottombar button.main")?.getAttribute("title"),
@@ -2443,7 +2441,7 @@ const __SEC_LAP = () => {
     await page.locator(".inspector select.select").first().selectOption("1920");
     await page.waitForTimeout(400);
     const shift = await read();
-    console.log("转换 叠加缩放", JSON.stringify({ also: shift.also, rows: shift.rows.map((r) => ({ name: r.name, dim: r.dim })) }));
+    console.log("转换 叠加缩放", JSON.stringify({ also: shift.also, rows: shift.rows.map((r) => ({ name: r.name, out: r.out })) }));
     await shot(page, "51-convert-with-resize.png");
 
     await page.locator(".bottombar button.main").click();

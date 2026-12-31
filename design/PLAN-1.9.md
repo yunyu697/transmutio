@@ -647,3 +647,28 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 ### 24.4 本批不做
 
 不改队列相位列宽公式；不动托盘与通知；不给列表加虚拟滚动（166 行实测滚动容器 419 px 正常）；调窗宽重叠与启动闪窗两条未复现，等现场再动。
+## 二十五、批 AH（图片批量转换「格式去向」浅底单行表重做 → 2.3.6）
+
+### 25.1 一句话
+
+转换预览卡原先沿用黑底三行结构，同格式批每行重复「JPG → JPG · 格式没变」加一枚虚线「同格式重编码」胶囊，浅主题下告警又是黑卡近白字；本批按定稿 `design/format-plan.html` 把它重做成浅底单行表，卡头一次说清目标格式与整批合计，行内只留格式流向与真正涉及行的「丢透明」风险。
+
+### 25.2 实现口径
+
+- `FormatPlan.tsx` 根节点保持 `data-pv="conv"`、`fp fp-plan`（叠加缩放/旋转/裁剪算子时加 `has-extra`），继续导出 `imageExt`（AvifPlan 复用）；行容器保持 `.fp-rows > .fp-row`，不破坏 `probe59` / `probe60` 等既有行数钩子。
+- 卡头：标题「格式去向」+ 右侧旁置 `?`（气泡强制向下展开，不遮表头）+ `→ 目标 · 质量 N`（非质量格式写「不读质量档」）；右侧合计 `N 张 · 源 <bytes>`（是 `.wb-main` 第一个 `N 张`，与清单行数一致）；有叠加算子时多一行 `还会 … · 行内尺寸已按算子折算`。
+- 表头 `.fp-plan-cols` 与 `<ul class="fp-rows">` 同放 `.fp-scroll` 一个滚动容器内，表头 `position: sticky; top: 0`，共用同一宽度基准；子格固定为 `.fp-name` / `.fp-size` /（可选 `.fp-out`）/ `.fp-why` / `.rm`，列轨道用固定 px 不用 `max-content`，`.fp-size` 与 `.fp-out` 满轨右对齐，保证表头与行列缘对齐误差 0。
+- 行「变化」列：换格式写 `PNG → JPG` + 趋势 `· 通常变小 / 变大`，源支持透明而目标 JPG 时追加 `.fp-risk` `· 丢透明`；同格式且无风险时留空（title「同格式重编码」）；`.fp-tag` 与 `.fp-dim` 彻底移除。
+- 告警条 `.fp-plan-warn` 用浅底 `--ds-color-warn-weak` + 一级墨色 `var(--ds-color-text)`（不用黑底预览卡专用的近白字 `--pv-warn-ink`）；BMP/TIFF 压缩提示与同格式重编码提示可叠加。共享的老 `.fp-*` 黑底规则一字未改（AvifPlan、ExifPlan 继续沿用）。
+- `preview-probe.cjs` conv 采集同步改读 `.fp-plan-target` / `.fp-plan-sum` / `.fp-plan-warn` / `.fp-plan-also` / `.fp-rows > .fp-row`（`{name,size,out,why}`），`must` 规模不变（44 keyLines / 140 must）；default 与 skins 两段基线仅 `转换 *` 各漂移 75 处，经 `--accept` 刷新，`ship` 双段 0/0。
+
+### 25.3 窄窗响应式（机侧取证抓回并补修）
+
+- 首版 5 列固定轨道 `88 + 96 + 216 + 24` 加 4×12px 间距与左右 16px 内边距共 504px；窗口收窄至约 1024px（侧栏与参数栏同开）时卡宽只有 432px，`minmax(0, 1fr)` 被压成 **0px**——文件名整列消失、表头「文件」与「源大小」叠成叠字并出现横向滚动条；而只比对表头与行子格 bbox 的判据仍读出 `colGapErr=0`。
+- 补 `@media (max-width: 1180px)` 紧凑轨道：4 列 `minmax(96px, 1fr) 64px minmax(110px, 1fr) var(--ds-control-h-sm)`（gap 8px、pad 12px）；5 列 `minmax(80px, 1fr) 58px 68px minmax(118px, 1fr) var(--ds-control-h-sm)`（gap 6px）；`.fp-why` 改 flex，`.fp-flow` 与 `.fp-risk` 不缩（`.fp-trend` 趋势描述优先省略）；`.fp-scroll` `overflow-x: hidden` 兜底。1440 定稿数值不动，preview 基线零漂移。
+
+### 25.4 本批不做
+
+- 不改 `AvifPlan` / `ExifPlan` 的黑底 `.fp-*` 卡（共用规则零改动）。
+- 不合批修 P-102（全部 error 时主区空白）与 P-104（便携全新解压首启 `instance.json` 写失败导致首启内第二实例转交丢文件）——两者各自单独一批出包，本批只登记事实读数与根因。
+- 不把叠加缩放算子的「最长边」语义改成非预设自定义值（参数栏沿用既有 `<select>` 预设档）。

@@ -1,7 +1,6 @@
-
 import { Help } from "./Help";
 import { Icon } from "./Icon";
-import { bytes } from "../lib/measure";
+import { bytes, dims } from "../lib/measure";
 import { imageFinalDims } from "../lib/imageGeometry";
 import type { ImageParams, MediaInfo } from "../lib/api";
 
@@ -9,7 +8,9 @@ import type { ImageParams, MediaInfo } from "../lib/api";
  * 图片批量转换的预览目的：格式换过去会发生什么，而不是画面长什么样。
  *
  * 前端读不到编码结果，所以这里不编体积数字：只把「有依据的走向」摆出来——
- * 有损/无损、透明会不会丢、质量档对这个格式有没有用、是不是同格式白转一圈。
+ * 有损/无损、透明会不会丢、是不是同格式白转一圈。
+ * 批 AH（P-103）：浅底单行表（定稿 design/format-plan.html），整批信息只说一次，
+ * 同格式行不重复写「格式没变」，透明风险只在涉及行标「丢透明」。
  */
 
 const LABEL: Record<string, string> = {
@@ -54,6 +55,7 @@ export function FormatPlan({
   onRemove?: (path: string) => void;
 }) {
   const target = params.format;
+  const targetLabel = LABEL[target] ?? target.toUpperCase();
   const quality = QUALITY_FORMATS.includes(target);
 
   /** 转换和压缩/缩放/裁剪共用 `build_image`，别的算子也会落在同一张图上，必须一起说清。 */
@@ -62,23 +64,16 @@ export function FormatPlan({
     params.rotation !== "0" ? `旋转 ${params.rotation}°` : "",
     params.cropMode !== "none" ? `裁剪 ${params.cropMode === "ratio" ? params.cropRatio : "自定义矩形"}` : "",
   ].filter(Boolean);
+  const hasExtra = extraOps.length > 0;
 
   const rows = files.map((file) => {
     const from = imageExt(file.path);
     const trend = trendOf(from, target);
     const changes = from !== target;
-    const dims = imageFinalDims(params, file.width ?? 0, file.height ?? 0);
-    const outNote =
-      extraOps.length && dims.known && dims.w > 0 && dims.h > 0 ? `输出 ${dims.w}×${dims.h}` : "";
-    const alphaNote = !ALPHA_FORMATS.includes(target)
-      ? ALPHA_FORMATS.includes(from)
-        ? "透明会丢（JPG 没有 alpha）"
-        : "JPG 无 alpha 通道"
-      : ALPHA_FORMATS.includes(from)
-        ? "源若带透明则保留"
-        : "源本身无透明";
-    const qualityNote = quality ? `质量 ${params.quality} 生效` : "质量档对该格式无效";
-    return { file, from, trend, changes, alphaNote, qualityNote, outNote };
+    const finalDim = imageFinalDims(params, file.width ?? 0, file.height ?? 0);
+    const outText = hasExtra && finalDim.known && finalDim.w > 0 && finalDim.h > 0 ? dims(finalDim.w, finalDim.h) : "—";
+    const risk = !ALPHA_FORMATS.includes(target) && ALPHA_FORMATS.includes(from);
+    return { file, from, trend, changes, risk, outText };
   });
 
   const changed = rows.filter((row) => row.changes).length;
@@ -87,76 +82,96 @@ export function FormatPlan({
   const allSame = rows.length > 0 && changed === 0;
 
   return (
-    <div data-pv="conv" className="pv-stage fp">
-      <div className="cb-head">
-        <div className="cb-title">
-          <b>格式去向</b>
-          <span>
-            → {LABEL[target] ?? target.toUpperCase()} ·{" "}
-            {quality ? `质量 ${params.quality}` : "该格式不读质量档"}
-          </span>
+    <div data-pv="conv" className={`pv-stage fp fp-plan${hasExtra ? " has-extra" : ""}`}>
+      <div className="fp-plan-top">
+        <div className="fp-plan-head">
+          <div className="fp-plan-title">
+            <b>格式去向</b>
+            <Help>
+              体积不预估：结果由编码器决定，这里只给有依据的走向（换成无损格式通常变大、从无损换有损通常变小）。
+              质量档只对 JPG / WebP 生效；PNG 固定压缩级别 6；BMP / TIFF 没有可调参数。
+              透明只有 PNG / WebP / TIFF / BMP 能带；行内「丢透明」表示源格式支持透明而目标 JPG 不带 alpha，透明像素会被丢掉（源像素是否真带透明前端读不到，按扩展名提示）。
+              方向会在「按 EXIF 自动校正」开启时烘进像素，其余 EXIF（相机、时间、GPS）不保证保留。
+            </Help>
+            <span className="fp-plan-target">
+              → {targetLabel} · {quality ? `质量 ${params.quality}` : "不读质量档"}
+            </span>
+          </div>
+          <div className="fp-plan-sum">
+            <b>{rows.length} 张</b>
+            <span className="sep">·</span>源 {bytes(totalBytes)}
+            {changed > 0 && same > 0 ? (
+              <>
+                <span className="sep">·</span>
+                {changed} 张换格式
+              </>
+            ) : null}
+          </div>
         </div>
-        <div className="cb-sum">
-          {rows.length} 张 · {changed} 张换格式{same > 0 ? `、${same} 张同格式重编码` : ""}
-          <br />
-          源合计 {bytes(totalBytes)} · 体积以编码结果为准
-        </div>
+        {hasExtra ? <div className="fp-plan-also">还会 {extraOps.join("、")} · 行内尺寸已按算子折算</div> : null}
+        {target === "bmp" || target === "tiff" ? (
+          <div className="fp-plan-warn">
+            {targetLabel} 基本不做压缩，转出来常见是原图的数倍；要压小请选 JPG / WebP。
+          </div>
+        ) : null}
+        {allSame ? (
+          <div className="fp-plan-warn">
+            全是 {targetLabel} → {targetLabel}：只重新编码一遍，{quality ? "有损格式会再掉一次画质，" : ""}体积不一定变小。
+          </div>
+        ) : null}
       </div>
 
-      {extraOps.length ? (
-        <div className="fp-also">
-          这批不只换格式：还会 {extraOps.join("、")} —— 行内「输出」已含这些算子，转出来的画面会被改。
+      <div className="fp-scroll">
+        <div className="fp-plan-cols" aria-hidden="true">
+          <span>文件</span>
+          <span>源大小</span>
+          {hasExtra ? <span>输出尺寸</span> : null}
+          <span>变化</span>
+          <span />
         </div>
-      ) : null}
-      {target === "bmp" || target === "tiff" ? (
-        <div className="fp-warn">
-          {LABEL[target]} 基本不做压缩（FFmpeg 侧没有可调压缩参数），批量转出来的体积常见是原图的数倍；要压小请选 JPG / WebP。
-        </div>
-      ) : null}
-      {allSame ? (
-        <div className="fp-warn">
-          这批全是 {LABEL[target] ?? target.toUpperCase()} → {LABEL[target] ?? target.toUpperCase()}：只是重新编码一遍，有损格式会再掉一次画质，体积不一定变小。
-        </div>
-      ) : null}
-
-      <ul className="fp-rows">
-        {rows.map(({ file, from, trend, alphaNote, qualityNote, outNote }) => (
-          <li key={file.path} className="fp-row">
-            <div className="fp-name">
-              <b title={file.path}>{file.name}</b>
-              <span className="fp-why">
-                {from ? LABEL[from] ?? from.toUpperCase() : "未知格式"} → {LABEL[target] ?? target.toUpperCase()}
-                {from === target ? " · 格式没变" : ""}
-              </span>
-              <span className="fp-dim">
-                源 {bytes(file.sizeBytes)} · {alphaNote} · {qualityNote}
-                {outNote ? ` · ${outNote}` : ""}
-              </span>
-            </div>
-            <em className={`fp-tag ${trend.dir}`}>{trend.label}</em>
-            {onRemove ? (
-              <button
-                type="button"
-                className="rm"
-                onClick={() => onRemove(file.path)}
-                title={`移出 ${file.name}`}
-                aria-label={`移出 ${file.name}`}
-              >
-                <Icon name="close" size={11} />
-              </button>
-            ) : (
-              <i aria-hidden="true" />
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <Help>
-        体积不预估：结果由编码器决定，这里只给有依据的走向（换成无损格式通常变大、从无损换有损通常变小）。
-        质量档只对 JPG / WebP 生效；PNG 固定压缩级别 6；BMP / TIFF 没有可调参数。
-        透明只有 PNG / WebP / TIFF / BMP 能带，转 JPG 一定丢；源图是否有透明前端读不到，所以「源本身无透明」按扩展名判断。
-        方向会在「按 EXIF 自动校正」开启时烘进像素，其余 EXIF（相机、时间、GPS）不保证保留。
-      </Help>
+        <ul className="fp-rows">
+          {rows.map(({ file, from, trend, changes, risk, outText }) => {
+            const why = (
+              <>
+                {changes ? (
+                  <>
+                    <span className="fp-flow">
+                      {from ? LABEL[from] ?? from.toUpperCase() : "未知格式"} → {targetLabel}
+                    </span>
+                    <span className={`fp-trend${trend.dir === "up" ? " up" : ""}`}> · {trend.label}</span>
+                  </>
+                ) : null}
+                {risk ? <span className="fp-risk">{changes ? " · " : ""}丢透明</span> : null}
+              </>
+            );
+            return (
+              <li key={file.path} className="fp-row">
+                <div className="fp-name">
+                  <b title={file.path}>{file.name}</b>
+                </div>
+                <span className="fp-size">{bytes(file.sizeBytes)}</span>
+                {hasExtra ? <span className="fp-out">{outText}</span> : null}
+                <span className="fp-why" title={changes || risk ? undefined : "同格式重编码"}>
+                  {why}
+                </span>
+                {onRemove ? (
+                  <button
+                    type="button"
+                    className="rm"
+                    onClick={() => onRemove(file.path)}
+                    title={`移出 ${file.name}`}
+                    aria-label={`移出 ${file.name}`}
+                  >
+                    <Icon name="close" size={11} />
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }

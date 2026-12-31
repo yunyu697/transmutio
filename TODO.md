@@ -4,7 +4,7 @@
 `design/PLAN-1.9.md`；发版读数与取证在 `design/audit-report-1.5.2.md`、`design/audit-ledger.md`。
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
-统计：**待办 97 · 待开工 0 · 进行中 0 · 待验收 0 · 已完成 97 · 挂账 0**
+统计：**待办 60 · 待开工 2 · 进行中 0 · 待验收 0 · 已完成 56 · 挂账 2**
 
 ---
 
@@ -202,8 +202,8 @@ eadout-rules --self-test 一道并绿） |
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-92 | `probe-ab.mjs` 只在批 AB 那一次跑过，之后每版没人跑 | 把 `probe-ab` 接进 `design/audit/onbox-check.ps1` 段 C（复用段 B 已起的包），`-Round` 汇总里带上它的 25 条 | 进行中（批 AD §十七） |
-| P-93 | 通知分档只有「全成功 / 有失败」，自动重试成功的批次与真失败长得一样 | 第三档：本批有 `skipped`/重试记录时标题另给一档；判据落在 `last-notify.txt` 的 `title/skippedCount` | 进行中（批 AD §十七） |
+| P-92 | `probe-ab.mjs` 只在批 AB 那一次跑过，之后每版没人跑 | 把 `probe-ab` 接进 `design/audit/onbox-check.ps1` 段 C（复用段 B 已起的包），`-Round` 汇总里带上它的 25 条 | 已完成（批 AD §十七收口，读数见下表同名行） |
+| P-93 | 通知分档只有「全成功 / 有失败」，自动重试成功的批次与真失败长得一样 | 第三档：本批有 `skipped`/重试记录时标题另给一档；判据落在 `last-notify.txt` 的 `title/skippedCount` | 已完成（批 AD §十七收口，读数见下表同名行） |
 
 ## 十七、批 AD（体检收口 + 通知第三档 → 2.3.2 · 已完成）
 
@@ -256,11 +256,22 @@ eadout-rules --self-test 一道并绿） |
 | --- | --- | --- | --- |
 | P-98 | 添加文件慢：`probe_files` 逐张串行 ffprobe（实测 137 ms/张）、`expand_dirs` 用 `Vec::contains` 查重（O(n²)）、前端 `addPaths` 全量回完才提交 | 166 张 jpg 带入到列表出现 ≤ 4.8 s（原 19.0 s 的 1/4）；去重与并行结果顺序单测覆盖 | 已完成 |
 | P-99 | 入队慢：`jobs::enqueue` 对每个 spec 再跑一遍 `probe_media`（前端刚探过） | 166 张入队阶段不重复探测（命中缓存或并入上一步结果）；入队后任务列表字段与添加时一致 | 已完成 |
-| P-100 | 调窗宽时「文件列表」与「设置页」合并（用户口径，未指明方法）：隔离实例在图片批量转换编辑态量 1080–2560 共 15 档，`.wb-main` 与 `.inspector` 无重叠、主区横向溢出 0；其他方法与队列相位待复现 | 用户指明方法与宽度档 → 量到重叠；修好后同档重叠读数 0 | 待开工 |
-| P-101 | 启动闪一下命令窗口：隔离实例两次启动期监视（便携档、安装档副本）均无控制台类窗口与子进程；全仓运行期 spawn 均带 `CREATE_NO_WINDOW`，仅 `updater.rs` 更新安装三处（msiexec / NSIS setup / AppImage）没有 | 用户指明是哪次启动（冷启动 / 更新安装后自动拉起）；补 flag 后同路径监视 0 个控制台窗口 | 待开工 |
+| P-100 | 调窗宽时「文件列表」与「设置页」合并（用户口径，未指明方法）：隔离实例在图片批量转换编辑态量 1080–2560 共 15 档，`.wb-main` 与 `.inspector` 无重叠、主区横向溢出 0；其他方法与队列相位待复现 | 用户指明方法与宽度档 → 量到重叠；修好后同档重叠读数 0 | 挂账（2.3.5 用户确认未再复现；补查触发：指明方法名+窗口宽度档） |
+| P-101 | 启动闪一下命令窗口：隔离实例两次启动期监视（便携档、安装档副本）均无控制台类窗口与子进程；全仓运行期 spawn 均带 `CREATE_NO_WINDOW`，仅 `updater.rs` 更新安装三处（msiexec / NSIS setup / AppImage）没有 | 用户指明是哪次启动（冷启动 / 更新安装后自动拉起）；补 flag 后同路径监视 0 个控制台窗口 | 挂账（2.3.5 用户确认未再复现；补查触发：指明冷启动还是更新后拉起） |
 
 本批不做：不改队列相位列宽公式；不动托盘与通知；不给列表加虚拟滚动（166 行实测滚动容器 419 px 正常）。
 
 **落地读数（2.3.5）**：代码改动——`probe.rs` 新增 `probe_media_cached`（键 = 路径 + 大小 + mtime，带错不入缓存）、`probe_media_many`（8 路并发、顺序对齐入参）、`probe_image_local`（jpg/png/webp/bmp/tif 本地读头，gif/avif/heic 与读头失败回落 ffprobe）；`lib.rs` `probe_files` 改走整批、`expand_dirs` 查重换哈希集合；`jobs.rs` 入队四处探测换缓存版；`shared.tsx` `addPaths` 每 24 张探测一批、提交一批。门禁：`cargo test --lib` **231 passed / 0 failed**（228 → 231）、`check-rust-style` 绿（fmt 1.3 s / clippy 25.0 s）、`npm run build` 绿、`npm run ship` default=0 / skins=0（169.9 s，135/171 与 147/183，零像素改动）。实测（2.3.5 官方 CLI 便携包，166 张 jpg / 225.0 MB，命令行带入）：2.3.4 基线 5.40 → 24.42 s（**19.0 s**），2.3.5 面板就绪 7.43 → 首行 7.83（0.40 s）→ 166 行 8.12（**0.69 s**）；入队 166 个任务 **1.42 s**（原约 20 s）；缓存命中 24 张 7 ms、48 张 10 ms；中间版本（只并发、未读头）实测 24 张 1.95 s 仅 1.7 倍速、纯 PowerShell 8 并发 ffprobe 735 ms vs 串行 843 ms——故图片必须走本地读头；`visibleMs=0`、`fgKept=True`。出包：官方 CLI `build:gpl`（tauri build 231 s）portable 8,417,792 B / `945c7261…bcc0900c3`、msi 5,029,888 B / `97a82d82…0103bd43`、setup 3,276,285 B / `cdcd9e46…bfaa47640`。
 
 **发版落地（2.3.5）**：提交 `fb9cd06`（批 AG 主体，16 文件 +310/−47）→ 首跑 CI `53016061740` 失败在新增单测 `many_keeps_input_order_when_paths_are_missing`（路径写死 `Z:\…` 反斜杠，Linux runner 上 `file_name` 取到整串），补提交 `b6d3471`（改用 `PathBuf::join` 拼路径）→ CI `53017297458` 三绿（frontend / ui-headless / backend）+ 预览冒烟 `53016061788` success；三绿后打 tag `v2.3.5`（→`b6d3471`）→ Release 流水线 `53018369077` **整条 success**（guard / ui-gate / build ubuntu-22.04 / build windows-latest / release 全 success，build-macos 与 attach-macos 按规则 skipped），`gh release view v2.3.5` 得 `draft=False prerelease=False`、**23 资产 / 207,789,329 B**｜验收与交付用本机官方 CLI 产物（portable 8,417,792 B / `945c7261…bcc0900c3`、msi 5,029,888 B / `97a82d82…0103bd43`、setup 3,276,285 B / `cdcd9e46…bfaa47640`）｜分发 zip `Transmutio-GPL-2.3.5-portable-win-x64.zip` 4,129,371 B / `d24c3831…cc1fd1c7`（内含改名 `Transmutio-2.3.5-gpl-portable.exe` 同 sha + `Transmutio.portable` 9 B），上传 `https://aka.doubaocdn.com/s/HVW9bEB3Ka` 并 GET 核验 200 + 4,129,371 B + `application/zip` + sha 一致｜台账：DT-2859（限并发不提速、入队二次探测）、DT-2860（单测反斜杠路径本机绿 CI 红），`save.ps1` 后未推送 0、共 2832 条｜P-100 / P-101 仍待开工，等用户补现场。
+
+## 三十、批 AH（格式去向浅底单行表重做 → 2.3.6）
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-102 | 文件列表非空但全部 `error` 时，主区既无预览卡也无 EmptyHint（空白只剩顶上行数），`ImagePanel.tsx` 预览分支与回退条件之间的缝隙 | 构造全部 `error` 的清单，主区显示 EmptyHint 回退提示且不留空白；机侧探针断言非空文本且高度 > 0；单独一批出包 | 待开工（排在 P-103 发版后单独一批） |
+| P-103 | 图片批量转换「格式去向」黑底三行列表观感差：逐行重复「JPG → JPG · 格式没变 / 无 alpha 通道」、虚线「同格式重编码」胶囊、左下问号压行、浅底告警近白字看不清 | 定稿设计 `design/format-plan.html` 用户确认；改 `FormatPlan.tsx` 为浅底单行表（保留 `.fp-rows .fp-row` 钩子，不影响共用 `.fp-*` 的 Avif/EXIF 黑底卡），卡头问号旁置、整批合计一次、同格式行变化列留空、丢透明仅涉行标注；preview-probe 两段基线与 ship 全绿；官方 2.3.6 包机侧断言 `probe59` 行数与首 `N 张` 一致、表头与行格 x 对齐、窄窗零横滚 | 已完成（2.3.6，读数见下方落地段） |
+| P-104 | 便携包在全新解压目录首次启动时，`instance::serve` 写 `instance.json` 早于数据根目录创建（`lib.rs` setup 内 `serve` 先于 `window_chrome` 建目录），握手文件写失败后无补写；首启会话内第二实例 `forward` 读不到 `instance.json` 静默退出，双击/拖给 exe 的文件全部丢失（既有缺陷，2.3.5 及更早便携档同病） | `serve` 写握手文件前先 `create_dir_all` 数据根（或写失败重试补写）；全新目录首启实测 `instance.json` 立即生成且 pid 与首实例一致，`probe59` 首启即 PASS（不依赖二次启动）；单独一批出包 | 待开工（2.3.6 取证新查出，未合批；紧随 P-102 单独一批修） |
+
+
+**落地读数（2.3.6）**：代码改动——`FormatPlan.tsx` 重做为浅底单行表（保留 `imageExt` 导出与 `.fp-rows > .fp-row` 钩子），`ImagePanel.tsx` convert 分支 wrapper 改 `wb-stage fp-stage`，`styles.css` 在原 `.fp-*` 之后插入定稿 `fp-plan` 块并追加 `@media (max-width: 1180px)` 窄窗紧凑轨道（老 `.fp-*` 零改动），`preview-probe.cjs` conv 采集改读新卡（`must` 仍 140、keyLines 仍 44，44 keyLines / 140 must 快照不变），`design/format-plan.html` 定稿入库。门禁：`npm run build` 绿、`npm run ship` default=0 / skins=0（167.3 s，结构真值不变 default 135/171、skins 147/183；两段基线各只更新 `转换 *` 75 处，其余卡零漂移）、`preview-seal --write` 与 `check-preview-docs` 绿（快照 version=2.3.6）。出包：官方 `build:gpl`（tauri build 221 s）portable 8,417,792 B / `5e4ba8cf…a2017b0`、msi 5,029,888 B / `5e588430…f8fa724e`、setup 3,276,513 B / `0f289015…628b38a0`（首包窄窗 5 列把 `minmax(0,1fr)` 压成 0px 被机侧原图抓回，补窄窗规则后重新出包，上列 sha 为最终包）。机侧（最终官方便携包逐字节副本，`visibleMs=0`、`fgKept=True`、`screenX=-7994`）：S1 90 行与首 `90 张` 一致、`why` 90/90 空、首列宽 427 px、对齐 0、零横滚，点移除 90→89；混批 15 张 10 个丢透明全在 PNG 行；WebP+最长边 800 5 列 1440 首列宽 328 px / 1024 窄窗 108 px、窄窗 4 列首列宽 144 px（修复前窄窗 5 列首列宽被压成 0、表头叠字、横向溢出 56 px），对齐误差均 0、表内与主区横滚均 0；HIG BMP 双警告 2 条、行高 40 px、告警对比度 HIG 19.33:1 / brand 14.43:1；`probe59` 在数据根目录已存在时非空起点 90→91 与空清单起点 0→1 均 PASS 4/4。新查出既有缺陷 P-104（全新解压首启 `instance.json` 写在 `data` 目录创建前导致缺失，首启会话内第二实例转交静默丢文件，二次启动恢复）：首启实测 `data` 目录存在、`instance.json` 缺失、第二实例退出后行数 0→0，二次启动后 `instance.json` pid 与首实例一致——已按不合批登记 P-104 单独一批修。
