@@ -1536,8 +1536,14 @@ mod probe_many_tests {
     /// 限并发整批探测后，结果顺序必须与入参一一对应（前端按下标认文件）。
     #[tokio::test]
     async fn many_keeps_input_order_when_paths_are_missing() {
+        // 路径分隔符由平台给：CI 的 Linux runner 不认反斜杠，写死 `Z:\...` 会把整串当文件名。
         let paths: Vec<String> = (0..24)
-            .map(|i| format!("Z:\\__no_such_dir__\\img-{i:02}.jpg"))
+            .map(|i| {
+                std::path::PathBuf::from("__no_such_dir__")
+                    .join(format!("img-{i:02}.jpg"))
+                    .to_string_lossy()
+                    .to_string()
+            })
             .collect();
         let got = probe_media_many("definitely-not-a-real-ffprobe", &paths).await;
         assert_eq!(got.len(), paths.len());
