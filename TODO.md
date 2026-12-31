@@ -247,3 +247,18 @@ eadout-rules --self-test 一道并绿） |
 本批不做：不伪造「发送失败」档（要往 `last-notify.txt` 写假 trace，属于造假读数，按 22.3 口径留给 Rust 单测）；不改通知三档文案；不动托盘菜单项。
 
 发版落地：版本 2.3.4（代码提交 `4950f1e`，tag `v2.3.4`）｜CI 双绿（CI 6m13s / 预览冒烟 1m23s）｜Release 已发布、23 资产（含 `.sig` 与 `SHA256SUMS`、`latest*.json`；macOS 按 `BUILD_MACOS` 未投递，与 2.3.3 同口径）｜官方 CLI 包：portable 8,401,920 B / `fd901acc…ee8c6b`、msi 5,021,696 B / `fb6e8a6e…e26a78`、setup 3,270,014 B / `911dfac7…28ff485`｜分发 zip `Transmutio-GPL-2.3.4-portable-win-x64.zip` 4,119,382 B / `a06d78e4…a7770a`，GET 200 `application/zip`、字节与 sha 与本地一致｜台账：DT-2570（同族扫描窄口径出假 0）、DT-2571（探针按目标文案倒推现场）。
+
+## 二十、批 AG（实测四条：启动闪窗 / 调窗合并 / 拖入慢且只出计数 / 入队慢 → 2.3.5）
+
+一句话：2.3.4 交用户实测，一次报回四条。拖入与入队两条已在隔离实例（安装档副本 + 独立数据根）定量：166 张 jpg 从命令行带入到列表出现 19.0 s（每张 ffprobe 137 ms 串行），入队时后端再逐条探一遍，再约 20 s；另两条（调窗重叠、启动闪窗）机侧未复现，等用户补一句现场。
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-98 | 添加文件慢：`probe_files` 逐张串行 ffprobe（实测 137 ms/张）、`expand_dirs` 用 `Vec::contains` 查重（O(n²)）、前端 `addPaths` 全量回完才提交 | 166 张 jpg 带入到列表出现 ≤ 4.8 s（原 19.0 s 的 1/4）；去重与并行结果顺序单测覆盖 | 已完成 |
+| P-99 | 入队慢：`jobs::enqueue` 对每个 spec 再跑一遍 `probe_media`（前端刚探过） | 166 张入队阶段不重复探测（命中缓存或并入上一步结果）；入队后任务列表字段与添加时一致 | 已完成 |
+| P-100 | 调窗宽时「文件列表」与「设置页」合并（用户口径，未指明方法）：隔离实例在图片批量转换编辑态量 1080–2560 共 15 档，`.wb-main` 与 `.inspector` 无重叠、主区横向溢出 0；其他方法与队列相位待复现 | 用户指明方法与宽度档 → 量到重叠；修好后同档重叠读数 0 | 待开工 |
+| P-101 | 启动闪一下命令窗口：隔离实例两次启动期监视（便携档、安装档副本）均无控制台类窗口与子进程；全仓运行期 spawn 均带 `CREATE_NO_WINDOW`，仅 `updater.rs` 更新安装三处（msiexec / NSIS setup / AppImage）没有 | 用户指明是哪次启动（冷启动 / 更新安装后自动拉起）；补 flag 后同路径监视 0 个控制台窗口 | 待开工 |
+
+本批不做：不改队列相位列宽公式；不动托盘与通知；不给列表加虚拟滚动（166 行实测滚动容器 419 px 正常）。
+
+**落地读数（2.3.5）**：代码改动——`probe.rs` 新增 `probe_media_cached`（键 = 路径 + 大小 + mtime，带错不入缓存）、`probe_media_many`（8 路并发、顺序对齐入参）、`probe_image_local`（jpg/png/webp/bmp/tif 本地读头，gif/avif/heic 与读头失败回落 ffprobe）；`lib.rs` `probe_files` 改走整批、`expand_dirs` 查重换哈希集合；`jobs.rs` 入队四处探测换缓存版；`shared.tsx` `addPaths` 每 24 张探测一批、提交一批。门禁：`cargo test --lib` **231 passed / 0 failed**（228 → 231）、`check-rust-style` 绿（fmt 1.3 s / clippy 25.0 s）、`npm run build` 绿、`npm run ship` default=0 / skins=0（169.9 s，135/171 与 147/183，零像素改动）。实测（2.3.5 官方 CLI 便携包，166 张 jpg / 225.0 MB，命令行带入）：2.3.4 基线 5.40 → 24.42 s（**19.0 s**），2.3.5 面板就绪 7.43 → 首行 7.83（0.40 s）→ 166 行 8.12（**0.69 s**）；入队 166 个任务 **1.42 s**（原约 20 s）；缓存命中 24 张 7 ms、48 张 10 ms；中间版本（只并发、未读头）实测 24 张 1.95 s 仅 1.7 倍速、纯 PowerShell 8 并发 ffprobe 735 ms vs 串行 843 ms——故图片必须走本地读头；`visibleMs=0`、`fgKept=True`。出包：官方 CLI `build:gpl`（tauri build 231 s）portable 8,417,792 B / `945c7261…bcc0900c3`、msi 5,029,888 B / `97a82d82…0103bd43`、setup 3,276,285 B / `cdcd9e46…bfaa47640`。

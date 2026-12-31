@@ -20,6 +20,9 @@ import {
 
 export type FileKind = "video" | "audio" | "image";
 
+/** 添加文件时每批探测的张数：探完一批就上屏一批，不等整批回来（P-98）。 */
+const ADD_CHUNK = 24;
+
 const FILTERS: Record<FileKind, { name: string; extensions: string[] }[]> = {
   video: [{ name: "视频", extensions: ["mp4", "mkv", "mov", "avi", "webm", "flv", "wmv", "m4v", "ts", "mpg", "mpeg", "3gp"] }],
   audio: [{ name: "音频", extensions: ["mp3", "aac", "m4a", "wav", "flac", "ogg", "opus", "wma", "amr"] }],
@@ -137,25 +140,31 @@ export function useMediaFiles(
       try {
         // 拖进来的可能是文件夹（P-37）：先展开成文件列表，再走既有的探测与按方法过滤。
         const expanded = await api.expandDirs(paths);
-        const infos = await api.probeFiles(expanded.files);
         const seen = new Set(filesRef.current.map((f) => f.path));
-        const fresh: MediaInfo[] = [];
-        const duplicates: string[] = [];
         let skipped = 0;
-        for (const info of infos) {
-          if (!kinds.includes(info.kind as FileKind)) skipped += 1;
-          else if (seen.has(info.path)) duplicates.push(info.path);
-          else {
-            seen.add(info.path);
-            fresh.push(info);
+        let added = 0;
+        const duplicates: string[] = [];
+        // 分块探测、探完一块提交一块（P-98）：166 张图整批探完要十几秒，全量回来才提交的话
+        // 这段时间主区和底栏都是空的。块内并发由后端 probe_files 负责，块与块按顺序来。
+        for (let from = 0; from < expanded.files.length; from += ADD_CHUNK) {
+          const infos = await api.probeFiles(expanded.files.slice(from, from + ADD_CHUNK));
+          const fresh: MediaInfo[] = [];
+          for (const info of infos) {
+            if (!kinds.includes(info.kind as FileKind)) skipped += 1;
+            else if (seen.has(info.path)) duplicates.push(info.path);
+            else {
+              seen.add(info.path);
+              fresh.push(info);
+            }
           }
-        }
-        if (fresh.length) {
+          if (!fresh.length) continue;
           const current = filesRef.current;
-          const index = at == null ? current.length : Math.max(0, Math.min(current.length, at));
+          const index =
+            at == null ? current.length : Math.max(0, Math.min(current.length, at + added));
           commitFiles([...current.slice(0, index), ...fresh, ...current.slice(index)]);
           commitAdded([...addedRef.current, ...fresh.map((f) => f.path)]);
-          setSort(null);
+          if (!added) setSort(null);
+          added += fresh.length;
         }
         // 文件夹展开的结果要如实说出来：从哪来、有没有截断、里面是不是根本没有文件。
         // 拼法收在 openFiles.ts 的 expandNotes（有纯函数用例）：这句最容易被改坏，机侧又只看得到拼好的那一句。

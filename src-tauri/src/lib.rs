@@ -174,6 +174,8 @@ fn collect_dir_files(
 #[tauri::command]
 fn expand_dirs(paths: Vec<String>) -> ExpandedPaths {
     let mut files: Vec<String> = Vec::new();
+    // 查重用哈希集合：一次拖进几百个文件时 Vec::contains 是 O(n²)。
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut directories = 0usize;
     let mut truncated = false;
     for path in paths {
@@ -184,7 +186,7 @@ fn expand_dirs(paths: Vec<String>) -> ExpandedPaths {
         if p.is_dir() {
             directories += 1;
             collect_dir_files(&p, 0, &mut files, &mut truncated);
-        } else if p.is_file() && !files.contains(&path) {
+        } else if p.is_file() && seen.insert(path.clone()) {
             files.push(path);
         }
     }
@@ -300,11 +302,9 @@ async fn probe_files(
             .and_then(|t| t.ffprobe.as_ref().map(|p| p.path.clone()))
     };
     let ffprobe = ffprobe.ok_or_else(|| "未找到 ffprobe，无法读取媒体信息".to_string())?;
-    let mut result = Vec::with_capacity(paths.len());
-    for path in paths {
-        result.push(probe::probe_media(&ffprobe, &path).await);
-    }
-    Ok(result)
+    // 逐张串行 ffprobe 实测 137 ms/张（166 张 ≈ 23 s）：改限并发整批探，结果顺序与入参一致，
+    // 无错的结果进缓存（入队时后端还要再问一遍同一批文件）。
+    Ok(probe::probe_media_many(&ffprobe, &paths).await)
 }
 
 #[tauri::command]

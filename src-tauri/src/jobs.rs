@@ -689,7 +689,9 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
         precheck_spec(&spec.kind, &inputs, &spec.params)?;
 
         let mut info = match ffprobe.as_deref() {
-            Some(probe_bin) => probe::probe_media(probe_bin, &spec.input).await,
+            // 缓存版：添加文件时整批探过的结果直接复用（键含大小与 mtime），
+            // 不在入队阶段把同一批文件再串行 ffprobe 一遍。
+            Some(probe_bin) => probe::probe_media_cached(probe_bin, &spec.input).await,
             None => probe::MediaInfo {
                 path: spec.input.clone(),
                 ..Default::default()
@@ -728,7 +730,7 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
                     info.clone()
                 } else {
                     match ffprobe.as_deref() {
-                        Some(probe_bin) => probe::probe_media(probe_bin, input).await,
+                        Some(probe_bin) => probe::probe_media_cached(probe_bin, input).await,
                         None => probe::MediaInfo {
                             path: input.clone(),
                             ..Default::default()
@@ -759,7 +761,7 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
                     info.clone()
                 } else {
                     match ffprobe.as_deref() {
-                        Some(probe_bin) => probe::probe_media(probe_bin, input).await,
+                        Some(probe_bin) => probe::probe_media_cached(probe_bin, input).await,
                         None => probe::MediaInfo {
                             path: input.clone(),
                             ..Default::default()
@@ -808,7 +810,7 @@ pub async fn enqueue(ctx: &Ctx, specs: Vec<JobSpec>) -> Result<Vec<Job>, String>
             for input in &inputs {
                 let part = match ffprobe.as_deref() {
                     Some(probe_bin) if input != &spec.input => {
-                        probe::probe_media(probe_bin, input).await
+                        probe::probe_media_cached(probe_bin, input).await
                     }
                     _ => info.clone(),
                 };
