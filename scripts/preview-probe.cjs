@@ -873,7 +873,7 @@ const __SEC_LAP = () => {
                   const dur = /人声/.test(name) ? 42 : /伴奏/.test(name) ? 68 : /环境声/.test(name) ? 25 : 42;
                   return { ...media, kind: "audio", path: p, name, durationSec: dur, width: 0, height: 0, videoCodec: null };
                 }
-                if (/\.(jpg|jpeg|png|webp|bmp|tiff?|gif|avif)$/i.test(String(p))) {
+                if (/\.(jpg|jpeg|png|webp|bmp|tiff?|gif|avif|heic)$/i.test(String(p))) {
                   // 三张图刻意差开：大图 5.6 MB / 竖图 2.4 MB / 小图 320 KB（小于 500 KB 目标，应触发「反而变大」提醒）
                   const spec = window.__seqMix && /_0002$/.test(name.replace(/\.\w+$/, ""))
                     ? { w: 1080, h: 1920, bytes: 2 * 1024 * 1024 + 419430 }
@@ -967,6 +967,18 @@ const __SEC_LAP = () => {
                 message: null,
               })));
             }
+            case "encode_heic": {
+              const files = (args && args.files) || [];
+              return imm(files.map((p) => ({
+                src: p,
+                output: String(p).replace(/\.\w+$/, ".heic"),
+                width: 3840,
+                height: 2160,
+                bytes: 1024000,
+                ok: true,
+                message: null,
+              })));
+            }
             case "preview_command": {
               // 预检浮层要展示「同一组 build_* 会跑什么」，这里按参数拼一条能看出差异的命令
               const spec = (args && args.spec) || {};
@@ -1009,9 +1021,11 @@ const __SEC_LAP = () => {
                     })()
                   : window.__pictureBad
                     ? ["C:\\mock\\发布会大图.jpg", "C:\\mock\\图标.bmp"]
-                    : window.__avifBad
-                      ? ["C:\\mock\\发布会大图.jpg", "C:\\mock\\动图.gif", "C:\\mock\\已有.avif"]
-                      : ["C:\\mock\\发布会大图.jpg", "C:\\mock\\竖版海报.png", "C:\\mock\\小图.png"];
+                    : window.__heicBad
+                      ? ["C:\\mock\\发布会大图.jpg", "C:\\mock\\动图.gif", "C:\\mock\\已有.heic"]
+                      : window.__avifBad
+                        ? ["C:\\mock\\发布会大图.jpg", "C:\\mock\\动图.gif", "C:\\mock\\已有.avif"]
+                        : ["C:\\mock\\发布会大图.jpg", "C:\\mock\\竖版海报.png", "C:\\mock\\小图.png"];
               else if (/mp3|wav|flac|m4a|aac/.test(want)) {
                 // 合并/混音要多路：打开开关后一次给三路不同时长，别的不受影响
                 out = window.__audioMulti
@@ -2816,6 +2830,78 @@ const __SEC_LAP = () => {
     await settle();
     await shot(page, "64-avif-blocked.png");
     await page.evaluate(() => { window.__avifBad = false; });
+  }
+
+  __SEC_LAP();
+  // —— 图片转 HEIC：与 AVIF 同一套去向/拦截口径，编码器是纯 Rust heifer ——
+  __SEC_T("图片转 HEIC：看「哪些会被拦、编码入参、结果条数与按钮」");
+  {
+    await page.evaluate(() => { window.__avifBad = false; window.__heicBad = false; });
+    await page.getByText("图片", { exact: true }).first().click();
+    await page.waitForTimeout(200);
+    await page.getByText("图片转 HEIC", { exact: true }).first().click();
+    await page.waitForTimeout(400);
+    const readHc = () =>
+      page.evaluate(() => {
+        const box = (el) => (el ? [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)] : null);
+        return {
+          h1: document.querySelector(".wb-head h1")?.textContent,
+          hc: box(document.querySelector(".fp.pv-stage")),
+          sub: (document.querySelector(".fp .cb-title span")?.textContent || "").replace(/\s+/g, " ").trim(),
+          sum: (document.querySelector(".fp .cb-sum")?.textContent || "").replace(/\s+/g, " ").trim(),
+          warn: Array.from(document.querySelectorAll(".fp .fp-warn")).map((el) => el.textContent.replace(/\s+/g, " ").trim()),
+          rows: Array.from(document.querySelectorAll(".fp-row")).map((row) => ({
+            name: (row.querySelector(".fp-name b")?.textContent || "").trim(),
+            why: (row.querySelector(".fp-why")?.textContent || "").replace(/\s+/g, " ").trim(),
+            tag: (row.querySelector(".fp-tag")?.textContent || "").trim(),
+          })),
+          btn: (document.querySelector(".bottombar button.main")?.textContent || "").trim(),
+          btnTitle: document.querySelector(".bottombar button.main")?.getAttribute("title"),
+          btnDisabled: document.querySelector(".bottombar button.main")?.disabled ?? null,
+          hint: (document.querySelector(".bottombar .fh")?.textContent || "").replace(/\s+/g, " ").trim(),
+          results: Array.from(document.querySelectorAll(".wb-main .note")).map((el) => el.textContent.replace(/\s+/g, " ").trim()),
+          overflowX: document.querySelector(".wb-main")?.scrollWidth - document.querySelector(".wb-main")?.clientWidth,
+        };
+      });
+    await page.waitForSelector(".toast", { state: "detached", timeout: 4000 }).catch(() => {});
+    const empty = await readHc();
+    console.log("HEIC 空态", JSON.stringify({ h1: empty.h1, hc: empty.hc, btn: empty.btn, hint: empty.hint }));
+
+    await page.locator(".bottombar button.main").click();
+    await page.waitForTimeout(900);
+    const base = await readHc();
+    console.log("HEIC 默认", JSON.stringify({ hc: base.hc, sub: base.sub, sum: base.sum, warn: base.warn, rows: base.rows, btn: base.btn, btnDisabled: base.btnDisabled, overflowX: base.overflowX }));
+    await page.waitForSelector(".toast", { state: "detached", timeout: 4000 }).catch(() => {});
+    await shot(page, "66-heic-plan.png");
+
+    await page.locator(".bottombar button.main").click();
+    await page.waitForTimeout(1200);
+    const done = await readHc();
+    const heicCall = await page.evaluate(() => {
+      const calls = window.__calls || [];
+      const last = [...calls].reverse().find((c) => c.cmd === "encode_heic");
+      return last
+        ? { files: (last.args?.files || []).map((p) => String(p).split(/[\\/]/).pop()), quality: last.args?.params?.quality, speed: last.args?.params?.speed }
+        : null;
+    });
+    console.log("HEIC 编码后", JSON.stringify({ call: heicCall, results: done.results.length, first: done.results[0], hint: done.hint }));
+    await page.waitForSelector(".toast", { state: "detached", timeout: 4000 }).catch(() => {});
+    await shot(page, "67-heic-done.png");
+
+    await page.evaluate(() => { window.__heicBad = true; });
+    for (let i = 0; i < 3; i++) {
+      const rm = page.locator(".fp-row .rm").first();
+      if ((await rm.count()) === 0) break;
+      await rm.click();
+      await page.waitForTimeout(250);
+    }
+    await page.locator(".bottombar button.main").click();
+    await page.waitForTimeout(900);
+    const blocked = await readHc();
+    console.log("HEIC 被拦", JSON.stringify({ sum: blocked.sum, warn: blocked.warn, rows: blocked.rows, results: blocked.results.length, btn: blocked.btn, btnDisabled: blocked.btnDisabled, btnTitle: blocked.btnTitle }));
+    await page.waitForSelector(".toast", { state: "detached", timeout: 4000 }).catch(() => {});
+    await shot(page, "68-heic-blocked.png");
+    await page.evaluate(() => { window.__heicBad = false; });
   }
 
   __SEC_LAP();

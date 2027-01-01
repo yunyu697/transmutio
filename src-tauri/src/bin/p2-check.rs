@@ -7,7 +7,7 @@
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use transmutio_lib::{args, avif, compress, containers, exif_write, preset};
+use transmutio_lib::{args, avif, compress, containers, exif_write, heic, preset};
 
 struct Report {
     passed: usize,
@@ -1297,6 +1297,60 @@ fn exif_matrix(ffmpeg: &Path, ffprobe: &Path, dir: &Path, report: &mut Report) {
     );
 }
 
+/// 真实 JPEG → HEIC：产物用 ffprobe（独立解码器）核对尺寸，源文件字节不变。
+fn heic_matrix(ffmpeg: &Path, ffprobe: &Path, dir: &Path, report: &mut Report) {
+    let name = "heic-encode";
+    let src = dir.join("heic-src.jpg");
+    if let Err(e) = ffmpeg_color(ffmpeg, &src, "320x240", "0xCC6633") {
+        return report.fail(name, format!("生成真实 JPEG 失败：{e}"));
+    }
+    let src_bytes = match std::fs::read(&src) {
+        Ok(b) => b,
+        Err(e) => return report.fail(name, format!("读取源文件失败：{e}")),
+    };
+    let params = heic::HeicParams {
+        quality: 70,
+        speed: 8,
+    };
+    let (out, w, h, bytes) = match heic::encode_one(&src, dir, &params) {
+        Ok(v) => v,
+        Err(e) => return report.fail(name, format!("编码失败：{e}")),
+    };
+    if (w, h) != (320, 240) {
+        return report.fail(name, format!("输入尺寸异常：{w}x{h}"));
+    }
+    let dims = match probe(ffprobe, &out) {
+        Ok(d) => d,
+        Err(e) => return report.fail(name, format!("ffprobe 读取 HEIC 失败：{e}")),
+    };
+    if dims.width != 320 || dims.height != 240 {
+        return report.fail(
+            name,
+            format!(
+                "解码尺寸不一致：{}x{}（期望 320x240）",
+                dims.width, dims.height
+            ),
+        );
+    }
+    let data = std::fs::read(&out).unwrap_or_default();
+    if !heic::looks_like_heic(&data) {
+        return report.fail(name, "产物缺少 ftyp/heic 签名".into());
+    }
+    if std::fs::read(&src).unwrap_or_default() != src_bytes {
+        return report.fail(name, "源文件被修改（应只写副本）".into());
+    }
+    report.pass(
+        name,
+        format!(
+            "源 {} 字节未改动；输出 {} 字节（{}x{}，ffprobe 解码确认）",
+            src_bytes.len(),
+            bytes,
+            dims.width,
+            dims.height
+        ),
+    );
+}
+
 /// 真实 JPEG → AVIF：产物用 ffprobe（独立解码器）核对尺寸，源文件字节不变。
 fn avif_matrix(ffmpeg: &Path, ffprobe: &Path, dir: &Path, report: &mut Report) {
     let name = "avif-encode";
@@ -1422,6 +1476,9 @@ fn run_all() -> Result<(), String> {
     }
     if keep("avif") {
         avif_matrix(&ffmpeg, &ffprobe, &dir, &mut report);
+    }
+    if keep("heic") {
+        heic_matrix(&ffmpeg, &ffprobe, &dir, &mut report);
     }
     if keep("subtitle") {
         subtitle_matrix(&ffmpeg, &ffprobe, &dir, &mut report);

@@ -1,7 +1,7 @@
 [package]
 name = "transmutio"
 default-run = "transmutio"
-version = "2.4.0"
+version = "2.5.0"
 description = "Transmutio · 跨平台多媒体转换"
 authors = ["Transmutio"]
 edition = "2021"
@@ -77,6 +77,8 @@ fs2 = "0.4"
 little_exif = "0.6.23"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff"] }
 ravif = { version = "0.13.0", default-features = false, features = ["threading"] }
+# HEIC 编码：纯 Rust（MIT/Apache-2.0），不依赖 libheif / x265，也不给包体塞 C 库。
+heifer = { version = "1.12.1", default-features = false, features = ["heic", "encoder"] }
 minisign-verify = "0.3"
 # 解析 Tauri signer 产出的 base64 包裹签名。
 base64 = "0.22"

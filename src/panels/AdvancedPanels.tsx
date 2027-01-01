@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { bytes, dims, dur, framerate } from "../lib/measure";
 import { gate } from "../lib/runGate";
-import { api, type AvifParams, type AvifResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
+import { api, type AvifParams, type AvifResult, type HeicParams, type HeicResult, type CollageParams, type ExifFields, type ExifSnapshotResult, type ExifWriteResult, type FramesParams, type Job, type MediaInfo, type SeqParams } from "../lib/api";
 import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from "../lib/panelPrefs";
 import { CommandFold, Field, FileTable, Group, OutputDirBar, OutputNaming, Segmented, SwitchRow, useMediaFiles, type NamingPrefs } from "./shared";
 import { Help } from "../components/Help";
@@ -11,6 +11,7 @@ import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { PresetBlock } from "../components/PresetBlock";
 import { CollageLayout } from "../components/CollageLayout";
 import { AvifPlan } from "../components/AvifPlan";
+import { HeicPlan } from "../components/HeicPlan";
 import { FramesPlanCard } from "../components/FramesPlan";
 import { SeqPlanCard } from "../components/SeqPlan";
 import { planFramesBatch } from "../lib/framesPlan";
@@ -1179,6 +1180,174 @@ export function AvifPanel({ outputDir, onChangeOutputDir, toast, onBack }: Commo
           title: blocked
             ? `${blockedFiles[0].name} 不在输入白名单：这一版只认 jpg / png / webp / bmp / tiff，先移出它`
             : `开始转 AVIF：${files.length} 张 → .avif（只写副本）`,
+          disabled: blocked,
+          onStart: () => void start(),
+        }}
+      />
+    </div>
+  );
+}
+
+const DEFAULT_HEIC: HeicParams = { quality: 70, speed: 6 };
+
+/** HEIC 编码（纯 Rust heifer，不依赖 FFmpeg 的 HEIF 封装）。 */
+export function HeicPanel({ outputDir, onChangeOutputDir, toast, onBack }: CommonProps) {
+  const list = useMediaFiles("image", { only: ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"] });
+  const { files, busy, notice, pick, remove, clear } = list;
+  const [prefs, setPrefs] = useState<HeicParams>(() => loadPanelPrefs("heic:prefs", DEFAULT_HEIC));
+  const [running, setRunning] = useState(false);
+  const [results, setResults] = useState<HeicResult[] | null>(null);
+  useEffect(() => savePanelPrefs("heic:prefs", prefs), [prefs]);
+  const sc = useScenes<HeicParams>("image-heic", prefs, setPrefs, toast);
+
+  /** 与 heic.rs 的 SUPPORTED 对齐：gif 没编解码器、heic 不能当输入，都算白名单外。 */
+  const extOf = (path: string) => {
+    const raw = path.split(/[\\/]/).pop() ?? "";
+    const dot = raw.lastIndexOf(".");
+    return dot < 0 ? "" : raw.slice(dot + 1).toLowerCase();
+  };
+  const HEIC_INPUTS = ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"];
+  const blockedFiles = files.filter((file) => !HEIC_INPUTS.includes(extOf(file.path)));
+  const blocked = blockedFiles.length > 0;
+
+  const start = async (extra?: MediaInfo[]) => {
+    const picks = (extra && extra.length ? extra : files).filter((file) => !file.error);
+    if (!picks.length) return;
+    const rejects = picks.filter((file) => !HEIC_INPUTS.includes(extOf(file.path)));
+    if (rejects.length) {
+      return toast(`${rejects[0].name} 转不了 HEIC：这一版只认 jpg / png / webp / bmp / tiff`, "error");
+    }
+    const paths = picks.map((file) => file.path);
+    setRunning(true);
+    setResults(null);
+    try {
+      const encoded = await api.encodeHeic(paths, prefs, outputDir.trim() || undefined);
+      setResults(encoded);
+      const ok = encoded.filter((item) => item.ok).length;
+      toast(`编码完成：${ok}/${encoded.length} 成功`, ok === encoded.length ? "ok" : "error");
+    } catch (error) {
+      toast(`编码失败：${error instanceof Error ? error.message : String(error)}`, "error");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const addAndGo = async () => {
+    setResults(null);
+    await pick();
+  };
+
+  const dropOne = (path: string) => {
+    setResults(null);
+    remove(path);
+  };
+  useEffect(() => {
+    setResults(null);
+  }, [prefs]);
+
+  return (
+    <div className="workbench">
+      <div className="wb-main">
+        <div className="wb-head">
+          <h1>图片转 HEIC</h1>
+          <Help>纯 Rust heifer 编码 · 不依赖 FFmpeg · 只写副本</Help>
+        </div>
+        {notice ? <div className="note warn" style={{ margin: "var(--ds-space-4) var(--ds-space-6) 0" }}>{notice}</div> : null}
+        {files.length ? (
+          <div className="wb-stage budget">
+            <HeicPlan files={files} params={prefs} onRemove={dropOne} />
+          </div>
+        ) : (
+          <EmptyHint
+            icon="image"
+            text={EMPTY_TEXT}
+            help="加进图片后逐张给出 HEIC 去向与拦截原因；只写副本，源文件不动。"
+          />
+        )}
+        {results ? (
+          <div style={{ padding: "var(--ds-space-4) var(--ds-space-6)" }}>
+            {results.map((item) => (
+              <div key={item.src} className={`note ${item.ok ? "" : "warn"}`} style={{ marginTop: 8 }}>
+                <b>{item.ok ? "OK" : "FAIL"}</b> · {item.src}
+                {item.ok ? <div className="sub">{dims(item.width, item.height)} · {bytes(item.bytes)}</div> : null}
+                {item.output ? <div className="sub">→ {item.output}</div> : null}
+                {item.message ? <div className="sub">{item.message}</div> : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <aside className="inspector">
+        <div className="inspector-body">
+          <Group title="" icon="image">
+            <PresetBlock
+              scenes={sc.scenes}
+              activeScene={sc.activeScene}
+              builtinCount={sc.builtinCount}
+              onApply={sc.applyScene}
+              onAdd={sc.addScene}
+              onRemove={sc.removeScene}
+              onRename={sc.renameScene}
+            />
+            <div className="sl">参数</div>
+            <Field label={`质量 ${prefs.quality}`}>
+              <input
+                className="input"
+                type="range"
+                min={1}
+                max={100}
+                value={prefs.quality}
+                onChange={(event) => {
+                  sc.setSceneId("custom");
+                  setPrefs((prev) => ({ ...prev, quality: Number(event.target.value) }));
+                }}
+              />
+            </Field>
+            <Group title="其余参数" icon="settings" collapsed count={1}>
+              <Field label={`速度 ${prefs.speed}`}>
+                <input
+                  className="input"
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={prefs.speed}
+                  onChange={(event) => {
+                    sc.setSceneId("custom");
+                    setPrefs((prev) => ({ ...prev, speed: Number(event.target.value) }));
+                  }}
+                />
+              </Field>
+            </Group>
+          </Group>
+        </div>
+      </aside>
+      <PanelFoot
+        outputDir={outputDir}
+        onChangeOutputDir={onChangeOutputDir}
+        scenes={sc.scenes}
+        sceneId={sc.sceneId}
+        setSceneId={sc.setSceneId}
+        activeScene={sc.activeScene}
+        letterOf={sc.letterOf}
+        onApply={sc.applyScene}
+        onPick={addAndGo}
+        busy={busy || running}
+        busyLabel={running ? "编码中…" : "读取中…"}
+        hint={
+          results
+            ? `${results.filter((item) => item.ok).length}/${results.length} 成功 · 只写副本`
+            : blocked
+              ? "按钮先按住不动：把上面标红的移出清单，剩下的才能转"
+              : files.length
+                ? `${files.length} 张 · 只写副本`
+                : ""
+        }
+        staged={{
+          count: files.length,
+          label: "开始转 HEIC",
+          title: blocked
+            ? `${blockedFiles[0].name} 不在输入白名单：这一版只认 jpg / png / webp / bmp / tiff，先移出它`
+            : `开始转 HEIC：${files.length} 张 → .heic（只写副本）`,
           disabled: blocked,
           onStart: () => void start(),
         }}

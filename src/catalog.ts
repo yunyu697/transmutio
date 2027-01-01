@@ -6,7 +6,8 @@ export type PanelKind =
   | "frames"
   | "collage"
   | "exif"
-  | "avif";
+  | "avif"
+  | "heic";
 
 export interface MethodDef {
   id: string;
@@ -85,6 +86,7 @@ export const sections: SectionDef[] = [
       m("image", "image-gif", "图片转 GIF", "多帧合成与延时控制", "gif", true, "image"),
       m("image", "image-exif", "EXIF 元数据写入", "描述 / 作者 / 版权 / 拍摄时间 / 方向；只写副本", "info", true, "exif"),
       m("image", "image-avif", "图片转 AVIF", "质量与速度可调；纯 Rust 编码，不依赖 FFmpeg", "image", true, "avif"),
+      m("image", "image-heic", "图片转 HEIC", "质量与速度可调；纯 Rust 编码，不依赖 FFmpeg", "image", true, "heic"),
     ],
   },
 ];

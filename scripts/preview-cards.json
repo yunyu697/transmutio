@@ -95,6 +95,35 @@
         ]
       }
     },
+    "heic": {
+      "name": "图片转 HEIC（去向）",
+      "prefixes": [
+        "pv",
+        "fp"
+      ],
+      "lines": [
+        "HEIC 空态",
+        "HEIC 默认",
+        "HEIC 被拦",
+        "HEIC 编码后"
+      ],
+      "keyLines": [
+        "HEIC 默认",
+        "HEIC 被拦"
+      ],
+      "must": {
+        "HEIC 默认": [
+          "hc",
+          "sub",
+          "rows!"
+        ],
+        "HEIC 被拦": [
+          "sum",
+          "warn!",
+          "rows!"
+        ]
+      }
+    },
     "exif": {
       "name": "EXIF 编辑（字段是否有值）",
       "prefixes": [

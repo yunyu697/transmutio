@@ -11,6 +11,7 @@ pub mod file_ops;
 pub mod flavor;
 pub mod flavor_check;
 pub mod headless;
+pub mod heic;
 pub mod instance;
 mod jobs;
 pub mod notify;
@@ -551,6 +552,20 @@ async fn encode_avif(
 }
 
 #[tauri::command]
+async fn encode_heic(
+    files: Vec<String>,
+    params: heic::HeicParams,
+    output_dir: Option<String>,
+) -> Result<Vec<heic::HeicResult>, String> {
+    tokio::task::spawn_blocking(move || {
+        let dir = output_dir.as_deref().map(std::path::Path::new);
+        heic::encode_batch(&files, &params, dir)
+    })
+    .await
+    .map_err(|e| format!("HEIC 编码任务失败：{e}"))
+}
+
+#[tauri::command]
 async fn write_exif(
     files: Vec<String>,
     fields: exif_write::ExifFields,
@@ -822,6 +837,7 @@ pub fn run(open_paths: Vec<String>) {
             write_exif,
             read_exif,
             encode_avif,
+            encode_heic,
             default_output_dir,
             app_info,
             flavor_info,

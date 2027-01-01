@@ -470,7 +470,7 @@ mod tests {
 
     #[tokio::test]
     async fn kinds_without_ffmpeg_pipeline_have_no_preview() {
-        for kind in ["image-gif", "image-exif", "image-avif"] {
+        for kind in ["image-gif", "image-exif", "image-avif", "image-heic"] {
             assert!(
                 preview(&ctx(), &spec(kind, serde_json::json!({})))
                     .await

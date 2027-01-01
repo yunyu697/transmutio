@@ -40,6 +40,7 @@ const CODEC_LABEL: Record<string, string> = {
   jpeg: "JPEG",
   webp: "WebP",
   avif: "AVIF",
+  heic: "HEIC",
   gif: "GIF",
 };
 

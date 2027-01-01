@@ -105,30 +105,26 @@
 }
 
 /* ---------------------------------------------------------------
-   HIG 皮肤：尺寸与字号按 Apple HIG 覆盖，颜色由 @transmutio/design-tokens
-   的 [data-skin="hig"] 规则注入 --ff-*，这里只改标尺不碰色值。
-   取值出处：design-system/tools/hig-metrics/hig-spec.json（kit / custom 分级）。
-   与 SPEC「compact 密度 body=12」冲突的部分按 §8 记为偏离，不在此处破例。
+   间距只保留两档：标准（令牌默认）与紧凑（data-density="compact"）。
+   两档只改间距阶梯与间距角色，不改字号、圆角、控件高、行高；
+   切换配色（含默认配色）或明暗/跟随系统都不会改变界面间距。
    --------------------------------------------------------------- */
-:root[data-skin="hig"] {
-  /* 字号：kit 六档 10 / 11 / 12 / 13 / 15 / 17 */
-  --ds-type-role-page: 17px; /* kit Title2 17/lh22 */
-  --ds-type-role-section: 15px; /* kit Title3 15/lh20 */
-  --ds-type-role-card: 13px; /* kit Body 13/lh16 */
-  --ds-type-role-body: 13px; /* kit Body */
-  --ds-type-role-caption: 11px; /* kit Subheadline 11 */
-  --ds-type-role-micro: 10px; /* kit Caption2 10 */
-  --ds-leading-base: 1.23; /* kit Body 13/16 */
+:root[data-density="compact"] {
+  --ds-space-2: 3px;
+  --ds-space-3: 4px;
+  --ds-space-4: 6px;
+  --ds-space-5: 8px;
+  --ds-space-6: 12px;
+  --ds-space-7: 16px;
+  --ds-space-8: 24px;
+  --ds-space-9: 32px;
 
-  /* 圆角：kit 控件 6 / 卡片 8 / 面板 10 */
-  --ds-radius-role-control: 6px;
-  --ds-radius-role-card: 8px;
-  --ds-radius-role-panel: 10px;
-
-  /* 控件与行：kit 控件高 24、任务行 40、表头 24 */
-  --ds-control-h-md: 24px;
-  --ds-row-h-lg: 40px;
-  --ds-row-h-header: 24px;
+  --ds-space-role-inline: 3px;
+  --ds-space-role-control: 6px;
+  --ds-space-role-field: 8px;
+  --ds-space-role-block: 12px;
+  --ds-space-role-region: 16px;
+  --ds-space-role-page: 24px;
 }
 
 * {

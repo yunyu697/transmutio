@@ -83,7 +83,7 @@ function encoderFamily(id: string): CapFamily {
 
 const SECTION_HELP: Partial<Record<SectionId, string>> = {
   appearance:
-    "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。选 HIG 官方时，四套配色暂不参与，明暗照常生效；点回任一套配色即切回。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
+    "明暗只决定亮度基调，配色方案是一整套色板（背景、卡片、边框、文字、强调与状态色一起换）；两者可任意组合并分别记住。默认配色下四套配色暂不参与，明暗照常生效；点回任一套配色即切回。界面间距只有标准与紧凑两档，与配色、明暗无关。语言：本版仅简体中文，en-US 词典尚未完成，暂不提供切换。",
   task:
     "每个面板默认「加序号」：同名时生成「文件名 (1).ext」，绝不覆盖已有文件。跳过 / 覆盖需在面板的「输出命名」里显式选择。批次完成后可以自动打开输出目录。",
   ffmpeg:
@@ -443,8 +443,40 @@ export function SettingsSheet({
               <div className="mode-resolve">当前解析：{modeLabel}（系统偏好）</div>
             ) : null}
           </Field>
-          <Field label="配色方案" hint="五套任选一套，点一下整套换掉；HIG 官方连尺码一起换，选它时四套配色暂不参与，点回任一套即切回">
+          <Field label="紧凑模式" hint="开启后界面间距收窄一档；与配色、明暗无关">
+            <Segmented
+              value={settings.compactMode ? "compact" : "normal"}
+              onChange={(value) => onPatch({ compactMode: value === "compact" })}
+              options={[
+                { value: "normal", label: "关闭" },
+                { value: "compact", label: "开启" },
+              ]}
+            />
+          </Field>
+          <Field label="配色方案" hint="五套任选一套，点一下整套换掉；默认使用系统配色，四套色板随时可切，间距不随配色变化">
             <div className="palette-grid">
+              {/* 默认配色排在最前：系统色系，明暗仍然可选，「跟随系统」照常生效。 */}
+              <button
+                type="button"
+                className={`palette hig ${settings.skin === "hig" ? "on" : ""}`}
+                onClick={() => onPatch({ skin: "hig" })}
+                aria-pressed={settings.skin === "hig"}
+                title="默认配色：系统色系；明暗仍然可选，「跟随系统」照常生效"
+              >
+                <span className="swatches" aria-hidden>
+                  {[higColors.dark.bg, higColors.dark.surf, higColors.dark.accent].map((color, index) => (
+                    <i key={`hd${index}`} style={{ background: color }} />
+                  ))}
+                  {[higColors.light.bg, higColors.light.surf, higColors.light.accent].map((color, index) => (
+                    <i key={`hl${index}`} style={{ background: color }} />
+                  ))}
+                </span>
+                <span className="meta">
+                  <b>默认</b>
+                  <small>系统配色 · 随明暗切换</small>
+                </span>
+                {settings.skin === "hig" ? <span className="flag">当前</span> : null}
+              </button>
               {paletteIds.map((id) => {
                 const def = palettes[id];
                 const isCurrent = settings.skin === "brand" && settings.palette === id;
@@ -455,7 +487,7 @@ export function SettingsSheet({
                     className={`palette ${isCurrent ? "on" : ""}`}
                     onClick={() => onPatch({ palette: id, skin: "brand" })}
                     aria-pressed={isCurrent}
-                    title={`${def.hint}；点一下整套换掉${settings.skin === "hig" ? "，同时退出 HIG 官方" : ""}`}
+                    title={`${def.hint}；点一下整套换掉${settings.skin === "hig" ? "，同时退出默认配色" : ""}`}
                   >
                     <span className="swatches" aria-hidden>
                       {[def.dark.bg, def.dark.surf, def.dark.accent].map((color, index) => (
@@ -473,28 +505,6 @@ export function SettingsSheet({
                   </button>
                 );
               })}
-              {/* HIG 不再是隐藏的默认值：作为第五张卡排在网格里，尺寸与其它卡一致（U-121）。 */}
-              <button
-                type="button"
-                className={`palette hig ${settings.skin === "hig" ? "on" : ""}`}
-                onClick={() => onPatch({ skin: "hig" })}
-                aria-pressed={settings.skin === "hig"}
-                title="按 Apple HIG 官方 kit 取值；明暗仍然可选，「跟随系统」照常生效"
-              >
-                <span className="swatches" aria-hidden>
-                  {[higColors.dark.bg, higColors.dark.surf, higColors.dark.accent].map((color, index) => (
-                    <i key={`hd${index}`} style={{ background: color }} />
-                  ))}
-                  {[higColors.light.bg, higColors.light.surf, higColors.light.accent].map((color, index) => (
-                    <i key={`hl${index}`} style={{ background: color }} />
-                  ))}
-                </span>
-                <span className="meta">
-                  <b>HIG 官方</b>
-                  <small>Apple 规范 · 尺码与配色成套</small>
-                </span>
-                {settings.skin === "hig" ? <span className="flag">当前</span> : null}
-              </button>
             </div>
           </Field>
           <Field label="状态色" hint="随配色方案成套变化，这里只做四类样例，不可点">
@@ -523,7 +533,7 @@ export function SettingsSheet({
               <span>当前生效</span>
               <b>
                 {settings.skin === "hig"
-                  ? `HIG 官方 · ${modeLabel}`
+                  ? `默认 · ${modeLabel}`
                   : `${modeLabel} · ${palettes[settings.palette]?.name ?? settings.palette}`}
               </b>
             </div>

@@ -20,7 +20,7 @@ import { SetupWizard } from "./components/SetupWizard";
 import { VideoPanel } from "./panels/VideoPanel";
 import { AudioPanel } from "./panels/AudioPanel";
 import { ImagePanel } from "./panels/ImagePanel";
-import { AvifPanel, CollagePanel, ExifPanel, FramesPanel, SequencePanel } from "./panels/AdvancedPanels";
+import { AvifPanel, CollagePanel, ExifPanel, FramesPanel, HeicPanel, SequencePanel } from "./panels/AdvancedPanels";
 import { applyPreset, lastPresetFor, panelKeyFor } from "./lib/presets";
 import { readNamespaced, writeNamespaced } from "./lib/storage";
 import { dominantKind, filterByKind, PRIMARY_METHOD, type OpenKind } from "./lib/openFiles";
@@ -70,7 +70,7 @@ export default function App() {
     entries: MenuEntry[];
   } | null>(null);
   /** 解析后的亮度（「跟随系统」已折算成 light/dark），只用于图标方向，配色由 data-palette 决定。 */
-  const [resolvedDark, setResolvedDark] = useState(() => syncTheme(settingsStore.get().brightness, settingsStore.get().palette, settingsStore.get().skin) === "dark");
+  const [resolvedDark, setResolvedDark] = useState(() => syncTheme(settingsStore.get().brightness, settingsStore.get().palette, settingsStore.get().skin, settingsStore.get().compactMode) === "dark");
   const [tools, setTools] = useState<ToolsInfo | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [flavor, setFlavor] = useState<FlavorInfo | null>(null);
@@ -141,16 +141,16 @@ export default function App() {
     [patchSettings],
   );
 
-  // 主题：明暗、配色、皮肤三者分开持久化，运行时解析成 data-theme + data-palette + data-skin
+  // 主题：明暗、配色、皮肤、间距分档各自持久化，运行时解析成 data-theme + data-palette + data-skin + data-density
   useEffect(() => {
-    setResolvedDark(syncTheme(settings.brightness, settings.palette, settings.skin) === "dark");
-  }, [settings.brightness, settings.palette, settings.skin]);
+    setResolvedDark(syncTheme(settings.brightness, settings.palette, settings.skin, settings.compactMode) === "dark");
+  }, [settings.brightness, settings.palette, settings.skin, settings.compactMode]);
 
   // 「跟随系统」时监听系统配色变化，只影响亮度，配色方案保持不变
   useEffect(() => {
     if (settings.brightness !== "system" || typeof window.matchMedia !== "function") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const resync = () => setResolvedDark(syncTheme("system", settings.palette, settings.skin) === "dark");
+    const resync = () => setResolvedDark(syncTheme("system", settings.palette, settings.skin, settings.compactMode) === "dark");
     const onChange = () => resync();
     media.addEventListener("change", onChange);
     // WebView2 在窗口被遮挡/最小化时可能收不到（或延迟）change：回到前台、可见、重新聚焦时各补一次，
@@ -162,7 +162,7 @@ export default function App() {
       window.removeEventListener("focus", resync);
       document.removeEventListener("visibilitychange", resync);
     };
-  }, [settings.brightness, settings.palette, settings.skin]);
+  }, [settings.brightness, settings.palette, settings.skin, settings.compactMode]);
 
   const toggleBrightness = useCallback(() => {
     patchSettings({ brightness: resolvedDark ? "light" : "dark" });
@@ -733,6 +733,7 @@ export default function App() {
       return <CollagePanel key={panelKey} methodId={shownMethod.id} {...common} />;
     if (shownMethod.panel === "exif") return <ExifPanel key={panelKey} methodId={shownMethod.id} {...common} />;
     if (shownMethod.panel === "avif") return <AvifPanel key={panelKey} methodId={shownMethod.id} {...common} />;
+    if (shownMethod.panel === "heic") return <HeicPanel key={panelKey} methodId={shownMethod.id} {...common} />;
     return null;
   };
 

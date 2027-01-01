@@ -465,13 +465,13 @@ node scripts/preview-seal.mjs --portable  # 只判哈希（CI 用：CI 没有 sa
 下面这段的数字由紧随的机器块给出，`check-preview-docs` 每次推都对账一遍；人读的部分只讲怎么读，不再抄数。
 
 <!-- overview
-cards: 23
-key-lines: 44
-must-lines: 140
+cards: 24
+key-lines: 46
+must-lines: 146
 list-version: 9
-inputs: 79
-structure-default: 171
-structure-skins: 183
+inputs: 80
+structure-default: 175
+structure-skins: 187
 hooks: 28
 -->
 

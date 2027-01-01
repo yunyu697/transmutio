@@ -575,6 +575,21 @@ export interface AvifResult {
   message?: string | null;
 }
 
+export interface HeicParams {
+  quality: number;
+  speed: number;
+}
+
+export interface HeicResult {
+  src: string;
+  output?: string | null;
+  width: number;
+  height: number;
+  bytes: number;
+  ok: boolean;
+  message?: string | null;
+}
+
 export interface ExifFields {
   description?: string;
   artist?: string;
@@ -918,6 +933,8 @@ export const api = {
   readExif: (files: string[]) => invoke<ExifSnapshotResult[]>("read_exif", { files }),
   encodeAvif: (files: string[], params: AvifParams, outputDir?: string) =>
     invoke<AvifResult[]>("encode_avif", { files, params, outputDir: outputDir ?? null }),
+  encodeHeic: (files: string[], params: HeicParams, outputDir?: string) =>
+    invoke<HeicResult[]>("encode_heic", { files, params, outputDir: outputDir ?? null }),
   updateInfo: () => invoke<UpdaterInfo>("update_info"),
   updateCheck: (preferred?: string) =>
     invoke<UpdateCheckResult>("update_check", { preferred: preferred ?? null }),

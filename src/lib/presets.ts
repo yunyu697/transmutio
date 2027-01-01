@@ -36,6 +36,7 @@ const PANEL_KEY_OVERRIDES: Record<string, string> = {
   "image-collage": "collage:params",
   "image-exif": "exif:form",
   "image-avif": "avif:prefs",
+  "image-heic": "heic:prefs",
 };
 
 const NAMING_KEY_OVERRIDES: Record<string, string> = {
@@ -55,6 +56,7 @@ export function panelKeyFor(methodId: string): string | null {
   if (method.panel === "collage") return "collage:params";
   if (method.panel === "exif") return "exif:form";
   if (method.panel === "avif") return "avif:prefs";
+  if (method.panel === "heic") return "heic:prefs";
   return `${method.panel}:${methodId}`;
 }
 

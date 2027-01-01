@@ -10,8 +10,10 @@ export interface Settings {
   brightness: Brightness;
   /** 配色方案：一套完整色板，和明暗可任意组合。 */
   palette: PaletteId;
-  /** 皮肤：决定数值出自哪套规范。brand = 项目自有配色；hig = Apple HIG 官方 kit。 */
+  /** 皮肤：决定色值出自哪套配色。brand = 四套自有色板；hig = 默认配色（系统色系）。 */
   skin: SkinId;
+  /** 紧凑模式：开启后界面间距收窄一档；与配色、明暗正交。 */
+  compactMode: boolean;
   concurrency: number;
   outputDir: string;
   ffmpegPath: string;
@@ -105,6 +107,7 @@ export const settingsStore = createSettingsStore<Settings>({
     brightness: "dark",
     palette: "graphite",
     skin: "hig",
+    compactMode: false,
     concurrency: 4,
     outputDir: "",
     ffmpegPath: "",
@@ -133,8 +136,9 @@ export const settingsStore = createSettingsStore<Settings>({
             ? "light"
             : "dark",
       palette: isPaletteId(value.palette) ? value.palette : "graphite",
-      // 旧版本没有 skin 字段：默认落到 hig，保证升级后直接看到官方规范界面。
+      // 旧版本没有 skin 字段：默认落到 hig（默认配色）。
       skin: isSkinId(value.skin) ? value.skin : "hig",
+      compactMode: Boolean((value as { compactMode?: unknown }).compactMode),
     };
   },
 });
@@ -145,9 +149,13 @@ export function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-export function syncTheme(brightness: Brightness, palette: PaletteId, skin: SkinId = "brand"): ThemeMode {
+export function syncTheme(brightness: Brightness, palette: PaletteId, skin: SkinId = "brand", compactMode = false): ThemeMode {
   const mode = resolveMode(brightness, systemPrefersDark());
   applyTheme(palette, mode, undefined, skin);
+  // 间距只有两档（标准 / 紧凑），只由设置里的紧凑模式决定，不跟随配色、明暗或系统主题。
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-density", compactMode ? "compact" : "normal");
+  }
   // 只有 Tauri 内需要同步原生标题栏；浏览器预览与无头测试没有 __TAURI_INTERNALS__。
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return mode;
   // 标题栏跟随皮肤取色：HIG 下窗口底与顶栏同色，避免出现渐变接缝。

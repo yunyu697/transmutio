@@ -98,7 +98,7 @@
 
 | # | 功能 | 状态 | 验证证据 | 与对标产品的差距 |
 | --- | --- | --- | --- | --- |
-| 3.1 | 批量转换（JPG/PNG/WebP/BMP/TIFF） | D | `verify-mvp` 真跑 PNG→JPG、WebP；BMP/TIFF 未单独实测 | 对标产品支持 JPG/BMP/PNG/TIF/ICO/GIF/TGA/WebP，Heic 可读；我们缺 TGA/ICO/GIF 输出与 HEIC |
+| 3.1 | 批量转换（JPG/PNG/WebP/BMP/TIFF） | D | `verify-mvp` 真跑 PNG→JPG、WebP；BMP/TIFF 未单独实测 | 对标产品支持 JPG/BMP/PNG/TIF/ICO/GIF/TGA/WebP，Heic 可读；我们缺 TGA/ICO/GIF 输出与 HEIC 输入解码 |
 | 3.2 | 批量缩放（最长边等比，不拉伸） | A | `verify-mvp` 4K→最长边 1280 | 对标产品支持按像素/百分比缩放；我们只有最长边 |
 | 3.3 | 压缩（目标大小 / 固定质量 / 批量 / 未达标可见） | A | `p2-check` `image-compress-*` 6 项（目标、下限、WebP、元数据、批量、PNG） | 对标产品有“缩小体积”预设，无目标 KB 迭代；我方更强 |
 | 3.4 | 裁剪（比例 1:1/16:9/9:16/4:3 + 自定义矩形） | A | `p2-check` `image-crop` 3 断言（含越界拒绝） | 对标产品 Crop 为自由框选；我们已覆盖自定义矩形，但无交互框选 |
@@ -109,11 +109,11 @@
 | 3.9 | 图片转 AVIF（质量/速度） | A | `p2-check avif-encode` 真实产物：源 2023 字节未改动 → 输出 574 字节，ffprobe 解码确认 640×480，压缩比 28.4%；`avif.rs` 6 个单测 | 对标产品无 AVIF 输出；我方领先 |
 | 3.10 | EXIF 自动校正 + 手动旋转（不二次旋转） | A | `verify:core` 3 项（自动校正、关闭校正、叠加只一次） | 对标产品 Rotate 不处理 EXIF 方向；我方领先 |
 | 3.11 | 图片翻转（水平/垂直） | E | 无实现 | 对标产品 Rotate/Flip 明确支持 |
-| 3.12 | HEIC / HEIF 读写 | E | 格式清单无 HEIC；无解码器 | 对标产品可读 HEIC（第三方实测）；差距明显 |
+| 3.12 | HEIC / HEIF 读写 | D | 输出已实现（纯 Rust `heifer`，2.5.0「图片转 HEIC」）；`heic.rs` 6 单测 + 内置 ffprobe 解码确为 hevc；仍不支持 HEIC 作为输入解码 | 对标产品可读 HEIC；我方已可输出，仍缺输入读取 |
 | 3.13 | TGA / ICO / GIF 静态图输出 | E | 无对应编码分支 | 对标产品官方格式清单包含 |
 | 3.14 | 完整标签编辑（IPTC/XMP、关键词、版权等） | D | 仅 EXIF 9 字段（描述/作者/版权/软件/拍摄时间/厂商/型号/镜头/方向） | 对标产品 Tags 字段更全 |
 
-**与对标产品的差距（图片域）**：缺 HEIC/TGA/ICO/GIF 静态图输出、翻转、完整标签体系；BMP/TIFF 未单独实测；优势是目标大小压缩、拼图、EXIF 自动校正、AVIF。
+**与对标产品的差距（图片域）**：缺 TGA/ICO/GIF 静态图输出、翻转、完整标签体系；HEIC 已支持输出但不支持输入；BMP/TIFF 未单独实测；优势是目标大小压缩、拼图、EXIF 自动校正、AVIF、HEIC 输出。
 
 ### 域四 文档 / PDF
 
@@ -197,7 +197,7 @@
 4. **Delogo 去 logo**：FFmpeg `delogo` 需用户框选区域，效果受限于区域插值，约 1–2 天；是否值得做需你判断。
 5. **外挂字幕 / 多轨选择**：需要读取容器轨道、播放器预览、轨道选择 UI，约 2–3 天；当前只能“选文件→写入或烧录”。
 6. **设备预设（iPhone/iPad/Android/PSP/BlackBerry）**：已完成 4 套模板（`device_presets.rs` + 视频面板下拉，`verify:core` 实测 1920×1080/30fps）。
-7. **Heic 读写**：需引入 libheif 等，包体增 15–40 MB，且有专利/许可问题；建议维持明确拒绝。
+7. **HEIC 读写**：输出已用纯 Rust `heifer` 落地（不依赖 libheif、不增外部二进制，2.5.0 起「图片转 HEIC」）；HEIC 仍不支持作为输入解码（输入白名单只认 jpg / jpeg / png / webp / bmp / tif / tiff）。
 8. **PDF→Office / Office→PDF / PDF 加密压缩**：需 LibreOffice 或第三方 PDF 库，包体/许可/稳定性成本高；建议本版不做。
 9. **光盘 / DVD / BD / ISO / 刻录**：依赖光驱、外部工具、驱动与版权；建议长期不做。
 10. **移动设备传输**：需 MTP/驱动，成本高；建议不做。
@@ -217,7 +217,7 @@
 | PDF→Office / Office→PDF / CAJ→PDF / PDF 加密压缩 | 依赖 LibreOffice 或第三方库，包体、许可与稳定性风险高 |
 | 屏幕录制 / 站点视频下载 / 压缩包解压 | 非核心；下载功能涉及站点条款与法务 |
 | 批量重命名 / 媒体信息 / 完整性修复独立工具 | 与既有能力重叠或价值低；媒体信息已在探测内部使用 |
-| HEIC / TGA / ICO / GIF 静态图输出、WMA / APE / DTS 等 | 解码器/许可/包体成本高，收益低 |
+| HEIC 输入解码、TGA / ICO / GIF 静态图输出、WMA / APE / DTS 等 | HEIC 输出已落地；其余解码器/许可/包体成本高，收益低 |
 | macOS / Linux 实机验证 | 无实机环境，只保留代码分支 |
 | 代码签名 / 公证 | 用户既有约定：本版不做 |
 
