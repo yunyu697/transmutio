@@ -793,3 +793,32 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 
 - 混流两路一次只认第一条可用文件（`find(!error)`），多拖进来的条目计入右键计数并一起清空，但不参与混流；与旧行为一致，未改。
 - 同一面板一次拖入多个文件夹时，目录计数按一次展开的总数合并成「来自 N 个文件夹」，不逐个目录分行。
+
+## 三十一、批 AN（P-108 图片转 HEIC / P-109 间距两档与紧凑模式 / P-110 默认配色前置 / P-111 @source 哨兵 → 2.5.0）
+
+### 31.1 诉求与定性
+
+- 用户问「转 HEIC 的功能呢？」：旧版只有图片转 AVIF，FEATURE-GAP 把 HEIC 列为不做（当时认为要 libheif 增 15–40 MB）。复核内置 FFmpeg 9.1 无 HEIF muxer、无 libx265，决定不借 FFmpeg，改用 crates.io 纯 Rust `heifer`（MIT/Apache-2.0，不增外部二进制）。
+- 用户反馈「切到 HIG 配色时间距会变，在 HIG 下把明暗切跟随系统间距也会变」：根因是 `styles.css` 的 `:root[data-skin="hig"]` 覆盖了字号/行高/圆角/控件高/行高，皮肤不止换色。要求只留两种间距，并在设置加「紧凑模式」。
+- 用户要求把「HIG 官方」改名「默认」或颜色方案名，改「默认」就移到最前：采用「默认」并前置，清旧 HIG 文案。
+
+### 31.2 修法
+
+- HEIC 后端：新增 `src-tauri/src/heic.rs`，`heifer = { version = "1.12.1", default-features = false, features = ["heic", "encoder"] }`；`HeicParams { quality 1..=100 默认 70, speed 1..=10 默认 6 }`，speed ≥9 Fastest / ≥7 Fast / ≥4 Medium / 其余 Slow；输入白名单 jpg/jpeg/png/webp/bmp/tif/tiff（gif 与 heic 拒绝），解码 → `to_rgba8` → `heifer::encode_rgba8` → 校验 `ftyp` 与 heic/heix/mif1/hevc 品牌，只写副本、同名 ` (1)`、临时文件改名。`lib.rs` 注册 `encode_heic` 命令，`preview.rs` 上线 image 方法。
+- 前端：新增 `HeicPlan.tsx` 与 `HeicPanel`，`catalog.ts` 加 `image-heic`、`presets.ts`/`CfgSheet.tsx`/`api.ts`/`App.tsx` 接通；`preview-probe.cjs` 增 `encode_heic` mock、`__heicBad` 被拦段（jpg/gif/heic），`preview-cards.json` 注册 `heic` 卡（总计 24 卡 / 46 key-lines / 146 must）。
+- 间距与紧凑：删掉 `:root[data-skin="hig"]` 整段尺度覆盖；新增 `:root[data-density="compact"]` 覆盖 `--ds-space-2..9` 与六个角色间距（inline=3, control=6, field=8, block=12, region=16, page=24），不动字号/圆角/控件高/行高；`settings.ts` 加 `compactMode`（默认 false，sanitize 兜底 Boolean），`syncTheme` 写 `data-density`；`SettingsSheet.tsx` 在「外观与语言」明暗下加「紧凑模式」分段控件，配色卡 `hig` 改名「默认」并移到 `paletteIds` 循环前，副标题「系统配色 · 随明暗切换」。
+- 直接编码输出哨兵（P-111，探针抓出）：`lib.rs` 新增 `direct_output_dir`，把 `@source` 与空串归 None（写回源目录），同时用于 `encode_avif` / `encode_heic` / `write_exif`；自定义目录仍按存在性校验。
+- 新增机侧探针 `design/audit/probe108-heic-spacing.mjs`（S1–S5 + H1–H2）。
+
+### 31.3 门禁与机侧验收
+
+- 后端：`cargo test --lib` 240 passed / 0 failed（234 + HEIC 6）；`check-rust-style` 绿（fmt + clippy CI 口径 `--all-targets --features dev-tools`）；`p2-check --features dev-tools --bin p2-check` 编译通过。
+- 前端：`tsc --noEmit` 与 `npm run build` 绿；`npm run test:list` 41 passed / 0 failed；`verify:preview` 两段基线重建并接受尺度漂移（default 139 captures / 175 行，接受 62 处尺度 + 4 处 HEIC 被拦行；skins 151 captures / 187 行，接受 71 处）；`npm run ship` default=0 / skins=0（173.0 s）；`preview-seal --write` 重盖（尺子 `4b0a63dcef09a921`，输入 80 个）；`check-preview-docs` 与 `check-version --tag v2.5.0` 通过；FEATURE-GAP 与 MVP 口径同步，旧「本版未新增 HEIC 输出」由新发版说明改写。
+- 官方 `build:gpl`（tauri build 255 s）：portable 9,261,056 B / `9a3aef41322d7fd5c5d9436a1883d9414d400bacb14d05f0e0a196272d44a11a`；msi 5,419,008 B / `7f89dcf8325b41d892b527ae266d216e823ae52fb3d172d653e7e27664644fa0`；setup 3,572,137 B / `2e567b455361af0d1b18cf7b9a2cd2191a7de6a8f52648c08c301c3af09f46c5`。
+- 官方便携包逐字节副本上跑 probe108（1440×900，`visibleMs=0 fgKept=True`）：PASS 失败 0。先前 2.5.0 首包抓到「输出目录不存在：@source」（HEIC 产物 0 B），修 P-111 重出包后复跑通过：产物 37,252 B、`ftyp` 通过、ffprobe `codec_name=hevc`、底栏「1/1 成功 · 只写副本」。
+
+### 31.4 本批不做（扩展核查结论）
+
+- HEIC 作为输入解码不做（白名单拒绝 gif/heic，面板标「会被拒」）；HEIC 输出的 EXIF / ICC 不保留、不缩放不旋转，与 AVIF 口径一致。
+- 紧凑模式只收窄间距，不改字号/圆角/控件高/行高；配色与明暗共用同一套尺度。
+- `scripts/setup-ui-check.mjs` 的测试名称与历史稿 `design/settings-modal.html` / `design/format-plan.html` 仍留旧 HIG 字样，不参与运行界面，未改。
