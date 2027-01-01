@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, type BatchRenameResult, type MediaInfo } from "../lib/api";
@@ -106,12 +106,23 @@ function startWindowDropBridge() {
 
 export function useMediaFiles(
   kind: FileKind | FileKind[],
-  /** 个别方法的后端只认一部分扩展名（如转 AVIF 不收 gif / avif），给它自己的对话框过滤。 */
-  options?: { only?: string[] },
+  options?: {
+    /** 个别方法的后端只认一部分扩展名（如转 AVIF 不收 gif / avif），给它自己的对话框过滤。 */
+    only?: string[];
+    /** 单个面板挂多份清单（混流的视频 + 音频）时，由面板自己登记合并后的右键表面；各清单传 false。 */
+    surface?: boolean;
+  },
 ): MediaFilesController {
   const kinds = Array.isArray(kind) ? kind : [kind];
   const only = options?.only?.length ? options.only.join(",") : "";
+  const surface = options?.surface !== false;
   const dropId = useId();
+  const extensions = useMemo(
+    () => Array.from(new Set(kinds.flatMap((k) => FILTERS[k].flatMap((filter) => filter.extensions)))),
+    // kinds 由调用方字面量传入，数组等价于同一组过滤条件
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kinds.join(",")],
+  );
   const [files, setFiles] = useState<MediaInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -336,8 +347,8 @@ export function useMediaFiles(
   }, [commitFiles]);
 
   useEffect(() => {
-    return registerDropController({ id: dropId, addPaths });
-  }, [dropId, addPaths]);
+    return registerDropController({ id: dropId, addPaths, extensions });
+  }, [dropId, addPaths, extensions]);
 
   useEffect(() => {
     startWindowDropBridge();
@@ -361,7 +372,10 @@ export function useMediaFiles(
     restore: restoreAddedOrder,
     sort: sort as { key: string; dir: string } | null,
   };
-  useEffect(() => registerSurface("files", () => surfaceRef.current), []);
+  useEffect(() => {
+    if (!surface) return;
+    return registerSurface("files", () => surfaceRef.current);
+  }, [surface]);
 
   return {
     dropId,

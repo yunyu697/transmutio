@@ -415,24 +415,26 @@ export default function App() {
       const fs = filesSurface();
       if (fs) {
         entries.push({ type: "item", id: "add", label: "加入文件…", icon: "folder", onSelect: () => void fs.pick() });
-        entries.push({
-          type: "item",
-          id: "sort-name",
-          label: "按文件名排序",
-          checked: fs.sort?.key === "name",
-          // 0/1 条时排序什么也不会变，别给一个点下去没反应的菜单项。
-          hint: fs.count < 2 ? "清单不足 2 条" : undefined,
-          disabled: fs.count < 2,
-          onSelect: () => fs.sortBy("name", "asc"),
-        });
-        entries.push({
-          type: "item",
-          id: "restore-order",
-          label: "恢复添加顺序",
-          hint: fs.sort ? undefined : "已是添加顺序",
-          disabled: !fs.sort,
-          onSelect: fs.restore,
-        });
+        if (fs.sortable !== false) {
+          entries.push({
+            type: "item",
+            id: "sort-name",
+            label: "按文件名排序",
+            checked: fs.sort?.key === "name",
+            // 0/1 条时排序什么也不会变，别给一个点下去没反应的菜单项。
+            hint: fs.count < 2 ? "清单不足 2 条" : undefined,
+            disabled: fs.count < 2,
+            onSelect: () => fs.sortBy("name", "asc"),
+          });
+          entries.push({
+            type: "item",
+            id: "restore-order",
+            label: "恢复添加顺序",
+            hint: fs.sort ? undefined : "已是添加顺序",
+            disabled: !fs.sort,
+            onSelect: fs.restore,
+          });
+        }
         entries.push({ type: "separator", id: "sep-files" });
         entries.push({
           type: "item",

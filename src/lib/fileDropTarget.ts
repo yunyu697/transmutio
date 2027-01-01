@@ -17,6 +17,12 @@ export type DropPoint = { x: number; y: number };
 export type DropController = {
   id: string;
   addPaths: (paths: string[], at?: number) => void | Promise<void>;
+  /**
+   * 这个队列认哪些扩展名（小写、不带点）。同一面板同时挂多个队列、又没有列表视图
+   * 命中拖放坐标时（如混流的视频清单 + 音频清单），按扩展名把文件分给对应队列。
+   * 不声明则保持旧规则：整批交给最早注册的默认队列。
+   */
+  extensions?: string[];
 };
 
 export type DropLayer = {
@@ -68,11 +74,62 @@ export function resolveDropTarget(
   return { controller: controllers[0], index: null };
 }
 
+/** 扩展名（小写、不带点）；没有扩展名（含文件夹）返回空串。 */
+export function dropExtOf(path: string): string {
+  const base = path.split(/[\\/]/).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+}
+
+/**
+ * 没有命中任何列表视图时，把一次拖放的文件分批交给各队列：
+ *   - 只有一个队列，或没有任何队列声明 extensions：整批给最早注册的默认队列（旧行为）；
+ *   - 多个队列且声明了 extensions：按扩展名分拣，谁认哪类就给谁；
+ *     谁都不认的文件（含文件夹）并进第一个队列，让它照旧报「已跳过」。
+ */
+export function partitionDropPaths(
+  paths: string[],
+  controllers: DropController[],
+): { controller: DropController; paths: string[] }[] {
+  if (!controllers.length) return [];
+  if (controllers.length === 1 || !controllers.some((item) => item.extensions?.length)) {
+    return [{ controller: controllers[0], paths }];
+  }
+  const buckets: string[][] = controllers.map(() => []);
+  for (const path of paths) {
+    const ext = dropExtOf(path);
+    const matched: number[] = [];
+    if (ext) {
+      controllers.forEach((controller, index) => {
+        if (controller.extensions?.includes(ext)) matched.push(index);
+      });
+    }
+    if (matched.length) matched.forEach((index) => buckets[index].push(path));
+    else buckets[0].push(path);
+  }
+  return controllers
+    .map((controller, index) => ({ controller, paths: buckets[index] }))
+    .filter((batch) => batch.paths.length > 0);
+}
+
 /** 把一次系统拖放投递给命中的队列；没有任何队列时返回 false。 */
 export async function routeDrop(paths: string[], point: DropPoint | null): Promise<boolean> {
-  const target = resolveDropTarget(point);
-  if (!target) return false;
-  await target.controller.addPaths(paths, target.index == null ? undefined : target.index);
+  if (!controllers.length) return false;
+  if (point) {
+    for (let i = layers.length - 1; i >= 0; i -= 1) {
+      const layer = layers[i];
+      const index = layer.hitTest(point.x, point.y);
+      if (index == null) continue;
+      const controller = controllers.find((item) => item.id === layer.controllerId);
+      if (controller) {
+        await controller.addPaths(paths, index);
+        return true;
+      }
+    }
+  }
+  for (const batch of partitionDropPaths(paths, controllers)) {
+    await batch.controller.addPaths(batch.paths, undefined);
+  }
   return true;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type GifParams, type Job, type MediaInfo, type MergeParams, type MuxParams } from "../lib/api";
 import {
@@ -19,6 +19,7 @@ import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
 import { Help } from "../components/Help";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, type StageSpec, type StageTrack } from "../components/EditStage";
+import { registerSurface, type FilesSurface } from "../lib/surfaceMenu";
 import { dur, durFamily, framerate, pxOf, timecode } from "../lib/measure";
 import { gate } from "../lib/runGate";
 import { findMethod } from "../catalog";
@@ -351,8 +352,9 @@ export function MergePanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir
 // ---------------------------------------------------------------------------
 
 export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, onEnqueued, toast, onBack, editing = true }: CompositePanelProps) {
-  const video = useMediaFiles("video");
-  const audio = useMediaFiles("audio");
+  // 两路清单各自登记右键表面会互相覆盖（后挂载的音频盖掉视频），统一由本面板登记合并表面。
+  const video = useMediaFiles("video", { surface: false });
+  const audio = useMediaFiles("audio", { surface: false });
   const defaults: MuxParams = { mode: "replace", audioMode: "aac", audioBitrateKbps: 192, audioRateMode: "bitrate" };
   const [params, setParams] = useState<MuxParams>(() => {
     const loaded = loadPanelPrefs(`video-${methodId}`, defaults);
@@ -461,6 +463,30 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
     }
     await audio.pick();
   };
+  // 主区右键菜单（U-34）：视频 + 音频一路计数、一路清空；没有文件表格，不渲染排序两项。
+  const clearAll = () => {
+    video.clear();
+    audio.clear();
+  };
+  const surfaceRef = useRef<FilesSurface>({
+    count: 0,
+    pick: () => {},
+    clear: clearAll,
+    sort: null,
+    sortBy: () => {},
+    restore: () => {},
+    sortable: false,
+  });
+  surfaceRef.current = {
+    count: video.files.length + audio.files.length,
+    pick: () => void addFiles(),
+    clear: clearAll,
+    sort: null,
+    sortBy: () => {},
+    restore: () => {},
+    sortable: false,
+  };
+  useEffect(() => registerSurface("files", () => surfaceRef.current), []);
   const ready = Boolean(videoFile && audioFile);
 
   /**
@@ -519,7 +545,7 @@ export function MuxPanel({ methodId, outputDir, ffmpegReady, onChangeOutputDir, 
           <EmptyHint
             icon="mux"
             text="先拖进一个视频，再拖进一条音轨"
-            help="两个入口都在右下「加入文件」：先选视频，再选音频。放进来后这里显示画面轨与音轨，能看时长对齐、能各自撤掉。"
+            help="两个入口都在右下「加入文件」，也可以直接把视频和音频拖进窗口：先选视频，再选音频。放进来后这里显示画面轨与音轨，能看时长对齐；加错了从主区右键菜单「清空清单」把视频和音频一起清掉再重新加入。"
           />
         )}
       </div>

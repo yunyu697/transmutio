@@ -298,3 +298,43 @@ test("多列表：没有任何队列时 routeDrop 返回 false", async () => {
   assert.equal(await routeDrop(["/n.mp4"], { x: 1, y: 1 }), false);
   assert.equal(resolveDropTarget({ x: 1, y: 1 }), null);
 });
+
+test("多列表：无坐标命中时按扩展名把同一批视频和音频分给各自队列（混流双清单）", async () => {
+  resetDropRegistry();
+  const video = [];
+  const audio = [];
+  registerDropController({
+    id: "mux-video",
+    extensions: ["mp4", "mkv"],
+    addPaths: (paths, at) => video.push({ paths, at }),
+  });
+  registerDropController({
+    id: "mux-audio",
+    extensions: ["mp3", "wav"],
+    addPaths: (paths, at) => audio.push({ paths, at }),
+  });
+
+  assert.equal(await routeDrop(["/clip.mp4", "/track.wav"], { x: 900, y: 900 }), true);
+  assert.deepEqual(video, [{ paths: ["/clip.mp4"], at: undefined }], "视频只进视频清单，不带音频");
+  assert.deepEqual(audio, [{ paths: ["/track.wav"], at: undefined }], "音频只进音频清单，不带视频");
+});
+
+test("多列表：按扩展名分拣时谁都不认的文件并进第一个队列，其余队列不受影响", async () => {
+  resetDropRegistry();
+  const video = [];
+  const audio = [];
+  registerDropController({
+    id: "mux-video",
+    extensions: ["mp4"],
+    addPaths: (paths) => video.push(paths),
+  });
+  registerDropController({
+    id: "mux-audio",
+    extensions: ["wav"],
+    addPaths: (paths) => audio.push(paths),
+  });
+
+  await routeDrop(["/note.txt", "/track.wav"], { x: 900, y: 900 });
+  assert.deepEqual(video, [["/note.txt"]]);
+  assert.deepEqual(audio, [["/track.wav"]]);
+});

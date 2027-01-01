@@ -15,6 +15,8 @@ export interface FilesSurface {
   sort: { key: string; dir: string } | null;
   sortBy: (key: string, dir: string) => void;
   restore: () => void;
+  /** 没有文件表格、只有预览台的面板（如混流双清单）传 false：右键菜单不渲染排序两项。 */
+  sortable?: boolean;
 }
 
 export interface ScenesSurface {
