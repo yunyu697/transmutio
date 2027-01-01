@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sealedAt": "2027-01-01T03:43:03.131Z",
-  "head": "d61523c",
+  "sealedAt": "2027-01-01T04:53:02.435Z",
+  "head": "6cbfedf",
   "yardstick": "bf3c0e56aee588a3",
   "baseline": "c905fe54aa90fcaa3135a34ebd2609aee2c5a09c8d9fae55417ab2b1f5d43f8d",
   "inputs": {
     "count": 79,
-    "digest": "8688da65f3ed3ed77eab012321764442585b461a0a9036933db9ee7a709b762a",
+    "digest": "8813e12054a4721572eacf039f94721e12be2dae0e281016442aa9987b854652",
     "files": [
       {
         "path": "index.html",
@@ -14,11 +14,11 @@
       },
       {
         "path": "package-lock.json",
-        "digest": "319854ebb240bf519aa6bb56d55199b9411f171dedb123da042b7663888da22a"
+        "digest": "71f86e59a79e22fb69ff7de28e2b5412b1ce8504881ad8c7671c9820e9680dd0"
       },
       {
         "path": "package.json",
-        "digest": "ce8f6d9b28b35aff7594631940f9f1b913687f250ea3d83ed6d96c334bd68efc"
+        "digest": "559cf9310184e05659a9c120f6f3587bf7791e73fa228d8114e014e3c7f7e7ca"
       },
       {
         "path": "src/App.tsx",
@@ -290,7 +290,7 @@
       },
       {
         "path": "src/panels/AudioPanel.tsx",
-        "digest": "4b60b8e6607503559b02bad23b503e46f3f34734b4031819c671770fad80deea"
+        "digest": "931b6703a073d34e47bdfb711c0b6b0c80b51b9050331bbbf0e8faf3110c5693"
       },
       {
         "path": "src/panels/CompositePanels.tsx",
@@ -328,9 +328,9 @@
   },
   "reports": {
     "default": {
-      "digest": "38aa137c814e1d6ce6f8006668a4ad89d0a88ddff0360e1fe973737a7262e25c",
-      "generatedAt": "2027-01-01T03:42:19.484Z",
-      "judgeStamp": "2027-01-01T03:42:19.475Z",
+      "digest": "fdf2d152d68d6ea0fdc4c1b3dc6ab8fccd80c8418cada65cce2740d93ec0591e",
+      "generatedAt": "2027-01-01T04:46:49.104Z",
+      "judgeStamp": "2027-01-01T04:46:49.100Z",
       "mode": "default",
       "lineCount": 171,
       "errors": 0,
@@ -342,9 +342,9 @@
       }
     },
     "skins": {
-      "digest": "161501aa9e4aa95c138107c93a6dd7393f2fe819ffa4b1a933c72645016ba9ce",
-      "generatedAt": "2027-01-01T03:42:48.583Z",
-      "judgeStamp": "2027-01-01T03:42:48.579Z",
+      "digest": "20b857fa2b168f37a95692efc72ae2298d74e8d7d7e28e5e4ec834bea0df41bf",
+      "generatedAt": "2027-01-01T04:47:18.336Z",
+      "judgeStamp": "2027-01-01T04:47:18.330Z",
       "mode": "skins",
       "lineCount": 183,
       "errors": 0,
