@@ -691,3 +691,28 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 
 - `cargo test --lib` 234 passed / 0 failed；`check-rust-style` 绿；`npm run build` 绿；`npm run ship` default=0 / skins=0（164.6 s，135/171 与 147/183 零漂移）；`check-preview-docs` version=2.3.7 绿；`check-version --tag v2.3.7` 通过。
 - 官方 `build:gpl`（tauri build 234 s）便携包逐字节副本放全新目录首启：`data\instance.json` 立即生成且 pid 与进程一致；**首启会话内** `probe59-single.mjs` PASS 4/4（0→1 行、合计 1 张、进程 1、页 1、screenX=-7994），全程屏幕外 `visibleMs=0 fgKept=True`。
+
+
+## 二十七、批 AJ（P-102 图片清单全 error 主区回退 → 2.3.8）
+
+### 27.1 缺陷与定性
+
+- 图片六个方法（`image-convert` / `image-compress` / `image-resize` / `image-crop` / `image-watermark` / `image-gif`）共用 `ImagePanel.tsx`：各预览卡只吃过滤掉 `file.error` 的可用清单，主区末尾只写 `{files.length ? null : <EmptyHint/>}`。清单非空且全 error（0 字节 / 读不出画幅）时两个分支都不成立，主区空白，只剩底栏「共 N 张」；坏文件不画在清单里，用户也没有逐条移除的入口。
+- 机侧复现（2.3.7 旧包，probe102 反证）：拖入 0 字节 PNG + 16 字节非图片 PNG 后 `tips=0`、主区可见内容 0、底栏「共 2 张 · 源文件 16 B」，探针 3 条断言全红。
+
+### 27.2 修法
+
+- `EmptyHint.tsx` 新增 `UNUSABLE_TEXT`「清单里的文件都读不出来：右键清空后重新加入」，与空态 `EMPTY_TEXT` 共用同一 `EmptyHint` 形状（一行 + 问号）。
+- `ImagePanel.tsx` 新增 `imageUsable`（按当前方法取对应可用数组，兜底 `files.filter(!error)`）与 `allUnusable = files.length > 0 && imageUsable.length === 0`；主区分支顺序：`stagedPreview` → 预览卡；`allUnusable` → `EmptyHint(UNUSABLE_TEXT)`，问号写清「0 字节或读不出画幅（已损坏）+ 不画在清单里 + 从主区右键菜单「清空清单」清掉后再加入」；`files.length===0` → 空态 `EMPTY_TEXT`；其余（有可用图但 `editing=false` 队列相）维持原空白不回归。
+- 出口核实：主区右键菜单（`App.tsx` `openSurfaceMenu`）在有文件时「清空清单」可点（disabled 仅 `fs.count === 0`），复用了既有能力，未新增控件。
+
+### 27.3 门禁与机侧验收
+
+- `tsc --noEmit`、`npm run build`、`npm run test:list`（37 passed）绿；`npm run ship` default=0 / skins=0（165.2 s，135/171 与 147/183 零漂移）；`check-preview-docs` 快照 version=2.3.8 绿；`check-version --tag v2.3.8` 通过；`preview-seal` 重盖。
+- 官方 `build:gpl`（tauri build 233 s）；官方便携包逐字节副本机侧跑 `design/audit/probe102-all-error.mjs`：六方法 PASS 6/6（`tips=1`、`333x18`、`stages=0`、文案命中 `UNUSABLE_TEXT`、右键清空后回空态）；同探针 2.3.7 旧包 FAIL（空白）。机侧原图 1440×900 浅色一张随发版交付。
+
+### 27.4 本批不做（扩展核查结论）
+
+- 音频面板三处（`AudioPanel.tsx` 主方法、`AudioMergePanel`、`AudioTrimPanel`）全 error 时落的是 `EmptyHint(EMPTY_TEXT)` 空态文案（有提示不空白、但指向「拖进窗口」失准），新登记 P-105 待开工，不并入本批。
+- 视频面板（`files.length` 即铺 `FileTable`）与拼图 / EXIF / AVIF 面板（`files.length` 即铺各自预览卡）全 error 时不空白，本批不动。
+- 混合清单（部分 error + 部分可用）时坏条目不显示、底栏按总数计的行为本批不动。
