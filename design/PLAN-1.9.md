@@ -849,3 +849,4 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 
 - 仅修明暗字段「跟随系统」说明行导致的高度变化；没有改间距令牌、字号、圆角或控件高。
 - `SettingsSheet` 其他字段没有随状态增减行，未改动。
+- 发版落地：`638525f` 一次提交含代码/文档/封印，CI run 53120371711 success、预览冒烟 53120371656 success；tag `v2.5.1` → Release run 53121100909 success（`draft=False assets=23`，publishedAt 2027-01-01T10:04:18Z）https://github.com/yunyu697/transmutio/releases/tag/v2.5.1 ；分发 zip 4,522,018 B / `29e3a1ff9518e5f4d55a950b15897e76474e4ccd8063858b273d49f91d044499` 上传 https://aka.doubaocdn.com/s/UfyUgyxvua 并 GET 核验。
