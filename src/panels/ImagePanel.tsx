@@ -23,7 +23,7 @@ import { applyFirstScene, initialSceneId, loadPanelPrefs, savePanelPrefs } from 
 import { findMethod } from "../catalog";
 import { WATERMARK_DEFAULTS, normalizeWatermark, pickWatermarkImage } from "../lib/watermark";
 import { Icon } from "../components/Icon";
-import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
+import { EmptyHint, EMPTY_TEXT, UNUSABLE_TEXT } from "../components/EmptyHint";
 import { Help } from "../components/Help";
 import { PresetBlock } from "../components/PresetBlock";
 import { loadCustomScenes, renameCustomScene, saveCustomScenes, scenesFor, type Scene } from "../lib/scenes";
@@ -372,6 +372,22 @@ export function ImagePanel({
   const gifPreview = isGif && editing && gifUsable.length > 0;
   /** 两步走的方法：都不在加文件时立刻入队。 */
   const twoStep = isCompress || isResize || isWatermark || isCrop || isConvert || isGif;
+  /** 当前方法下能排预览的可用图数：全 error 的清单在这里归零（P-102 主区空白的判据）。 */
+  const imageUsable = isCompress
+    ? compressUsable
+    : isResize
+      ? resizeUsable
+      : isWatermark
+        ? watermarkUsable
+        : isCrop
+          ? cropUsable
+          : isConvert
+            ? convertUsable
+            : isGif
+              ? gifUsable
+              : files.filter((file) => !file.error);
+  /** 清单里有图、但当前方法下一张都读不出来（0 字节 / 头坏）：预览卡排不出，主区要给回退提示。 */
+  const allUnusable = files.length > 0 && imageUsable.length === 0;
   const stagedPreview =
     compressPreview || resizePreview || watermarkPreview || cropPreview || convertPreview || gifPreview;
   /** 清单里有几张可以进队（压缩要求有体积，其余只要文件读得到）。 */
@@ -505,7 +521,15 @@ export function ImagePanel({
             />
           </div>
         ) : null}
-        {files.length ? null : (
+        {stagedPreview ? null : allUnusable ? (
+          // P-102：清单非空但全部读不出来时，预览卡与空态条件都不成立，主区只剩空白；
+          // 用同一只 EmptyHint 兜底，文案指向真正的出口（右键「清空清单」），不是叫用户再拖文件。
+          <EmptyHint
+            icon="image"
+            text={UNUSABLE_TEXT}
+            help="这些文件是 0 字节或读不出画幅（已损坏），排不了预览、也不画在清单里；从主区右键菜单「清空清单」清掉后再加入能读的图。"
+          />
+        ) : files.length ? null : (
           // 图片方法空态此前主区一片空白：预览卡只在有文件时才有，说明又已退到问号（U-81）。
           <EmptyHint
             icon="image"

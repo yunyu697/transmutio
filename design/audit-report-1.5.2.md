@@ -11,7 +11,7 @@
 这一节只放「现在是什么」，不放「当时是多少」——各章节里的数字是那批的事实，不改。这四行由 `check-preview-docs.mjs` 与 `scripts/preview-README.md` 的 `<!-- overview -->` 同源对账：版本读 `package.json`，门禁道数数 `scripts/hooks/pre-push`，卡数与输入数读预览卡清单与封印；任何一处对不上，推送就被拦。
 
 <!-- snapshot
-version: 2.3.7
+version: 2.3.8
 hooks: 28
 cards: 23
 inputs: 79

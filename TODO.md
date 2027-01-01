@@ -4,7 +4,7 @@
 `design/PLAN-1.9.md`；发版读数与取证在 `design/audit-report-1.5.2.md`、`design/audit-ledger.md`。
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
-统计：**待办 60 · 待开工 1 · 进行中 0 · 待验收 0 · 已完成 57 · 挂账 2**
+统计：**待办 60 · 待开工 0 · 进行中 1 · 待验收 0 · 已完成 57 · 挂账 2**
 
 ---
 
@@ -269,7 +269,7 @@ eadout-rules --self-test 一道并绿） |
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-102 | 文件列表非空但全部 `error` 时，主区既无预览卡也无 EmptyHint（空白只剩顶上行数），`ImagePanel.tsx` 预览分支与回退条件之间的缝隙 | 构造全部 `error` 的清单，主区显示 EmptyHint 回退提示且不留空白；机侧探针断言非空文本且高度 > 0；单独一批出包 | 待开工（排在 P-103 发版后单独一批） |
+| P-102 | 文件列表非空但全部 `error` 时，主区既无预览卡也无 EmptyHint（空白只剩顶上行数），`ImagePanel.tsx` 预览分支与回退条件之间的缝隙 | 构造全部 `error` 的清单，主区显示 EmptyHint 回退提示且不留空白；机侧探针断言非空文本且高度 > 0；单独一批出包 | 待验收（2.3.8 工作树：`ImagePanel.tsx` 加 `allUnusable` 与 EmptyHint 回退分支、`EmptyHint.tsx` 新增 `UNUSABLE_TEXT`、新增机侧探针 `design/audit/probe102-all-error.mjs`；待官方出包与机侧探针验收） |
 | P-103 | 图片批量转换「格式去向」黑底三行列表观感差：逐行重复「JPG → JPG · 格式没变 / 无 alpha 通道」、虚线「同格式重编码」胶囊、左下问号压行、浅底告警近白字看不清 | 定稿设计 `design/format-plan.html` 用户确认；改 `FormatPlan.tsx` 为浅底单行表（保留 `.fp-rows .fp-row` 钩子，不影响共用 `.fp-*` 的 Avif/EXIF 黑底卡），卡头问号旁置、整批合计一次、同格式行变化列留空、丢透明仅涉行标注；preview-probe 两段基线与 ship 全绿；官方 2.3.6 包机侧断言 `probe59` 行数与首 `N 张` 一致、表头与行格 x 对齐、窄窗零横滚 | 已完成（2.3.6，读数见下方落地段） |
 | P-104 | 便携包在全新解压目录首次启动时，`instance::serve` 写 `instance.json` 早于数据根目录创建（`lib.rs` setup 内 `serve` 先于 `window_chrome` 建目录），握手文件写失败后无补写；首启会话内第二实例 `forward` 读不到 `instance.json` 静默退出，双击/拖给 exe 的文件全部丢失（既有缺陷，2.3.5 及更早便携档同病） | `serve` 写握手文件前先 `create_dir_all` 数据根（或写失败重试补写）；全新目录首启实测 `instance.json` 立即生成且 pid 与首实例一致，`probe59` 首启即 PASS（不依赖二次启动）；单独一批出包 | 已完成（2.3.7，读数见下方落地段） |
 
