@@ -28,7 +28,7 @@ const shot = async (value, name) => {
   await page.waitForTimeout(900);
   const s = await page.evaluate(() => ({
     theme: document.documentElement.getAttribute("data-theme"),
-    label: document.querySelector(".mode-resolve")?.innerText.trim() ?? "",
+    label: document.querySelector(".field-aside")?.innerText.trim() ?? "",
   }));
   console.log(`${name} ${JSON.stringify(s)}`);
   await page.screenshot({ path: OUT + name });

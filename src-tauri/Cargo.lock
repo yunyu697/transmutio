@@ -4891,7 +4891,7 @@ dependencies = [
 
 [[package]]
 name = "transmutio"
-version = "2.5.0"
+version = "2.5.1"
 dependencies = [
  "arboard",
  "base64 0.22.1",

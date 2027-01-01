@@ -27,6 +27,7 @@ const argOf = (name) => {
 const SHOT = argOf("--shot");
 const SHOT_SETTINGS = argOf("--shot-settings");
 const SHOT_COMPACT = argOf("--shot-compact");
+const SHOT_FOLLOW = argOf("--shot-follow");
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, "../../samples/image/中文 图片.png");
 const FFPROBE = path.join(process.env.APPDATA || "", "app.transmutio.desktop", "tools", "ffmpeg-n9.1-latest", "ffprobe.exe");
@@ -89,6 +90,23 @@ const measure = () =>
     const bcs = body ? getComputedStyle(body) : null;
     const fcs = firstField ? getComputedStyle(firstField) : null;
     const rect = (el) => (el ? [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)] : null);
+    const rect4 = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+    };
+    const layout = {
+      modal: rect4(document.querySelector(".settings-modal")),
+      body: rect4(body),
+      scroll: body ? [body.scrollHeight, body.clientHeight, body.scrollWidth, body.clientWidth] : null,
+      secs: body ? [...body.querySelectorAll(".settings-sec")].map(rect4) : [],
+      fields: body
+        ? [...body.querySelectorAll(".settings-sec .field")].map((el) => [
+            el.querySelector("label")?.firstChild?.textContent?.trim() || "",
+            ...rect4(el),
+          ])
+        : [],
+    };
     return {
       skin: root.getAttribute("data-skin"),
       palette: root.getAttribute("data-palette"),
@@ -105,8 +123,19 @@ const measure = () =>
       panePad: bcs?.paddingTop + "/" + bcs?.paddingLeft,
       fieldGap: fcs?.marginBottom,
       modal: rect(document.querySelector(".settings-modal")),
+      aside: document.querySelector(".field-aside")?.textContent?.trim() ?? "",
+      layout,
     };
   });
+const layoutDiff = (a, b) => {
+  const diffs = [];
+  for (const key of ["modal", "body", "scroll", "secs", "fields"]) {
+    if (JSON.stringify(a.layout[key]) !== JSON.stringify(b.layout[key])) {
+      diffs.push(`${key}:${JSON.stringify(a.layout[key])}→${JSON.stringify(b.layout[key])}`);
+    }
+  }
+  return diffs;
+};
 
 const clickSeg = async (label) => {
   const btn = page.locator(".settings-pane-body .segmented button").filter({ hasText: new RegExp(`^${label}$`) }).first();
@@ -121,6 +150,7 @@ const clickCard = async (label) => {
 const base = await measure();
 expect(base.skin === "hig" && base.density === "normal", `起点应为默认配色+标准间距（skin=${base.skin} density=${base.density}）`);
 expect(base.spaceRoleField === "12px" && base.space5 === "12px", `标准间距令牌异常：field=${base.spaceRoleField} space5=${base.space5}`);
+expect(base.aside === "", `非跟随系统时标签行右侧不应出现解析结果，实际「${base.aside}」`);
 if (SHOT_SETTINGS) await page.screenshot({ path: SHOT_SETTINGS });
 
 // 四套配色逐个切：令牌、字号、控件高、面板几何都不许变
@@ -131,6 +161,8 @@ for (const name of ["石墨", "深海", "暖砂", "苔原"]) {
     .filter((k) => m[k] !== base[k])
     .map((k) => `${k}=${m[k]}≠${base[k]}`);
   expect(same.length === 0, `切到「${name}」后间距/字号变了：${same.join("，")}`);
+  const diffs = layoutDiff(base, m);
+  expect(diffs.length === 0, `切到「${name}」后设置弹窗几何变了：${diffs.join("；")}`);
   expect(m.skin === "brand", `切到「${name}」后 skin 应 brand，实际 ${m.skin}`);
 }
 await clickCard("默认");
@@ -147,6 +179,14 @@ for (const [label, scheme] of [["浅色", "light"], ["深色", "dark"], ["跟随
     .filter((k) => m[k] !== base[k])
     .map((k) => `${k}=${m[k]}≠${base[k]}`);
   expect(same.length === 0, `明暗「${label}/${scheme}」下间距/字号变了：${same.join("，")}`);
+  const diffs = layoutDiff(base, m);
+  expect(diffs.length === 0, `明暗「${label}/${scheme}」下设置弹窗几何变了：${diffs.join("；")}`);
+  if (label === "跟随系统") {
+    expect(m.aside === `当前解析：${scheme === "dark" ? "深色" : "浅色"}（系统偏好）`, `跟随系统解析结果应显示在标签行右侧，实际「${m.aside}」`);
+    if (SHOT_FOLLOW && scheme === "light") await page.screenshot({ path: SHOT_FOLLOW });
+  } else {
+    expect(m.aside === "", `非跟随系统（${label}）时不应显示解析结果，实际「${m.aside}」`);
+  }
 }
 await clickSeg("深色");
 await page.emulateMedia({ colorScheme: null });

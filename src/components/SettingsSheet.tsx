@@ -428,7 +428,10 @@ export function SettingsSheet({
     appearance: (
       <>
         <div className="settings-sec">
-          <Field label="明暗">
+          <Field
+            label="明暗"
+            aside={settings.brightness === "system" ? `当前解析：${modeLabel}（系统偏好）` : undefined}
+          >
             <Segmented
               value={settings.brightness}
               onChange={(value) => onPatch({ brightness: value })}
@@ -438,10 +441,6 @@ export function SettingsSheet({
                 { value: "system", label: "跟随系统", icon: <Icon name="display" size={14} /> },
               ]}
             />
-            {/* 跟随系统时把解析结果显示出来，否则用户点完看不出到底是浅还是深。 */}
-            {settings.brightness === "system" ? (
-              <div className="mode-resolve">当前解析：{modeLabel}（系统偏好）</div>
-            ) : null}
           </Field>
           <Field label="紧凑模式" hint="开启后界面间距收窄一档；与配色、明暗无关">
             <Segmented

@@ -822,3 +822,30 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 - HEIC 作为输入解码不做（白名单拒绝 gif/heic，面板标「会被拒」）；HEIC 输出的 EXIF / ICC 不保留、不缩放不旋转，与 AVIF 口径一致。
 - 紧凑模式只收窄间距，不改字号/圆角/控件高/行高；配色与明暗共用同一套尺度。
 - `scripts/setup-ui-check.mjs` 的测试名称与历史稿 `design/settings-modal.html` / `design/format-plan.html` 仍留旧 HIG 字样，不参与运行界面，未改。
+
+## 三十二、批 AO（P-112 跟随系统解析结果并入标签行 → 2.5.1）
+
+### 32.1 诉求与定性
+
+- 用户反馈：2.5.0 从「浅色 / 深色」切到「跟随系统」，设置窗口的行间距仍会变。
+- 复现：在 2.5.0 官方便携包上打开设置 › 外观与语言，明暗切「深色」时 `.settings-modal` 高 601px、「明暗」字段高 54px、「紧凑模式」字段 y=356；切「跟随系统」后 modal 高 629px、「明暗」字段高 83px、「紧凑模式」字段 y=371，下方整体下移 15–16px。
+- 根因不是间距令牌随明暗变，而是「跟随系统」在明暗分段控件下方多渲染了一行 `.mode-resolve`（「当前解析：浅色（系统偏好）」），把「明暗」字段撑高 29px；2.5.0 的 probe108 只比了令牌、字号与 modal 宽高，没比各字段矩形和 modal 高度，所以漏过。
+
+### 32.2 修法
+
+- `src/panels/shared.tsx`：`Field` 新增可选 `aside?: ReactNode`，渲染在 `<label>` 行右侧的 `.field-aside`；`label` 本身是 flex 行，aside 与标签同一行，不增加字段高度（11px 行高小于 label 的 12px×1.5=18px）。
+- `src/components/SettingsSheet.tsx`：把「跟随系统」的解析结果从 `.mode-resolve` 独立块移入 `Field aside`；文案仍为「当前解析：浅色/深色（系统偏好）」，非跟随系统时不渲染。
+- `src/styles.css`：删除 `.mode-resolve` 独立块样式，新增 `.field-aside`（`margin-left:auto`、`min-width:0`、fg2、caption 字号、`white-space:nowrap`、`overflow:hidden`、`text-overflow:ellipsis`）。
+- 测试与探针：`scripts/setup-ui-check.mjs` 新增 2 条断言（浅/深/跟随系统三态 modal/body/scroll/secs/fields 矩形全等；`.field-aside` 仅在跟随系统出现且文案匹配）；`design/audit/probe108-heic-spacing.mjs` 扩展 measure 到全设置几何并在四套配色与浅/深/跟随系统循环中逐项比对，新增 `--shot-follow`；`design/audit/probe19-followsys-shot.mjs` 改查 `.field-aside`。
+
+### 32.3 门禁与机侧验收
+
+- `tsc --noEmit` 与 `npm run build` 绿；`npm run test:list` 41 passed / 0 failed；`node scripts/setup-ui-check.mjs` 203 PASS / 0 FAIL。
+- `npm run ship` default=0 / skins=0（173.8 s，139/175 与 151/187 零漂移）；两段 `--judge` 后 `preview-seal --write` 重盖（head `aa924eb`，尺子 `4b0a63dcef09a921`，输入 80 个 `dd41a56060df`）；`check-preview-docs` 与 `check-version --tag v2.5.1` 通过。
+- 官方 `build:gpl`（tauri build 229 s）：portable 9,261,056 B / `85db14e48cfd5e9be0bec1db6750e3de3db16034c646a5a1732f128981efabe4`；msi 5,419,008 B / `babc7a16e2549f8759ffb61e52232882c02575ffc822cb334e9fa1e7e594bcb7`；setup 3,572,126 B / `cf8690a0f30fb02da239571f20b0e75f2ef070d8881e267f284b4afde1ee9328`。
+- 官方便携包逐字节副本上跑 probe108（1440×900，`visibleMs=0 fgKept=True`）：PASS 失败 0。切四套配色与浅 / 深 / 跟随系统时 modal / body / scroll / 全部 section 与 field 矩形全等；跟随系统时 `.field-aside` 文案随模拟系统明暗变化、非跟随系统时不显示；HEIC 产物仍为 37,252 B、ffprobe 仍解出 `codec_name=hevc`。
+
+### 32.4 本批不做（扩展核查结论）
+
+- 仅修明暗字段「跟随系统」说明行导致的高度变化；没有改间距令牌、字号、圆角或控件高。
+- `SettingsSheet` 其他字段没有随状态增减行，未改动。

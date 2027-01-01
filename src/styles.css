@@ -1664,6 +1664,17 @@ body.fl-marquee {
   align-items: center;
   gap: var(--ds-space-3);
 }
+/* 标签行右侧的只读状态（如「跟随系统」的解析结果）：贴在标签行内，
+   不新增一行，明暗/跟随系统切换时字段高度与下方各行位置不变。 */
+.field-aside {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--ds-color-text-2);
+  font-size: var(--ds-type-role-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .field > label .tag {
   font-size: var(--ds-type-role-caption);
   padding: 1px var(--ds-space-3);
@@ -2981,12 +2992,7 @@ input[aria-invalid="true"],
 .settings-pane .palette-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-/* 「跟随系统」的解析结果：11 号、fg2，紧贴分段控件下方 6px。 */
-.mode-resolve {
-  margin-top: var(--ds-space-2);
-  color: var(--ds-color-text-2);
-  font-size: var(--ds-type-role-caption);
-}
+/* 「跟随系统」的解析结果已并入标签行右侧（.field-aside），这里不再保留单独一行。 */
 /* 状态色样例：四枚只读 chip，12% 弱底 + 本色圆点，文字用正文色保证可读。 */
 .state-chips {
   display: flex;

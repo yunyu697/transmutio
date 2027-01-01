@@ -2069,6 +2069,53 @@ async function assertSettingsModal(page, add) {
       : `线索数 ${Math.min(...samples.map(clues))}~${Math.max(...samples.map(clues))}；底色 ΔL 最小 ${Math.min(...samples.map((s) => Math.abs(s.bgLumOn - s.bgLumNav))).toFixed(3)}`,
   );
 
+  /* 明暗/跟随系统切换不许改动设置弹窗几何（P-112）：
+     「跟随系统」的解析结果只能写在标签行右侧，不许新增一行把下面的字段顶下去。 */
+  await openPane("外观与语言");
+  const layoutSnapshot = () =>
+    page.evaluate(() => {
+      const r = (el) => {
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
+      };
+      const modal = document.querySelector(".settings-modal");
+      const body = document.querySelector(".settings-pane-body");
+      return {
+        modal: r(modal),
+        body: r(body),
+        scroll: body ? [body.scrollHeight, body.clientHeight, body.scrollWidth, body.clientWidth] : null,
+        secs: body ? [...body.querySelectorAll(".settings-sec")].map(r) : [],
+        fields: body
+          ? [...body.querySelectorAll(".settings-sec .field")].map((el) => [
+              el.querySelector("label")?.firstChild?.textContent?.trim() || "",
+              ...r(el),
+            ])
+          : [],
+      };
+    });
+  const layouts = {};
+  for (const label of ["浅色", "深色", "跟随系统"]) {
+    await page.locator(".settings-pane-body .segmented button").filter({ hasText: new RegExp(`^${label}$`) }).first().click();
+    await page.waitForTimeout(150);
+    layouts[label] = await layoutSnapshot();
+  }
+  const baseLayout = JSON.stringify(layouts["浅色"]);
+  add(
+    "切换浅色/深色/跟随系统不改变设置弹窗与字段几何",
+    JSON.stringify(layouts["深色"]) === baseLayout && JSON.stringify(layouts["跟随系统"]) === baseLayout,
+    `浅色 ${JSON.stringify(layouts["浅色"])}；深色 ${JSON.stringify(layouts["深色"])}；跟随系统 ${JSON.stringify(layouts["跟随系统"])}`,
+  );
+  const asideInfo = await page.evaluate(() => {
+    const els = [...document.querySelectorAll(".settings-pane-body .field-aside")];
+    return { count: els.length, text: els[0]?.textContent?.trim() || "" };
+  });
+  add(
+    "跟随系统的解析结果显示在字段标签行内",
+    asideInfo.count === 1 && /^当前解析：(浅色|深色)（系统偏好）$/.test(asideInfo.text),
+    `count=${asideInfo.count} text=${asideInfo.text}`,
+  );
+
   /* 键盘：ArrowDown 从当前项移到下一项；Esc 关闭。 */
   await page.locator('.settings-nav [role="tab"]').first().click();
   await page.keyboard.press("ArrowDown");

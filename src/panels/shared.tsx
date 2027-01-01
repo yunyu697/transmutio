@@ -575,6 +575,7 @@ export function Field({
   tone,
   hint,
   help,
+  aside,
   children,
 }: {
   label: string;
@@ -584,6 +585,8 @@ export function Field({
   hint?: string;
   /** 要解释的「为什么 / 边界」：收进标签后的问号，不进版面（U-97，同一结论不在屏幕上出现两次）。 */
   help?: string;
+  /** 标签行右侧的只读状态：与标签同一行，不额外占高度（避免切换设置状态时撑动下方字段）。 */
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   const tagClass = tone ? `tag ${tone}` : tag === "硬编" ? "tag hw" : "tag";
@@ -593,6 +596,7 @@ export function Field({
         {label}
         {tag ? <span className={tagClass}>{tag}</span> : null}
         {help ? <Help>{help}</Help> : null}
+        {aside ? <span className="field-aside">{aside}</span> : null}
       </label>
       {children}
     </div>
