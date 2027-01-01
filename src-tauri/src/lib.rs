@@ -537,6 +537,15 @@ async fn open_job_log(app: AppHandle, id: String) -> Result<(), String> {
         .map_err(|e| format!("打开日志失败：{e}"))
 }
 
+/// 直接编码类命令的输出目录：`@source` 与空串都是「写回源目录」（None），
+/// 与任务调度里的哨兵一致；其它非空值按自定义目录交给后端校验。
+fn direct_output_dir(output_dir: Option<String>) -> Option<String> {
+    output_dir.filter(|d| {
+        let t = d.trim();
+        !t.is_empty() && t != "@source"
+    })
+}
+
 #[tauri::command]
 async fn encode_avif(
     files: Vec<String>,
@@ -544,7 +553,8 @@ async fn encode_avif(
     output_dir: Option<String>,
 ) -> Result<Vec<avif::AvifResult>, String> {
     tokio::task::spawn_blocking(move || {
-        let dir = output_dir.as_deref().map(std::path::Path::new);
+        let resolved = direct_output_dir(output_dir);
+        let dir = resolved.as_deref().map(std::path::Path::new);
         avif::encode_batch(&files, &params, dir)
     })
     .await
@@ -558,7 +568,8 @@ async fn encode_heic(
     output_dir: Option<String>,
 ) -> Result<Vec<heic::HeicResult>, String> {
     tokio::task::spawn_blocking(move || {
-        let dir = output_dir.as_deref().map(std::path::Path::new);
+        let resolved = direct_output_dir(output_dir);
+        let dir = resolved.as_deref().map(std::path::Path::new);
         heic::encode_batch(&files, &params, dir)
     })
     .await
@@ -572,7 +583,8 @@ async fn write_exif(
     output_dir: Option<String>,
 ) -> Result<Vec<exif_write::ExifWriteResult>, String> {
     tokio::task::spawn_blocking(move || {
-        let dir = output_dir.as_deref().map(std::path::Path::new);
+        let resolved = direct_output_dir(output_dir);
+        let dir = resolved.as_deref().map(std::path::Path::new);
         exif_write::write_batch(&files, &fields, dir)
     })
     .await

@@ -196,6 +196,9 @@ expect((await startBtn.innerText()).includes("开始转 HEIC"), `底栏按钮不
 await startBtn.click();
 await page.waitForTimeout(3500);
 const resultText = (await page.locator(".wb-main").innerText()).replace(/\s+/g, " ");
+const footerText = (await page.locator(".bottombar").innerText()).replace(/\s+/g, " ");
+expect(/OK\s*·/.test(resultText) && /heic-样本\.heic/.test(resultText), `结果条没报 OK 与产物路径：${resultText.slice(-240)}`);
+expect(/1\/1\s*成功/.test(footerText), `底栏没报 1/1 成功：${footerText.slice(-160)}`);
 expect(fs.existsSync(expectOut), `没有产出 ${expectOut}`);
 let heicBytes = 0;
 if (fs.existsSync(expectOut)) {
@@ -212,7 +215,6 @@ if (fs.existsSync(expectOut)) {
     expect(/codec_name=hevc/.test(probed) && /width=/.test(probed), `ffprobe 独立解码失败：${probed.replace(/\s+/g, " ")}`);
   }
 }
-expect(/1\/1\s*成功/.test(resultText), `界面结果没报 1/1 成功：${resultText.slice(-240)}`);
 if (SHOT) await page.screenshot({ path: SHOT });
 
 console.log(`\n${fails.length ? "FAIL" : "PASS"} HEIC + 间距两档 6 段断言 · 失败 ${fails.length}`);
