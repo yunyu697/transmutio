@@ -4852,7 +4852,7 @@ dependencies = [
 
 [[package]]
 name = "transmutio"
-version = "2.3.8"
+version = "2.3.9"
 dependencies = [
  "arboard",
  "base64 0.22.1",
