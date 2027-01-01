@@ -672,3 +672,22 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 - 不改 `AvifPlan` / `ExifPlan` 的黑底 `.fp-*` 卡（共用规则零改动）。
 - 不合批修 P-102（全部 error 时主区空白）与 P-104（便携全新解压首启 `instance.json` 写失败导致首启内第二实例转交丢文件）——两者各自单独一批出包，本批只登记事实读数与根因。
 - 不把叠加缩放算子的「最长边」语义改成非预设自定义值（参数栏沿用既有 `<select>` 预设档）。
+
+## 二十六、批 AI（P-104 便携首启单实例握手修复 → 2.3.7）
+
+### 26.1 缺陷与定性
+
+- 2.3.6 终包在全新解压目录首启实测：进程在回环端口监听，但 `data\instance.json` 缺失（实测 `data` 目录 CreationTime 7:42:38 晚于 `serve` 执行，目录由后续 `window_chrome::apply_saved_chrome` 的 `create_dir_all` 建出）。代码顺序：`lib.rs` 的 `instance::serve`（`instance.rs` 写 `instance.json` 前无 `create_dir_all`，失败仅 `eprintln`）早于 `window_chrome::apply_saved_chrome`。
+- 后果：首启会话内第二实例 `instance::forward` 读不到握手文件返回 `false`，`lib.rs` 不看返回值直接 `return`，第二实例正常退出、进程数 1、页数 1、带进来的 `open_paths` 全部丢失。目录已存在（二次启动起）则正常。
+
+### 26.2 修法
+
+- `instance::serve`：绑 `127.0.0.1:0` 拿端口后先 `std::fs::create_dir_all(&data_root)`，失败即 `return` 不起回环服务；随后写 `instance.json`，写失败同样 `return`（不再留端口在听但无握手的半截实例）。
+- `instance::FORWARD_RETRY_BUDGET = 5 s` 与 `forward_with_retry(data_root, argv, budget)`：100 ms 步进重试 `forward`，覆盖首实例「已抢锁、握手未落盘」的毫秒窗口与陈旧握手覆写间隙。
+- `lib.rs` 未抢到互斥体分支：`forward_with_retry` 成功才 `return`；失败则 `eprintln` 提示后**继续在本进程建窗**，不调用 `serve`，`open_paths` 由前端首帧 `take_open_paths` 拉走入列。
+- 单测（`instance::tests` 由 3 条增至 6 条）：`serve_writes_hello_in_brand_new_nested_root`（两层不存在父目录，`serve` 后 `instance.json` 必在且 pid 匹配、`forward` 送达）、`forward_with_retry_waits_for_slow_start`（首实例晚 300 ms 起步仍成功投递）、`unwritable_root_fails_cleanly_for_fallback`（数据根被普通文件占位时 `serve` 不服务、重试按预算返回 `false` 走开窗兜底）。
+
+### 26.3 门禁与机侧验收
+
+- `cargo test --lib` 234 passed / 0 failed；`check-rust-style` 绿；`npm run build` 绿；`npm run ship` default=0 / skins=0（164.6 s，135/171 与 147/183 零漂移）；`check-preview-docs` version=2.3.7 绿；`check-version --tag v2.3.7` 通过。
+- 官方 `build:gpl`（tauri build 234 s）便携包逐字节副本放全新目录首启：`data\instance.json` 立即生成且 pid 与进程一致；**首启会话内** `probe59-single.mjs` PASS 4/4（0→1 行、合计 1 张、进程 1、页 1、screenX=-7994），全程屏幕外 `visibleMs=0 fgKept=True`。
