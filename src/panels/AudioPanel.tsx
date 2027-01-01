@@ -22,7 +22,7 @@ import {
   formatProbeNotice,
 } from "../lib/formats";
 import { Icon } from "../components/Icon";
-import { EmptyHint, EMPTY_TEXT } from "../components/EmptyHint";
+import { EmptyHint, EMPTY_TEXT, UNUSABLE_TEXT } from "../components/EmptyHint";
 import { Help } from "../components/Help";
 import { PresetBlock } from "../components/PresetBlock";
 import { EditStage, wavePath, type StageSpec } from "../components/EditStage";
@@ -184,6 +184,8 @@ function AudioTranscode({
 
   // —— 编辑台：变速的预览目的不是顺序也不是叠加，而是「变完还有多长」——
   const usable = files.filter((file) => !file.error && (file.durationSec ?? 0) > 0);
+  /** P-105：清单里加了文件但一个都排不出预览（读不出时长 / 0 字节）时，不能拿空态那句叫人再拖。 */
+  const allUnusable = files.length > 0 && usable.length === 0;
   const speedPreview = methodId === "audio-speed" && editing;
   const volumePreview = methodId === "audio-volume" && editing && usable.length > 0;
   const waves = useAudioPeaks(
@@ -354,8 +356,12 @@ function AudioTranscode({
         {stageSpec || volumePreview || (editing && usable.length) ? null : (
           <EmptyHint
             icon="audio"
-            text={EMPTY_TEXT}
-            help="加进音频后：变速给「原长 → 变速后」两条轨，音量给一根电平尺（多响、会不会被削），其余方法按列表逐个处理、可逐行撤掉。"
+            text={allUnusable ? UNUSABLE_TEXT : EMPTY_TEXT}
+            help={
+              allUnusable
+                ? "清单里的文件读不出时长（空壳音频或 0 字节），排不了「原长 → 变速后」与电平尺，也不画在清单里；从主区右键菜单「清空清单」清掉后再加入能读的音频。"
+                : "加进音频后：变速给「原长 → 变速后」两条轨，音量给一根电平尺（多响、会不会被削），其余方法按列表逐个处理、可逐行撤掉。"
+            }
           />
         )}
       </div>
