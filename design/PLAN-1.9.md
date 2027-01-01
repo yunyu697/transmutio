@@ -765,3 +765,31 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 
 - 新登记 P-107：混流面板拖入文件夹时，文件夹按「无扩展名」并进第一个（视频）清单展开，里面的音频仍被跳过——要文件夹预展开后再按扩展名分拣，得改窗口级拖放路由的展开口径，另批处理。
 - 混流两路一次只认第一条可用文件（`find(!error)`），多拖进来的条目计入右键计数并一起清空，但不参与混流；与旧行为一致，未改。
+
+## 三十、批 AM（P-107 混流拖入文件夹先展开再分拣 → 2.4.0）
+
+### 30.1 缺陷与定性
+
+- P-107 原登记：`video-mux` 的 `MuxPanel` 拖入**文件夹**时，文件夹没有扩展名，2.3.10 的拖放分拣把它并进第一个（视频）清单展开，里面的音频仍被判「不受支持」跳过；混流面板拖文件夹凑不齐音轨。
+- 2.3.10 旧包机侧复核（探针 `probe107-mux-folder.mjs`，临时目录现造三个文件夹）：拖入含 `clip.mp4` + `track.wav` 的混合文件夹后底栏是「视频 clip.mp4 · 未选音频 · 时长 3 s」，告警条「来自 1 个文件夹；已跳过 1 个不受支持的文件」，右键「清空清单」只报「1 条」；只含 `track.wav` 的音频文件夹整包被并进视频清单后全跳过，底栏「未选视频 · 未选音频」，右键清空 `disabled`。
+- 同根顺带：清空清单后上一批拖入的告警条仍留在主区顶部（旧包 B2 段「清空后告警条还在」FAIL），与空清单对不上。
+
+### 30.2 修法
+
+- `src/lib/fileDropTarget.ts`：新增 `DropExpandedPaths`（`files / directories / truncated`）与 `DropExpander` 类型；`DropController.addPaths` 签名加第三参 `pre?: DropExpandedPaths`；`routeDrop(paths, point, expand?)` 在「多队列且至少一个队列声明 `extensions` 且有 `expand`」时先用 `expand(paths)` 展开，再 `partitionDropPaths(expanded.files, controllers)` 按扩展名分拣已展开文件；每批把 `{ files: batch.paths, directories: i === 0 ? expanded.directories : 0, truncated: i === 0 ? expanded.truncated : false }` 交给对应控制器（目录计数与截断只挂第一批，避免两路各报一遍）；`expanded.files` 为空时回退 `controllers[0].addPaths(paths)` 重走原展开照旧报「文件夹里没有文件」。单队列或未声明 `extensions` 行为不变。
+- `src/panels/shared.tsx`：`MediaFilesController.addPaths` 与 `useMediaFiles` 的 `addPaths` 加 `pre?` 参数，实现改为 `const expanded = pre ?? (await api.expandDirs(paths))`（路由层已展开就不再重复展开）；窗口拖放桥调 `routeDrop(payload.paths, point, (list) => api.expandDirs(list))`；`clear()` 一并 `setNotice(null)`，清空后不再残留上一批拖入的告警。
+- `tests/file-list.test.mjs` 新增 2 条单测（多队列按扩展名分拣时文件夹先展开再分、目录计数只挂第一批；只有空文件夹仍交默认队列重走展开），39 → 41 条。
+- 版本 2.3.10 → 2.4.0：`check-version` 规则 patch 段上限 10，不能写 2.3.11，顺延 minor 段；功能级别仍是缺陷修复。
+- 新增机侧探针 `design/audit/probe107-mux-folder.mjs`（五段 B0–B4，见 30.3）。
+
+### 30.3 门禁与机侧验收
+
+- `tsc --noEmit`、`npm run build` 绿；`npm run test:list` 41 passed / 0 failed（原 39 + 新增 2）；`npm run ship` default=0 / skins=0（165.7 s，135/171 与 147/183 零漂移）；`check-preview-docs` 快照 version=2.4.0 绿；`check-version --tag v2.4.0` 通过；`preview-seal` 重盖（head `402f4b4`，尺子 `bf3c0e56aee588a3`，输入 79 个 `335bbb04f46d`）。
+- 官方 `build:gpl`（tauri build 229 s）：portable 8,418,304 B / `e7a6475929a95f3c1a05716d75ba95eb906c7d1f927bd7e0031582fd4c5b9fc9`、msi 5,029,888 B / `30d816a0d39682bc139f3c29767c1e7985443e9e94a3fcba57147436016c0ed3`、setup 3,277,307 B / `ff1dcec3cb6e3c634229aef287885b7e0fc5e02aaf56c621beca47aba422c0b9`。
+- 官方便携包逐字节副本（`e7a64759…2c5b9fc9` + 9 B `Transmutio.portable`）机侧跑 `design/audit/probe107-mux-folder.mjs`（1440×900，`visibleMs=0 fgKept=True`）：B0 起点空态「替换 / 添加音轨」→ B1 拖混合文件夹（预览台出现、底栏「视频 clip.mp4 · 音频 track.wav · 时长 3 s」、告警条只「来自 1 个文件夹」不含「已跳过」、右键清空「2 条」可点）→ B2 右键清空两路一起清回空态、告警条消失 → B3 拖音频文件夹（底栏「未选视频 · 音频 track.wav」、告警条只「来自 1 个文件夹」、右键清空「1 条」）→ B4 拖空文件夹（仍空态、告警条「来自 1 个文件夹；文件夹里没有文件」、右键清空禁用），**五段全绿（失败 0）**。会红反证：同探针 2.3.10 旧包（`b0f6f3b7…d89c87c0a7`）FAIL 10 条（B1 缺音频 + 判「已跳过 1 个不受支持的文件」+ 清空只报 1 条；B2 清空后告警条残留；B3 音频文件夹没进清单、被跳过、清空禁用）。
+- 机侧原图一张（2854×1730，DPR 2，浅色，混合文件夹两路齐全态）随发版交付。
+
+### 30.4 本批不做（扩展核查结论）
+
+- 混流两路一次只认第一条可用文件（`find(!error)`），多拖进来的条目计入右键计数并一起清空，但不参与混流；与旧行为一致，未改。
+- 同一面板一次拖入多个文件夹时，目录计数按一次展开的总数合并成「来自 N 个文件夹」，不逐个目录分行。
