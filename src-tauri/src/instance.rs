@@ -83,11 +83,19 @@ where
             return;
         }
     };
+    // 全新解压首启时数据根目录还没被任何模块建出来：写握手文件前必须先建目录，
+    // 否则 std::fs::write 报 NotFound 后留下「端口在听但 instance.json 不存在」的半截实例。
+    if let Err(e) = std::fs::create_dir_all(&data_root) {
+        eprintln!("[instance] 创建数据根目录失败，单实例转交不可用：{e}");
+        return;
+    }
     let pid = std::process::id();
     let hello = serde_json::json!({ "pid": pid, "port": port });
     if let Err(e) = std::fs::write(hello_path(&data_root), hello.to_string()) {
-        // 写不进去只丢「转交」能力，不影响自己运行。
-        eprintln!("[instance] 写握手文件失败：{e}");
+        // 写不进握手文件的实例不会被后起的实例找到；宁可本进程不起回环服务，
+        // 也不要让后续实例对着无握手的锁空转（它们会走转交失败兜底建窗，不丢文件）。
+        eprintln!("[instance] 写握手文件失败，单实例转交不可用：{e}");
+        return;
     }
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -142,9 +150,40 @@ pub fn forward(data_root: &Path, argv: &[String]) -> bool {
     ack.trim() == "ok"
 }
 
+/// 次实例等待首实例握手就绪的总预算：正常写盘毫秒级完成，给慢盘/并发启动留余量。
+pub const FORWARD_RETRY_BUDGET: Duration = Duration::from_secs(5);
+
+/// 带重试的转交：覆盖「首实例刚抢到互斥锁、instance.json 还没落盘」的毫秒级窗口，
+/// 以及读到的陈旧握手文件尚未被首实例覆写的短暂间隙。
+pub fn forward_with_retry(data_root: &Path, argv: &[String], budget: Duration) -> bool {
+    let start = std::time::Instant::now();
+    loop {
+        if forward(data_root, argv) {
+            return true;
+        }
+        if start.elapsed() >= budget {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    fn unique_temp_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!(
+            "transmutio-inst-{tag}-{}-{nanos}",
+            std::process::id()
+        ))
+    }
 
     #[test]
     fn mutex_name_is_stable_and_case_insensitive() {
@@ -168,5 +207,77 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         assert!(!forward(&dir, &["x".into()]));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serve_writes_hello_in_brand_new_nested_root() {
+        let base = unique_temp_dir("fresh");
+        // 多层父目录全都不预建：模拟便携包全新解压首启。
+        let root = base.join("parent-not-made").join("data");
+        assert!(!root.exists());
+        let (tx, rx) = mpsc::channel::<Vec<String>>();
+        serve(root.clone(), move |args| {
+            let _ = tx.send(args);
+        });
+        let raw = std::fs::read_to_string(hello_path(&root)).expect("首启后握手文件必须已写出");
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(
+            v.get("pid").and_then(|p| p.as_u64()),
+            Some(u64::from(std::process::id()))
+        );
+        let port = v.get("port").and_then(|p| p.as_u64()).unwrap_or(0);
+        assert!(port > 0);
+        assert!(forward(&root, &["pic-a.png".into()]));
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(3)).ok(),
+            Some(vec!["pic-a.png".to_string()])
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn forward_with_retry_waits_for_slow_start() {
+        let root = unique_temp_dir("retry");
+        let delayed = root.clone();
+        let (done_tx, done_rx) = mpsc::channel::<Vec<String>>();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            serve(delayed, move |args| {
+                let _ = done_tx.send(args);
+            });
+        });
+        let t0 = Instant::now();
+        assert!(forward_with_retry(
+            &root,
+            &["pic-b.png".into()],
+            Duration::from_secs(5)
+        ));
+        assert!(t0.elapsed() < Duration::from_secs(5));
+        assert_eq!(
+            done_rx.recv_timeout(Duration::from_secs(3)).ok(),
+            Some(vec!["pic-b.png".to_string()])
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unwritable_root_fails_cleanly_for_fallback() {
+        let base = unique_temp_dir("blocked");
+        std::fs::create_dir_all(&base).unwrap();
+        // 用一个普通文件占住数据根路径：create_dir_all 必失败，模拟权限/磁盘写不进。
+        let fake_root = base.join("data-as-file");
+        std::fs::write(&fake_root, b"not a directory").unwrap();
+        serve(fake_root.clone(), |_| {
+            panic!("unwritable root must not serve loopback")
+        });
+        assert!(!hello_path(&fake_root).exists());
+        let t0 = Instant::now();
+        assert!(!forward_with_retry(
+            &fake_root,
+            &["pic-c.png".into()],
+            Duration::from_millis(300)
+        ));
+        assert!(t0.elapsed() < Duration::from_secs(3));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

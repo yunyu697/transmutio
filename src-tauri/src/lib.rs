@@ -672,10 +672,19 @@ pub fn run(open_paths: Vec<String>) {
             if let Some(root) = paths::early_data_root() {
                 if instance::claim(&root) {
                     portable_instance = Some(root);
-                } else {
-                    // 同一份数据已经有实例：把这次带进来的文件递过去，自己不开窗口。
-                    instance::forward(&root, &open_paths);
+                } else if instance::forward_with_retry(
+                    &root,
+                    &open_paths,
+                    instance::FORWARD_RETRY_BUDGET,
+                ) {
+                    // 同一份数据已经有实例且转交成功：文件已递过去，自己不开窗口。
                     return;
+                } else {
+                    // 转交失败（握手未落盘超时、旧残留端口已死或首实例写握手失败）：
+                    // 绝不静默退出把 open_paths 丢掉——本进程不启动回环 serve，
+                    // 继续走建窗流程，open_paths 由前端首帧 take_open_paths 拉走入列。
+                    // 宁可多开一窗，也不能把用户双击/拖来的文件吞掉。
+                    eprintln!("[instance] 转交到已有实例失败，改为在本实例窗口打开传入文件");
                 }
             }
         } else {
