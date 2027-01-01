@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, type BatchRenameResult, type MediaInfo } from "../lib/api";
-import { registerDropController, routeDrop } from "../lib/fileDropTarget";
+import { registerDropController, routeDrop, type DropExpandedPaths } from "../lib/fileDropTarget";
 import { expandNotes } from "../lib/openFiles";
 import { registerSurface } from "../lib/surfaceMenu";
 import { moveBlock, sortEntries, type SortDir, type SortKey } from "../lib/fileQueue";
@@ -42,7 +42,8 @@ export interface MediaFilesController {
   /** 重复拖入的路径 + 触发令牌（供列表闪烁提示）。 */
   duplicatePaths: string[];
   duplicateToken: number;
-  addPaths: (paths: string[], at?: number) => Promise<void>;
+  /** `pre`：路由层已经展开好的文件与目录计数（多队列按类型分拣时传入），自己不再重复展开。 */
+  addPaths: (paths: string[], at?: number, pre?: DropExpandedPaths) => Promise<void>;
   pick: () => Promise<MediaInfo[]>;
   remove: (path: string) => void;
   removeMany: (paths: string[]) => void;
@@ -95,7 +96,7 @@ function startWindowDropBridge() {
           payload.position == null
             ? null
             : { x: payload.position.x / ratio, y: payload.position.y / ratio };
-        void routeDrop(payload.paths, point);
+        void routeDrop(payload.paths, point, (list) => api.expandDirs(list));
       });
     } catch {
       // 订阅失败时允许下次挂载重试。
@@ -145,12 +146,13 @@ export function useMediaFiles(
   }, []);
 
   const addPaths = useCallback(
-    async (paths: string[], at?: number) => {
+    async (paths: string[], at?: number, pre?: DropExpandedPaths) => {
       if (!paths.length) return;
       setBusy(true);
       try {
         // 拖进来的可能是文件夹（P-37）：先展开成文件列表，再走既有的探测与按方法过滤。
-        const expanded = await api.expandDirs(paths);
+        // 多队列按类型分拣时路由层已展开好（P-107），直接用传进来的结果，不再重复展开。
+        const expanded = pre ?? (await api.expandDirs(paths));
         const seen = new Set(filesRef.current.map((f) => f.path));
         let skipped = 0;
         let added = 0;
@@ -236,6 +238,8 @@ export function useMediaFiles(
     commitAdded([]);
     setSort(null);
     setDuplicatePaths([]);
+    // 清空清单后，上一批拖入留下的「来自 N 个文件夹 / 已跳过 N 个…」不再对应当前清单，一起收掉。
+    setNotice(null);
   }, [commitFiles, commitAdded]);
 
   /** 拖动排序：选中项整理成连续块整体插入。 */

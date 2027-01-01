@@ -14,9 +14,18 @@
 
 export type DropPoint = { x: number; y: number };
 
+/** 文件夹展开结果（与 `api.expandDirs` 同形）：路由层先展开一次，再按类型分拣。 */
+export interface DropExpandedPaths {
+  files: string[];
+  directories: number;
+  truncated: boolean;
+}
+
+export type DropExpander = (paths: string[]) => Promise<DropExpandedPaths>;
+
 export type DropController = {
   id: string;
-  addPaths: (paths: string[], at?: number) => void | Promise<void>;
+  addPaths: (paths: string[], at?: number, pre?: DropExpandedPaths) => void | Promise<void>;
   /**
    * 这个队列认哪些扩展名（小写、不带点）。同一面板同时挂多个队列、又没有列表视图
    * 命中拖放坐标时（如混流的视频清单 + 音频清单），按扩展名把文件分给对应队列。
@@ -113,7 +122,11 @@ export function partitionDropPaths(
 }
 
 /** 把一次系统拖放投递给命中的队列；没有任何队列时返回 false。 */
-export async function routeDrop(paths: string[], point: DropPoint | null): Promise<boolean> {
+export async function routeDrop(
+  paths: string[],
+  point: DropPoint | null,
+  expand?: DropExpander,
+): Promise<boolean> {
   if (!controllers.length) return false;
   if (point) {
     for (let i = layers.length - 1; i >= 0; i -= 1) {
@@ -126,6 +139,27 @@ export async function routeDrop(paths: string[], point: DropPoint | null): Promi
         return true;
       }
     }
+  }
+  // 多队列按类型分拣时，文件夹要先展开再分：文件夹本身没有扩展名，直接分会被整个并进第一个队列。
+  const routedByKind = controllers.length > 1 && controllers.some((item) => item.extensions?.length);
+  if (routedByKind && expand) {
+    const expanded = await expand(paths);
+    if (expanded.files.length === 0) {
+      // 只有空文件夹（或拖到不存在的路径）：交给默认队列重走原有展开，照旧报「文件夹里没有文件」。
+      await controllers[0].addPaths(paths, undefined);
+      return true;
+    }
+    const batches = partitionDropPaths(expanded.files, controllers);
+    for (let i = 0; i < batches.length; i += 1) {
+      const batch = batches[i];
+      // 「来自 N 个文件夹 / 截断」只挂第一批，避免两路各报一遍同一句。
+      await batch.controller.addPaths(batch.paths, undefined, {
+        files: batch.paths,
+        directories: i === 0 ? expanded.directories : 0,
+        truncated: i === 0 ? expanded.truncated : false,
+      });
+    }
+    return true;
   }
   for (const batch of partitionDropPaths(paths, controllers)) {
     await batch.controller.addPaths(batch.paths, undefined);

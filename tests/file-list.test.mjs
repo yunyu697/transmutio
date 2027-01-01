@@ -338,3 +338,59 @@ test("多列表：按扩展名分拣时谁都不认的文件并进第一个队�
   assert.deepEqual(video, [["/note.txt"]]);
   assert.deepEqual(audio, [["/track.wav"]]);
 });
+
+test("多列表：按扩展名分拣时文件夹先展开再分，目录计数只挂第一批（混流拖文件夹）", async () => {
+  resetDropRegistry();
+  const video = [];
+  const audio = [];
+  registerDropController({
+    id: "mux-video",
+    extensions: ["mp4"],
+    addPaths: (paths, at, pre) => video.push({ paths, pre }),
+  });
+  registerDropController({
+    id: "mux-audio",
+    extensions: ["wav"],
+    addPaths: (paths, at, pre) => audio.push({ paths, pre }),
+  });
+  const expand = async () => ({
+    files: ["/pack/clip.mp4", "/pack/track.wav", "/pack/readme.txt"],
+    directories: 1,
+    truncated: false,
+  });
+
+  assert.equal(await routeDrop(["/pack"], { x: 900, y: 900 }, expand), true);
+  assert.deepEqual(video, [
+    {
+      paths: ["/pack/clip.mp4", "/pack/readme.txt"],
+      pre: { files: ["/pack/clip.mp4", "/pack/readme.txt"], directories: 1, truncated: false },
+    },
+  ]);
+  assert.deepEqual(audio, [
+    {
+      paths: ["/pack/track.wav"],
+      pre: { files: ["/pack/track.wav"], directories: 0, truncated: false },
+    },
+  ]);
+});
+
+test("多列表：按扩展名分拣时只有空文件夹仍交给默认队列重走展开", async () => {
+  resetDropRegistry();
+  const video = [];
+  const audio = [];
+  registerDropController({
+    id: "mux-video",
+    extensions: ["mp4"],
+    addPaths: (paths, at, pre) => video.push({ paths, pre }),
+  });
+  registerDropController({
+    id: "mux-audio",
+    extensions: ["wav"],
+    addPaths: (paths, at, pre) => audio.push({ paths, pre }),
+  });
+  const expand = async () => ({ files: [], directories: 1, truncated: false });
+
+  assert.equal(await routeDrop(["/empty"], { x: 1, y: 1 }, expand), true);
+  assert.deepEqual(video, [{ paths: ["/empty"], pre: undefined }]);
+  assert.deepEqual(audio, []);
+});
