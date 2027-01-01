@@ -716,3 +716,26 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 - 音频面板三处（`AudioPanel.tsx` 主方法、`AudioMergePanel`、`AudioTrimPanel`）全 error 时落的是 `EmptyHint(EMPTY_TEXT)` 空态文案（有提示不空白、但指向「拖进窗口」失准），新登记 P-105 待开工，不并入本批。
 - 视频面板（`files.length` 即铺 `FileTable`）与拼图 / EXIF / AVIF 面板（`files.length` 即铺各自预览卡）全 error 时不空白，本批不动。
 - 混合清单（部分 error + 部分可用）时坏条目不显示、底栏按总数计的行为本批不动。
+
+## 二十八、批 AK（P-105 音频主区读不出时长回退 → 2.3.9）
+
+### 28.1 缺陷与定性
+
+- P-105 原登记按代码读判「音频三处 `AudioPanel` 主方法 / `AudioMergePanel` / `AudioTrimPanel` 在清单非空且全为 error 文件时落 `EmptyHint(EMPTY_TEXT)`」。机侧复核发现：0 字节 / 乱码的 `.mp3` / `.mp4` 经 `probe_files` 得 `kind=other`（`probe.rs` 0 字节提前返回、ffprobe 失败不写 kind），前端 `useMediaFiles.addPaths` 按 `kinds.includes(info.kind)` 过滤直接跳过并出跳过告警，根本不进清单——「清单非空且全 error」在音频 / 视频面板不可达。
+- 实际可达现场：`AudioPanel.tsx` 主方法的 `usable` 要求 `!error && durationSec > 0`。一个 44 字节空壳 WAV（合法 RIFF/WAVE 头、`data` 块长度 0）经 ffprobe 识别为 `audio`、无 error、无 `duration`，干净进清单但 `usable.length === 0`；`audio-aac` / `audio-speed` / `audio-volume` 三方法主区落到 `EmptyHint(EMPTY_TEXT)`「把文件拖进窗口…」，与清单里已有文件的事实相反。
+- 2.3.8 旧包机侧反证（`probe105` 首版按 0 字节 mp3 拖入）：三个音频方法 `warns=0` 但清单实际为空（右键「清空清单」disabled），说明坏文件是被跳过而非入列；改用空壳 WAV 后旧包 `tips=1`、`297x18`、`stages=0`、文案仍是空态那句，三方法全红。
+
+### 28.2 修法
+
+- 仅改 `AudioPanel.tsx` 主方法：新增 `allUnusable = files.length > 0 && usable.length === 0`；兜底 `EmptyHint` 的 `text` 改为 `allUnusable ? UNUSABLE_TEXT : EMPTY_TEXT`，问号同步：读不出时长（空壳音频或 0 字节）排不了「原长 → 变速后」与电平尺、不画在清单里、出口是主区右键菜单「清空清单」（`App.tsx openSurfaceMenu` 既有能力，`fs.count > 0` 时可点）。空态 / 正常编辑台行为不变。
+- `AudioMergePanel`、`AudioTrimPanel` 与 `CompositePanels` 视频合并 / 视频转 GIF 的同族兜底不改：其 `usable` 只过滤 `error`，入列文件必无 error（有 error 的都被挡在列外），该分支不可达。
+
+### 28.3 门禁与机侧验收
+
+- `tsc --noEmit`、`npm run build`、`npm run test:list`（37 passed）绿；`npm run ship` default=0 / skins=0（166.1 s，135/171 与 147/183 零漂移）；`check-preview-docs` 快照 version=2.3.9 绿；`check-version --tag v2.3.9` 通过；`preview-seal` 重盖（head `6cbfedf`）。
+- 官方 `build:gpl`（tauri build 208 s）；官方便携包逐字节副本机侧跑 `design/audit/probe105-all-error.mjs`：三方法 PASS 3/3（`tips=1`、`333x18`、`stages=0`、`warns=0`、文案命中 `UNUSABLE_TEXT`、右键清空后回空态）；同探针 2.3.8 旧包 FAIL 3 条。机侧原图 1440×900 浅色一张随发版交付。
+
+### 28.4 本批不做（扩展核查结论）
+
+- 已登记 P-106：`video-mux` 的 `MuxPanel` 同时持有 `useMediaFiles("video")` 与 `useMediaFiles("audio")`，两者都向同一 `files` 槽登记 provider，后挂载的音频覆盖视频；主区右键菜单的「清空清单」与计数只作用在音频清单上，加错的视频没有右键移除入口（本批不动，另批处理）。
+- 0 字节 / 乱码音频与视频在添加阶段被跳过并出跳过提示，属预期行为，不补清单内坏行。

@@ -4,7 +4,7 @@
 `design/PLAN-1.9.md`；发版读数与取证在 `design/audit-report-1.5.2.md`、`design/audit-ledger.md`。
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
-统计：**待办 61 · 待开工 1 · 进行中 0 · 待验收 0 · 已完成 58 · 挂账 2**
+统计：**待办 62 · 待开工 1 · 进行中 0 · 待验收 0 · 已完成 59 · 挂账 2**
 
 ---
 
@@ -285,8 +285,16 @@ eadout-rules --self-test 一道并绿） |
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-105 | 音频面板（`AudioPanel.tsx` 主方法 / `AudioMergePanel` / `AudioTrimPanel`）在清单非空且全为读不出来的文件（`usable.length === 0`）时，主区落到 `EmptyHint` 的空态那句「把文件拖进窗口，或点右下「加入文件」」——文件已在清单里却叫用户再拖一次（有提示、不空白，属 P-102 同族文案失准；代码判据：`AudioPanel.tsx` 主方法 `stageSpec || volumePreview || (editing && usable.length) ? null : EmptyHint`，`usable` 过滤 `!file.error`） | 构造全 error 音频清单（0 字节 mp3 等），主区文案换成「清单里的文件都读不出来…」式回退并指回真实出口；机侧探针断言文案与可见性；单独一批出包 | 待开工 |
+| P-105 | 音频面板（`AudioPanel.tsx` 主方法 / `AudioMergePanel` / `AudioTrimPanel`）在清单非空且全为读不出来的文件（`usable.length === 0`）时，主区落到 `EmptyHint` 的空态那句「把文件拖进窗口，或点右下「加入文件」」——文件已在清单里却叫用户再拖一次（有提示、不空白，属 P-102 同族文案失准；代码判据：`AudioPanel.tsx` 主方法 `stageSpec || volumePreview || (editing && usable.length) ? null : EmptyHint`，`usable` 过滤 `!file.error`）。实机复核：0 字节 / 乱码音频被判 `kind=other` 跳过、不进清单；可达现场为 44 字节空壳 WAV（`kind=audio` 无 error 无时长）→ 主方法 `usable=0`，只改 `AudioPanel.tsx` 主方法 | 构造全 error 音频清单（0 字节 mp3 等），主区文案换成「清单里的文件都读不出来…」式回退并指回真实出口；机侧探针断言文案与可见性；单独一批出包 | 已完成（2.3.9，读数见第三十二节落地段） |
 
 **落地读数（2.3.8，P-102）**：代码改动——`EmptyHint.tsx` 新增 `UNUSABLE_TEXT = "清单里的文件都读不出来：右键清空后重新加入"`；`ImagePanel.tsx` 新增 `imageUsable`（当前方法下可用图数组）与 `allUnusable = files.length > 0 && imageUsable.length === 0`，主区分支改成「`stagedPreview` 时预览卡 → `allUnusable` 时 EmptyHint + UNUSABLE_TEXT（问号解释 0 字节/读不出画幅、这些条目不画在清单里、右键「清空清单」是出口）→ 无文件时空态 EMPTY_TEXT → 有可用图但非编辑态（队列相）维持空白」，空态/编辑态/队列态原有行为零改动。门禁：`tsc --noEmit` 绿、`npm run build` 绿、`npm run test:list` 37 passed / 0 failed、`npm run ship` default=0 / skins=0（165.2 s，135/171 与 147/183 零漂移）、`check-preview-docs` 绿（快照 version=2.3.8 hooks=28 cards=23 inputs=79）、`check-version --tag v2.3.8` 通过、`preview-seal` 重盖（head `d61523c`）。出包：官方 `build:gpl`（tauri build 233 s）portable 8,418,304 B / `9281636c0069fec55ae657cc2960b6e0f22cc93c464f3a61b1854d632ea7421e`、msi 5,029,888 B / `a70945c4cdd23b3d6396fa42a5eeae43ee14a08b2a8c5654fd2311958ee8e3b7`、setup 3,277,903 B / `7af6a992817933ecb2eeaaae46344d5693ae5d2c6a2339b2a70d0ac5abc26d1a`。机侧探针 `design/audit/probe102-all-error.mjs`（官方便携包逐字节副本 `928163…7421e`）：加入前空态那句 → 拖入 0 字节 PNG + 16 字节非图片 PNG → 图片六方法（转换/压缩/缩放/裁剪/水印/转 GIF）逐个 **PASS 6/6**：`tips=1`、`333x18`、`stages=0`、文案「清单里的文件都读不出来：右键清空后重新加入」、右键「清空清单」后可回到空态；窗口屏幕外 `visibleMs=0 fgKept=True`。会红反证：同探针对 2.3.7 旧包跑图片批量转换全红（`tips=0`、`0x0`、无问号，底栏只有「共 2 张」）。扩展核查：视频面板有文件即铺 FileTable、拼图/EXIF/AVIF 有文件即铺各自预览卡（均非空白）；音频三处全 error 时显示空态那句属同族文案失准，新登记 P-105 待开工，不并入本批。提交：`d61523c`（代码+版本 2.3.8）+ `4ed3ea9`（预览封印）+ 探针修正提交。
 
 - 2027-01-01 批 AJ 发版落地（2.3.8）：代码 commit `d61523c`（P-102）+ `4ed3ea9`（预览封印）+ `26e5f2f`（探针修正）+ `eda4083`（发版文档）+ `67e8abb`（Cargo.lock 2.3.8，28 道 pre-push 门禁全绿）；CI run 53084815806 success、预览冒烟（干净克隆）run 53084815855 success（均 `67e8abb`）；tag `v2.3.8` → Release 工作流 run 53085511591 success，Release `draft=False assets=23` https://github.com/yunyu697/transmutio/releases/tag/v2.3.8 ；官方便携分发 zip `Transmutio-GPL-2.3.8-portable-win-x64.zip`（4,130,771 B，外 sha256 `c1b843c7bed4fdddbd72390b1aae994bc211f55b9744570d17bd428cbf62e986`，内 `Transmutio-2.3.8-gpl-portable.exe` 8,418,304 B sha256 `9281636c0069fec55ae657cc2960b6e0f22cc93c464f3a61b1854d632ea7421e` 与官方 portable 一致，另含 9 B `Transmutio.portable`）上传 https://aka.doubaocdn.com/s/lLNmVuGsvQ 已 GET 核验（200、application/zip、4,130,771 B 与 sha 全等、解包 exe sha 全等）；机侧原图 1440×900 浅色（图片批量转换全 error 回退态）`p102-light.png` 174,006 B sha256 `ae22380538bc7024a6207dcc8a478edb762e3f6e6b26589439afda52c3eb25d8` 上传 https://aka.doubaocdn.com/s/9LL9OpNfiw 已 GET 核验（200、image/png、字节与 sha 全等）并交付。
+
+## 三十二、批 AK（音频主区读不出时长回退 → 2.3.9）
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-106 | `video-mux` 的 `MuxPanel` 同时持有 `useMediaFiles("video")` 与 `useMediaFiles("audio")`，两处都向同一 `files` 槽登记 provider，后挂载的音频覆盖视频；主区右键菜单的「清空清单」与条数只作用在音频清单上，加错的视频没有移除入口 | 主区右键菜单计数与清空覆盖视频 + 音频两张清单（或给视频行提供可见移除入口）；机侧探针断言加视频后右键可清空且计数一致；单独一批出包 | 待开工 |
+
+**落地读数（2.3.9，P-105）**：代码改动——`AudioPanel.tsx` 主方法新增 `allUnusable = files.length > 0 && usable.length === 0`，兜底 `EmptyHint` 文案改 `allUnusable ? UNUSABLE_TEXT : EMPTY_TEXT`，问号写清读不出时长（空壳音频或 0 字节）排不了「原长 → 变速后」与电平尺、不画在清单里、从主区右键菜单「清空清单」清掉后再加入；`AudioMergePanel` / `AudioTrimPanel` 与 `CompositePanels` 视频合并 / 视频转 GIF 的同族兜底经查不可达（0 字节 / 乱码媒体在添加阶段判 `kind=other` 被前端过滤跳过，只出跳过告警），不改。门禁：`tsc --noEmit` 绿、`npm run build` 绿、`npm run test:list` 37 passed / 0 failed、`npm run ship` default=0 / skins=0（166.1 s，135/171 与 147/183 零漂移）、`check-preview-docs` 绿（快照 version=2.3.9 hooks=28 cards=23 inputs=79）、`check-version --tag v2.3.9` 通过、`preview-seal` 重盖（head `6cbfedf`）。出包：官方 `build:gpl`（tauri build 208 s）portable 8,418,304 B / `ea6b3f3c50864adfaad3f9803979e8a914a7621367a962b46f52a340a3e89fd2`、msi 5,029,888 B / `b224ac902488265de5f59aaddbf95e9e894d8c86a987e991195d0a6e94a2b7a0`、setup 3,277,719 B / `de023a9f71143e58d00cdff64b8204bfc6d767a4a6f235831f1e598fe6752a3d`。机侧探针 `design/audit/probe105-all-error.mjs`（官方便携包逐字节副本 `ea6b3f…e89fd2`，44 字节空壳 WAV 经拖入事件进清单）：音频转码 / 变速与变调 / 音量标准化 **PASS 3/3**（加入前空态那句 → 拖入后 `tips=1`、`333x18`、`stages=0`、`warns=0`、文案「清单里的文件都读不出来：右键清空后重新加入」→ 右键「清空清单」回空态），窗口屏幕外 `visibleMs=0 fgKept=True`。会红反证：同探针对 2.3.8 旧包三方法 FAIL 3 条（文案仍是空态那句）。
