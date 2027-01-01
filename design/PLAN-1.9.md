@@ -739,3 +739,29 @@ A 案（文档）与 B 案（产品）本来互不相干，但都指向同一个
 
 - 已登记 P-106：`video-mux` 的 `MuxPanel` 同时持有 `useMediaFiles("video")` 与 `useMediaFiles("audio")`，两者都向同一 `files` 槽登记 provider，后挂载的音频覆盖视频；主区右键菜单的「清空清单」与计数只作用在音频清单上，加错的视频没有右键移除入口（本批不动，另批处理）。
 - 0 字节 / 乱码音频与视频在添加阶段被跳过并出跳过提示，属预期行为，不补清单内坏行。
+
+## 二十九、批 AL（P-106 混流双清单右键表面合并与拖放分拣 → 2.3.10）
+
+### 29.1 缺陷与定性
+
+- P-106 原登记：`video-mux` 的 `MuxPanel` 同时持有 `useMediaFiles("video")` 与 `useMediaFiles("audio")`，两处都向同一 `files` 槽登记右键表面，后挂载的音频覆盖视频；主区右键「清空清单」与计数只作用在音频清单，只拖一个视频时整项灰掉，加错的视频没有移除入口。
+- 2.3.9 旧包机侧复核：只拖入视频后右键菜单「清空清单」`disabled`、无条数 hint；两路齐全时 hint 仍是音频那条；菜单还挂着「按文件名排序 / 恢复添加顺序」两项（混流没有文件表格）。
+- 同根扩展：窗口级拖放路由 `routeDrop` 在没有任何列表视图命中时只投 `controllers[0]`（最早注册的视频清单）。拖入音频被判「已跳过 1 个不受支持的文件」，底栏停在「未选音频」；视频 + 音频一起拖入时音频同样被跳过、视频还报「1 个文件已在列表中」。空态问号里写的「能各自撤掉」兑现不了。
+
+### 29.2 修法
+
+- `MuxPanel` 的两路清单传 `useMediaFiles(kind, { surface: false })`，不再各自登记右键表面；由面板自己 `registerSurface("files", ...)` 登记合并表面：`count = 视频条数 + 音频条数`，`clear = video.clear() + audio.clear()`，`pick` 走既有 `addFiles` 两步选文件，`sortable: false`。
+- `FilesSurface` 新增可选 `sortable?: boolean`；`App.tsx` 主区右键菜单在 `sortable === false` 时不渲染「按文件名排序 / 恢复添加顺序」（其余面板不传，仍按原样渲染）。
+- `DropController` 新增可选 `extensions?: string[]`（`useMediaFiles` 按 `kinds` 的 `FILTERS` 扩展名并集注册）；`src/lib/fileDropTarget.ts` 新增 `dropExtOf` / `partitionDropPaths`：多队列且没有列表视图命中坐标时按扩展名分拣，视频进视频清单、音频进音频清单；谁都不认的路径（含文件夹）并进第一个队列照旧报「已跳过」；单队列或没有任何队列声明 `extensions` 时保持旧行为。
+- 混流空态问号改为如实说明：两个入口都在右下「加入文件」，也可以直接把视频和音频拖进窗口；加错了从主区右键菜单「清空清单」把视频和音频一起清掉再重新加入。
+- `tests/file-list.test.mjs` 新增 2 条拖放路由单测（同一批视频 + 音频各进各清单；不认识的文件并进第一个队列）。
+
+### 29.3 门禁与机侧验收
+
+- `tsc --noEmit`、`npm run build` 绿；`npm run test:list` 39 passed / 0 failed（原 37 + 新增 2）；`npm run ship` default=0 / skins=0（165.4 s，135/171 与 147/183 零漂移）；`check-preview-docs` 快照 version=2.3.10 绿；`check-version --tag v2.3.10` 通过；`preview-seal` 重盖（head `39090bd`）。
+- 官方 `build:gpl`（tauri build 217 s）；官方便携包逐字节副本机侧跑 `design/audit/probe106-mux-surface.mjs`：A0–A5 六段全绿（失败 0）；同探针 2.3.9 旧包 FAIL 18 条（右键清空 disabled、拖音频被跳过、一起拖入音频被跳过、只拖视频清不掉）。机侧原图一张随发版交付。
+
+### 29.4 本批不做（扩展核查结论）
+
+- 新登记 P-107：混流面板拖入文件夹时，文件夹按「无扩展名」并进第一个（视频）清单展开，里面的音频仍被跳过——要文件夹预展开后再按扩展名分拣，得改窗口级拖放路由的展开口径，另批处理。
+- 混流两路一次只认第一条可用文件（`find(!error)`），多拖进来的条目计入右键计数并一起清空，但不参与混流；与旧行为一致，未改。

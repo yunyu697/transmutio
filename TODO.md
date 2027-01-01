@@ -4,7 +4,7 @@
 `design/PLAN-1.9.md`；发版读数与取证在 `design/audit-report-1.5.2.md`、`design/audit-ledger.md`。
 
 状态词：`待开工` · `进行中` · `待验收` · `已完成` · `挂账`
-统计：**待办 62 · 待开工 1 · 进行中 0 · 待验收 0 · 已完成 59 · 挂账 2**
+统计：**待办 63 · 待开工 1 · 进行中 0 · 待验收 0 · 已完成 60 · 挂账 2**
 
 ---
 
@@ -295,8 +295,16 @@ eadout-rules --self-test 一道并绿） |
 
 | ID | 内容 | 出口判据 | 状态 |
 | --- | --- | --- | --- |
-| P-106 | `video-mux` 的 `MuxPanel` 同时持有 `useMediaFiles("video")` 与 `useMediaFiles("audio")`，两处都向同一 `files` 槽登记 provider，后挂载的音频覆盖视频；主区右键菜单的「清空清单」与条数只作用在音频清单上，加错的视频没有移除入口 | 主区右键菜单计数与清空覆盖视频 + 音频两张清单（或给视频行提供可见移除入口）；机侧探针断言加视频后右键可清空且计数一致；单独一批出包 | 待开工 |
+| P-106 | `video-mux` 的 `MuxPanel` 同时持有 `useMediaFiles("video")` 与 `useMediaFiles("audio")`，两处都向同一 `files` 槽登记 provider，后挂载的音频覆盖视频；主区右键菜单的「清空清单」与条数只作用在音频清单上，加错的视频没有移除入口；同根冲突：窗口级拖放路由无列表命中时只投最早注册的 video 控制器，音频拖入被判「不受支持」跳过、进不了音频清单 | 主区右键菜单计数与清空覆盖视频 + 音频两张清单（或给视频行提供可见移除入口）；机侧探针断言加视频后右键可清空且计数一致；拖入的音频进音频清单；单独一批出包 | 已完成（2.3.10，读数见第三十三节） |
 
 **落地读数（2.3.9，P-105）**：代码改动——`AudioPanel.tsx` 主方法新增 `allUnusable = files.length > 0 && usable.length === 0`，兜底 `EmptyHint` 文案改 `allUnusable ? UNUSABLE_TEXT : EMPTY_TEXT`，问号写清读不出时长（空壳音频或 0 字节）排不了「原长 → 变速后」与电平尺、不画在清单里、从主区右键菜单「清空清单」清掉后再加入；`AudioMergePanel` / `AudioTrimPanel` 与 `CompositePanels` 视频合并 / 视频转 GIF 的同族兜底经查不可达（0 字节 / 乱码媒体在添加阶段判 `kind=other` 被前端过滤跳过，只出跳过告警），不改。门禁：`tsc --noEmit` 绿、`npm run build` 绿、`npm run test:list` 37 passed / 0 failed、`npm run ship` default=0 / skins=0（166.1 s，135/171 与 147/183 零漂移）、`check-preview-docs` 绿（快照 version=2.3.9 hooks=28 cards=23 inputs=79）、`check-version --tag v2.3.9` 通过、`preview-seal` 重盖（head `6cbfedf`）。出包：官方 `build:gpl`（tauri build 208 s）portable 8,418,304 B / `ea6b3f3c50864adfaad3f9803979e8a914a7621367a962b46f52a340a3e89fd2`、msi 5,029,888 B / `b224ac902488265de5f59aaddbf95e9e894d8c86a987e991195d0a6e94a2b7a0`、setup 3,277,719 B / `de023a9f71143e58d00cdff64b8204bfc6d767a4a6f235831f1e598fe6752a3d`。机侧探针 `design/audit/probe105-all-error.mjs`（官方便携包逐字节副本 `ea6b3f…e89fd2`，44 字节空壳 WAV 经拖入事件进清单）：音频转码 / 变速与变调 / 音量标准化 **PASS 3/3**（加入前空态那句 → 拖入后 `tips=1`、`333x18`、`stages=0`、`warns=0`、文案「清单里的文件都读不出来：右键清空后重新加入」→ 右键「清空清单」回空态），窗口屏幕外 `visibleMs=0 fgKept=True`。会红反证：同探针对 2.3.8 旧包三方法 FAIL 3 条（文案仍是空态那句）。
 
 - 2027-01-01 批 AK 发版落地（2.3.9）：代码 commit `6cbfedf` + 预览封印 `42b4e53` + 发版文档 `dbfd2ae` + `f04eb8b`（Cargo.lock 2.3.9，28 道 pre-push 门禁全绿）；CI run 53091195186 success、预览冒烟 run 53091195145 success（均 `f04eb8b`）；tag `v2.3.9` → Release 工作流 run 53091958714 success，Release `draft=False assets=23` https://github.com/yunyu697/transmutio/releases/tag/v2.3.9 ；分发 zip `Transmutio-GPL-2.3.9-portable-win-x64.zip` 4,130,740 B / `a42a53e0…8b180aa`（内 exe `ea6b3f3c…3e89fd2` 与官方 portable 一致 + 9 B `Transmutio.portable`）上传 https://aka.doubaocdn.com/s/tVPaGu5Lbx GET 200 application/zip 字节与 sha 全等；机侧原图 `p105-light.png` 128,117 B / `e7171324…17c14658` 上传 https://aka.doubaocdn.com/s/HFkjWtNaHA GET 200 image/png 字节与 sha 全等，已交付。
+
+## 三十三、批 AL（混流双清单右键表面与拖放分拣 → 2.3.10）
+
+| ID | 内容 | 出口判据 | 状态 |
+| --- | --- | --- | --- |
+| P-107 | `video-mux` 的 `MuxPanel` 拖入**文件夹**时，文件夹没有扩展名，拖放分拣把它并进第一个（视频）清单展开，里面的音频仍被判「不受支持」跳过；混流面板拖文件夹凑不齐音轨 | 文件夹预展开后按扩展名分拣（或音频清单也能接住文件夹里的音频）；机侧探针断言拖入含视频 + 音频的文件夹后两路齐全；单独一批出包 | 待开工 |
+
+**落地读数（2.3.10，P-106）**：代码改动——`MuxPanel` 两路 `useMediaFiles` 传 `{ surface: false }`，面板自己 `registerSurface("files", ...)` 登记合并表面（`count` = 视频 + 音频条数、`clear` = 两路一起清、`pick` = `addFiles` 两步选文件、`sortable: false`）；`FilesSurface` 新增可选 `sortable?: boolean`，`App.tsx` 主区右键菜单在 `sortable === false` 时不渲染「按文件名排序 / 恢复添加顺序」；`DropController` 新增可选 `extensions?: string[]`，`useMediaFiles` 按 `kinds` 的 `FILTERS` 扩展名并集注册；`src/lib/fileDropTarget.ts` 新增 `dropExtOf` / `partitionDropPaths`，多队列且无列表视图命中坐标时按扩展名分拣（不认识的文件并进第一个队列），单队列或未声明 `extensions` 时保持旧行为；混流空态问号改写（两入口、可直拖、右键清空两路重加）；`tests/file-list.test.mjs` 新增 2 条拖放路由单测。门禁：`tsc --noEmit` 绿、`npm run build` 绿、`npm run test:list` 39 passed / 0 failed、`npm run ship` default=0 / skins=0（165.4 s，135/171 与 147/183 零漂移）、`check-preview-docs` 绿（快照 version=2.3.10 hooks=28 cards=23 inputs=79）、`check-version --tag v2.3.10` 通过、`preview-seal` 重盖（head `39090bd`，尺子 `bf3c0e56aee588a3`，输入 79 个 `4f7777e6b444`）。出包：官方 `build:gpl`（tauri build 217 s）portable 8,418,304 B / `b0f6f3b74cd97c0228a5fc006f9679c61c277bfa0fd563d0af5d72d89c87c0a7`、msi 5,029,888 B / `5200a61249cc3dd3eda8ebf53e8deb1c757f9a01de7e22af0137dc04755d18d7`、setup 3,277,348 B / `ab66f3ea3a0df136af80860c903b52ce58ef6bdb265143d45d28e36b4298cd6b`。机侧探针 `design/audit/probe106-mux-surface.mjs`（官方便携包逐字节副本 `b0f6f3b7…d89c87c0a7`，真实右键 + 拖入事件，样本 `samples/video/base-1080p.mp4` 与 `samples/audio/纯音乐 30s.wav`）：A0 加入前（右键仅「加入文件…」+ 灰掉「清空清单」、无排序两项）→ A1 只拖视频（预览台出现、底栏「视频 base-1080p.mp4 · 未选音频」、无告警、清空可点 hint「1 条」）→ A2 再拖音频（两路齐全、无告警、清空 hint「2 条」）→ A3 右键清空（两路一起清回空态、清空项重新灰掉）→ A4 视频 + 音频一起拖入（各进各清单、清空「2 条」）→ A5 只拖视频后右键清空（视频被清掉回空态），**六段全绿（失败 0）**；窗口屏幕外 `visibleMs=0 fgKept=True`。会红反证：同探针对 2.3.9 旧包 FAIL 18 条（只拖视频右键清空 `disabled`、拖音频「已跳过 1 个不受支持的文件」且底栏「未选音频」、一起拖入音频被跳过）。
